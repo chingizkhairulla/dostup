@@ -62,8 +62,8 @@ const PurchasesList = ({ rows }: PurchasesListProps) => {
           ROW_GRID,
         )}
       >
-        {/* Every title, «Продукт» too, stands in the middle of its column. */}
-        <span className="text-center">{t("purchasesColProduct")}</span>
+        {/* The product column has no title; the others stand in the middle of their column. */}
+        <span />
         {titles.map((key) => (
           <span key={key} className="text-center">
             {t(key)}
@@ -110,30 +110,30 @@ const PurchaseRow = ({ data, product }: { data: PurchaseRowData; product: Catalo
       </Link>
 
       {/* Phone: label/value pairs under the product. Desktop: `md:contents` puts the cells in the row grid. */}
-      <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 md:mt-0 md:contents">
-        <Cell label={t("purchasesColPrice")}>
+      <div className="mt-3 grid grid-cols-2 md:mt-0 md:contents">
+        <Cell label={t("purchasesColPrice")} className="border-b border-r pb-3">
           <p className="whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
             {formatPriceTenge(data.amount || product.price)}
           </p>
         </Cell>
-        <Cell label={t("purchasesColAccess")}>
+        <Cell label={t("purchasesColAccess")} className="border-b pb-3">
           <p className="whitespace-nowrap text-sm text-foreground">
             {accessLabel(data.access, t, (d) => format(d, "d MMM", { locale }))}
           </p>
         </Cell>
-        <Cell label={t("purchasesColDate")}>
+        <Cell label={t("purchasesColDate")} className="border-b border-r py-3">
           <p className="whitespace-nowrap text-sm text-foreground">
             {format(data.purchasedAt, "d MMM yyyy", { locale })}
           </p>
         </Cell>
-        <Cell label={t("purchasesColPayment")}>
+        <Cell label={t("purchasesColPayment")} className="border-b py-3">
           <PaymentCell
             data={data}
             isSubscription={product.category_slug === "subscriptions"}
             onPay={payNow}
           />
         </Cell>
-        <Cell label={t("purchasesColReview")}>
+        <Cell label={t("purchasesColReview")} className="pt-3">
           <ReviewCell productId={product.id} productTitle={product.title} />
         </Cell>
       </div>
@@ -143,8 +143,15 @@ const PurchaseRow = ({ data, product }: { data: PurchaseRowData; product: Catalo
 
 // The label (phone only) and the value stand in the middle of their column, under the centred title.
 // Phone: every value sits in a box as tall as a button, so the fields line up in height.
-const Cell = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="flex min-w-0 flex-col items-center text-center">
+// Phone: thin grey lines between the cells (`className`); the computer table has none.
+const Cell = ({ label, className, children }: { label: string; className?: string; children: ReactNode }) => (
+  <div
+    className={cn(
+      "flex min-w-0 flex-col items-center border-border px-2 text-center",
+      className,
+      "md:border-0 md:p-0",
+    )}
+  >
     <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground md:hidden">{label}</p>
     <div className="flex min-h-7 items-center">{children}</div>
   </div>
