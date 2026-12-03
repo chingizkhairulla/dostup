@@ -470,7 +470,7 @@ export const AccountSettingsView = ({
         {/* Desktop Header */}
         <div className="hidden md:flex items-center">
           <h2 className="text-base font-semibold text-foreground">
-            {activeSectionObj.label}
+            {t("accountSettings")}
           </h2>
         </div>
 
