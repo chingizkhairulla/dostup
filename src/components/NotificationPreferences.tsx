@@ -4,13 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Bell, BellOff, Loader2 } from "lucide-react";
+import { Bell, Loader2 } from "lucide-react";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { toast } from "sonner";
 
 interface NotificationPreferencesProps {
   userId: string;
+  role?: string;
 }
 
 interface Preferences {
@@ -35,29 +36,28 @@ const NotificationPreferences = ({ userId }: NotificationPreferencesProps) => {
   const { language } = useLanguage();
   const queryClient = useQueryClient();
   const [localPrefs, setLocalPrefs] = useState<Preferences>(DEFAULT_PREFERENCES);
-  const [noReminders, setNoReminders] = useState(false);
 
   const translations = {
     ru: {
-      title: "Настройки напоминаний об уроке",
+      title: "Напоминания об уроке",
       reminder24h: "За 24 часа до урока",
       reminderMorning: "Утром в день занятия",
       reminder2h: "За 2 часа до урока",
-      noReminders: "Без напоминаний",
       morningTimeLabel: "Время утреннего напоминания",
       saved: "Настройки сохранены",
       saveFailed: "Не удалось сохранить",
+      minOneRequired: "Должен быть выбран хотя бы один вариант",
       morningNote: "Одно уведомление обо всех уроках за день",
     },
     kk: {
-      title: "Сабақ туралы еске салу параметрлері",
+      title: "Сабақ туралы еске салулар",
       reminder24h: "Сабақтан 24 сағат бұрын",
       reminderMorning: "Сабақ күні таңертең",
       reminder2h: "Сабақтан 2 сағат бұрын",
-      noReminders: "Еске салусыз",
       morningTimeLabel: "Таңғы еске салу уақыты",
       saved: "Параметрлер сақталды",
       saveFailed: "Сақтау сәтсіз аяқталды",
+      minOneRequired: "Кемінде бір нұсқа таңдалуы керек",
       morningNote: "Күндегі барлық сабақтар туралы бір хабарландыру",
     },
   };
@@ -82,14 +82,17 @@ const NotificationPreferences = ({ userId }: NotificationPreferencesProps) => {
   // Update local state when data loads
   useEffect(() => {
     if (existingPrefs) {
+      const hasAny =
+        existingPrefs.reminder_24h ||
+        existingPrefs.reminder_morning ||
+        existingPrefs.reminder_2h;
       const prefs = {
-        reminder_24h: existingPrefs.reminder_24h,
+        reminder_24h: hasAny ? existingPrefs.reminder_24h : true,
         reminder_morning: existingPrefs.reminder_morning,
         morning_time: existingPrefs.morning_time?.slice(0, 5) || "08:00",
         reminder_2h: existingPrefs.reminder_2h,
       };
       setLocalPrefs(prefs);
-      setNoReminders(!prefs.reminder_24h && !prefs.reminder_morning && !prefs.reminder_2h);
     }
   }, [existingPrefs]);
 
@@ -113,28 +116,20 @@ const NotificationPreferences = ({ userId }: NotificationPreferencesProps) => {
 
   const handlePrefChange = (key: keyof Preferences, value: boolean | string) => {
     const newPrefs = { ...localPrefs, [key]: value };
-    
-    // If enabling any reminder, disable "no reminders"
-    if (typeof value === "boolean" && value) {
-      setNoReminders(false);
+
+    if (
+      typeof value === "boolean" &&
+      !value &&
+      !newPrefs.reminder_24h &&
+      !newPrefs.reminder_morning &&
+      !newPrefs.reminder_2h
+    ) {
+      toast.info(t.minOneRequired);
+      return;
     }
-    
+
     setLocalPrefs(newPrefs);
     saveMutation.mutate(newPrefs);
-  };
-
-  const handleNoReminders = (checked: boolean) => {
-    setNoReminders(checked);
-    if (checked) {
-      const newPrefs = {
-        reminder_24h: false,
-        reminder_morning: false,
-        morning_time: localPrefs.morning_time,
-        reminder_2h: false,
-      };
-      setLocalPrefs(newPrefs);
-      saveMutation.mutate(newPrefs);
-    }
   };
 
   if (isLoading) {
@@ -219,22 +214,6 @@ const NotificationPreferences = ({ userId }: NotificationPreferencesProps) => {
           <Label htmlFor="reminder_2h" className="text-sm font-normal cursor-pointer">
             {t.reminder2h}
           </Label>
-        </div>
-
-        {/* No reminders */}
-        <div className="pt-2 border-t">
-          <div className="flex items-center space-x-3">
-            <Checkbox
-              id="no_reminders"
-              checked={noReminders}
-              onCheckedChange={(checked) => handleNoReminders(!!checked)}
-              disabled={saveMutation.isPending}
-            />
-            <Label htmlFor="no_reminders" className="text-sm font-normal cursor-pointer flex items-center gap-2">
-              <BellOff className="w-3.5 h-3.5 text-muted-foreground" />
-              {t.noReminders}
-            </Label>
-          </div>
         </div>
       </CardContent>
     </Card>

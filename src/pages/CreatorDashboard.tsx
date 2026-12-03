@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import CreatorProductsTab from "@/components/creator/CreatorProductsTab";
@@ -295,6 +295,7 @@ const CreatorDashboard = () => {
           {isMessages && (
             <div className="h-full animate-fade-in">
               <CreatorMessagesTab
+                creatorName={creatorName}
                 onGoToProducts={() => handleTabChange("products")}
               />
             </div>

@@ -10,6 +10,7 @@ interface SimplePurchase {
   status: string;
   amount: number;
   created_at: string;
+  access_expires_at?: string | null;
   can_choose_teacher: boolean | null;
   assigned_teacher_id: string | null;
   product: {

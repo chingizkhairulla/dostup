@@ -77,6 +77,7 @@ interface Props {
   onDelete?: (messageId: string) => Promise<void>;
   /** Replaces the composer (e.g. "access ended" for a chat that is read-only now). */
   composerNotice?: ReactNode;
+  initialText?: string;
 }
 
 const MAX_ATTACHMENTS = 10;
@@ -107,10 +108,23 @@ const ChatThread = ({
   onEdit,
   onDelete,
   composerNotice,
+  initialText,
 }: Props) => {
   const { t, language } = useLanguage();
   const locale = language === "kk" ? kk : ru;
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => {
+    if (initialText) return initialText;
+    try {
+      const stored = sessionStorage.getItem("support_prefill");
+      if (stored) {
+        sessionStorage.removeItem("support_prefill");
+        return stored;
+      }
+    } catch {
+      // ignore
+    }
+    return "";
+  });
   const [sending, setSending] = useState(false);
   const [attachments, setAttachments] = useState<ReadyAttachment[]>([]);
   const [pending, setPending] = useState<PendingUpload[]>([]);
@@ -121,6 +135,22 @@ const ChatThread = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem("support_prefill");
+      if (stored) {
+        setText(stored);
+        sessionStorage.removeItem("support_prefill");
+      } else {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("prefill") === "1" && !text) {
+          setText('Здравствуйте! Вышел экран "Что-то пошло не так", после того как ');
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
   const draft = useRef<string | null>(null);
 
   // Opens on the newest message and follows new ones while their photos load; a background
