@@ -37,6 +37,13 @@ const MaxBuyersField = ({ id, value, onChange }: Props) => {
       <input
         type="text"
         inputMode="numeric"
+        // Not a contact field: Safari otherwise puts its contact AutoFill button inside it.
+        // "search" in the name is what keeps Safari away; the rest is for password managers.
+        name="max-buyers-search"
+        autoComplete="off"
+        data-1p-ignore
+        data-lpignore="true"
+        data-form-type="other"
         aria-label={t("maxBuyers")}
         value={unlimited ? "" : value}
         placeholder={unlimited ? t("noLimit") : ""}

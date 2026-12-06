@@ -2056,7 +2056,6 @@ const ProductForm = ({
           <Label className="text-sm sm:text-base font-semibold text-foreground flex items-center">
             Сколько людей его получат? <ReqStar />
           </Label>
-          <p className="text-sm text-muted-foreground">Максимальное число покупателей:</p>
           <MaxBuyersField
             id="field-max-buyers"
             value={formData.maxBuyers}

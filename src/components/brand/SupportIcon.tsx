@@ -3,12 +3,13 @@ import type { SVGProps } from "react";
 /**
  * Support: a plain headset — one band over the top, the microphone boom running from the right
  * ear cup down to the mouthpiece. Drawn on the same 24×24 grid with round strokes as the lucide
- * icons beside it in the header.
+ * icons beside it in the header. The headset is wider than tall, so the view is cropped to it: it
+ * then fills the box like the bell and the gear do; the thinner stroke comes out as wide as theirs.
  */
-const SupportIcon = ({ strokeWidth = 1.75, ...props }: SVGProps<SVGSVGElement>) => (
+const SupportIcon = ({ strokeWidth = 1.6, ...props }: SVGProps<SVGSVGElement>) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
+    viewBox="1 3 22 22"
     fill="none"
     stroke="currentColor"
     strokeWidth={strokeWidth}

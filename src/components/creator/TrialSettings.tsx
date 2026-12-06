@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -52,7 +52,7 @@ export const trialDefaultTexts = (t: (key: TranslationKey) => string): Record<Tr
   period: t("trialDefaultPeriod"),
 });
 
-const DAY_PRESETS = [3, 7, 30];
+const DAY_PRESETS = [3, 7];
 
 /**
  * "Бесплатный пробный" under the payment options: one trial for the whole product, applied to
@@ -62,6 +62,13 @@ const DAY_PRESETS = [3, 7, 30];
 const TrialSettings = ({ value, onChange }: { value: TrialValue; onChange: (next: TrialValue) => void }) => {
   const { t, language } = useLanguage();
   const set = (patch: Partial<TrialValue>) => onChange({ ...value, ...patch });
+  // "Выбрать" lights up like the day buttons and opens the field for any number of days.
+  const [customDays, setCustomDays] = useState(() => !DAY_PRESETS.includes(value.days));
+  const daysInput = useRef<HTMLInputElement>(null);
+  // A saved product with its own number of days arrives after the form opens.
+  useEffect(() => {
+    if (!DAY_PRESETS.includes(value.days)) setCustomDays(true);
+  }, [value.days]);
 
   // An untouched default text follows the seller's interface language.
   useEffect(() => {
@@ -123,31 +130,50 @@ const TrialSettings = ({ value, onChange }: { value: TrialValue; onChange: (next
                     {option.mode === "period" && (
                       <div className="space-y-1.5">
                         <Label className="text-xs text-muted-foreground sm:text-sm">{t("trialDuration")}</Label>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           {DAY_PRESETS.map((days) => (
                             <Button
                               key={days}
                               type="button"
                               size="sm"
-                              variant={value.days === days ? "default" : "toggle"}
-                              onClick={() => set({ days })}
-                              className="h-9 text-xs sm:text-sm"
+                              variant={!customDays && value.days === days ? "default" : "toggle"}
+                              onClick={() => {
+                                setCustomDays(false);
+                                set({ days });
+                              }}
+                              className="h-9 px-2.5 text-xs sm:px-3 sm:text-sm"
                             >
                               {daysLabel(days, language)}
                             </Button>
                           ))}
-                          <div className="flex items-center gap-1.5">
-                            <Input
-                              type="number"
-                              min={1}
-                              inputMode="numeric"
-                              aria-label={t("trialDaysCount")}
-                              value={value.days || ""}
-                              onChange={(e) => set({ days: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
-                              className="h-9 w-20 text-sm"
-                            />
-                            <span className="text-xs text-muted-foreground sm:text-sm">{t("daysShort")}</span>
-                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={customDays ? "default" : "toggle"}
+                            aria-pressed={customDays}
+                            onClick={() => {
+                              setCustomDays(true);
+                              requestAnimationFrame(() => daysInput.current?.select());
+                            }}
+                            className="h-9 px-2.5 text-xs sm:px-3 sm:text-sm"
+                          >
+                            {t("trialDaysChoose")}
+                          </Button>
+                          {customDays && (
+                            <div className="flex items-center gap-1 sm:gap-1.5">
+                              <Input
+                                ref={daysInput}
+                                type="number"
+                                min={1}
+                                inputMode="numeric"
+                                aria-label={t("trialDaysCount")}
+                                value={value.days || ""}
+                                onChange={(e) => set({ days: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                                className="h-9 w-12 px-2 text-center text-sm sm:w-20"
+                              />
+                              <span className="text-xs text-muted-foreground sm:text-sm">{t("daysShort")}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
