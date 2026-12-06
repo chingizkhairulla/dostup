@@ -315,9 +315,13 @@
 
 /* Slim, rounded scrollbar for dialogs and panes. macOS with "always show scrollbars"
    paints the native one as a hard grey line down the edge, which reads as part of the layout. */
-.app-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+/* Only Firefox gets the standard properties: once they are set, Safari and Chrome drop the
+   ::-webkit-scrollbar rules below and draw their own thin bar with a hard track line. */
+@supports (-moz-appearance: none) {
+  .app-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+  }
 }
 .app-scroll::-webkit-scrollbar {
   width: 10px;
