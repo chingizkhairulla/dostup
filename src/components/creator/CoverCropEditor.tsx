@@ -17,7 +17,8 @@ type CoverCropEditorProps = {
   saving?: boolean;
   /** Hide the "Отмена" button (e.g. when the host dialog provides its own close control). */
   hideCancel?: boolean;
-  onCancel: () => void;
+  /** Without it there is no "Отмена" button either. */
+  onCancel?: () => void;
   onSave: () => void;
 };
 
@@ -152,7 +153,7 @@ const CoverCropEditor = ({
 
         {/* Action Buttons on right */}
         <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
-          {!hideCancel && (
+          {onCancel && !hideCancel && (
             <Button
               type="button"
               variant="outline"
