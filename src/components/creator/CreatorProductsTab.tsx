@@ -20,6 +20,7 @@ import ShareProductButton from "@/components/share/ShareProductButton";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -2096,7 +2097,7 @@ const ProductForm = ({
                                 className="text-sm sm:text-base h-11"
                                 onClick={() => updateOption(opt.id, { paymentType: "one_time" })}
                               >
-                                Разово
+                                {t("oneTime")}
                               </Button>
                               <Button
                                 type="button"
@@ -2522,6 +2523,11 @@ const CreatorProductsTab = ({ creatorName }: CreatorProductsTabProps) => {
   // copyLink function removed - now using ShareLinkDialog for all link copying
 
   // ---- Editor window: nothing is written until «Создать» / «Сохранить» ----------------
+  const [priceConfirmation, setPriceConfirmation] = useState<{
+    previous: number;
+    next: number;
+    fromFree: boolean;
+  } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -2577,6 +2583,7 @@ const CreatorProductsTab = ({ creatorName }: CreatorProductsTabProps) => {
 
   const closeEditor = () => {
     sessionRef.current += 1;
+    setPriceConfirmation(null);
     setDialogOpen(false);
     setIsCreating(false);
     setEditingProduct(null);
@@ -2604,12 +2611,30 @@ const CreatorProductsTab = ({ creatorName }: CreatorProductsTabProps) => {
 
   // Runs after the form's own check, which opens and highlights the first
   // missing field. A failed save keeps the window open with everything typed.
-  const submitEditor = async () => {
+  const submitEditor = async (priceConfirmed = false) => {
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     const session = sessionRef.current;
     try {
+      if (editingProduct && !priceConfirmed && formData.isPaid) {
+        const previous = Number(editingProduct.price);
+        const primaryOption = formData.pricingOptions[0];
+        const next = Number(primaryOption?.price);
+        const needsConfirmation = previous === 0 || primaryOption?.paymentType === "one_time";
+        if (needsConfirmation && Number.isFinite(next) && next !== previous) {
+          const { count } = await invokeApi<{ count: number }>("manage-products", {
+            action: "product_buyer_count",
+            productId: editingProduct.id,
+            ...creatorCreds(),
+          });
+          if (sessionRef.current !== session) return;
+          if (count > 0) {
+            setPriceConfirmation({ previous, next, fromFree: previous === 0 });
+            return;
+          }
+        }
+      }
       const result = await persistProduct(
         {
           form: formData,
@@ -2900,6 +2925,42 @@ const CreatorProductsTab = ({ creatorName }: CreatorProductsTabProps) => {
               editingProductId={editingProduct?.id || null}
             />
           </ProductEditorLayout>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(priceConfirmation)} onOpenChange={(open) => { if (!open) setPriceConfirmation(null); }}>
+        <DialogContent hideCloseButton
+          overlayClassName="bg-black/25 backdrop-blur-sm"
+          className="w-[calc(100%-2rem)] max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {language === "ru" ? "Изменение цены" : language === "kk" ? "Бағаны өзгерту" : "Price change"}
+            </DialogTitle>
+            <DialogDescription>
+              {priceConfirmation?.fromFree
+                ? language === "ru"
+                  ? "Продукт станет платным только для новых покупателей. Для старых он останется бесплатным."
+                  : language === "kk"
+                    ? "Өнім тек жаңа сатып алушылар үшін ақылы болады. Бұрынғы сатып алушылар үшін ол тегін қалады."
+                    : "Only new buyers will pay. Existing buyers will keep their free access."
+                : language === "ru"
+                  ? "Цена изменится только для новых покупателей."
+                  : language === "kk"
+                    ? "Баға тек жаңа сатып алушылар үшін өзгереді."
+                    : "The price will change for new buyers only."}
+            </DialogDescription>
+          </DialogHeader>
+          {priceConfirmation && !priceConfirmation.fromFree && (
+            <p className="text-sm font-medium tabular-nums">
+              {formatPriceTenge(priceConfirmation.previous)} → {formatPriceTenge(priceConfirmation.next)}
+            </p>
+          )}
+          <Button type="button" disabled={saving} onClick={() => {
+            setPriceConfirmation(null);
+            void submitEditor(true);
+          }}>
+            {language === "ru" ? "Подтвердить" : language === "kk" ? "Растау" : "Confirm"}
+          </Button>
         </DialogContent>
       </Dialog>
 

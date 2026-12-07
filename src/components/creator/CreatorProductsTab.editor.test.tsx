@@ -477,6 +477,23 @@ describe("an existing product is saved only by «Сохранить»", () => {
     expect(createMutate).not.toHaveBeenCalled();
   });
 
+  it("waits for confirmation before changing the price of a purchased product", async () => {
+    const { invokeApi } = await import("@/lib/sessionApi");
+    vi.mocked(invokeApi).mockResolvedValue({ count: 2 });
+    await openExisting(user);
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    fireEvent.change(document.getElementById("price-opt-1")!, { target: { value: "12000" } });
+
+    await user.click(submitButton(/^Сохранить$/));
+    const confirmation = await screen.findByRole("dialog", { name: "Изменение цены" });
+    expect(confirmation).toHaveTextContent("Цена изменится только для новых покупателей.");
+    expect(updateMutate).not.toHaveBeenCalled();
+
+    await user.click(within(confirmation).getByRole("button", { name: "Подтвердить" }));
+    await waitFor(() => expect(updateMutate).toHaveBeenCalledWith(expect.objectContaining({ id: "p1", price: 12000 })));
+    vi.mocked(invokeApi).mockResolvedValue({});
+  });
+
   it("updates that same product, leaves publishing alone, and closes", async () => {
     await openExisting(user);
     await typeTitle(" v2");

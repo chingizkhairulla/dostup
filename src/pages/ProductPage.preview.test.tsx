@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -119,10 +119,10 @@ describe("ProductPage in preview mode", () => {
     expect(screen.queryByText("Назад")).not.toBeInTheDocument();
   });
 
-  it("still shows the seller, but not as a link to their storefront", () => {
+  it("omits the seller identity from the preview", () => {
     renderPage(<ProductPage isPreview previewProduct={product} />);
 
-    expect(screen.getAllByText("SAT Academy").length).toBeGreaterThan(0);
+    expect(screen.queryByText("SAT Academy")).toBeNull();
     expect(screen.queryByRole("link", { name: /SAT Academy/ })).not.toBeInTheDocument();
   });
 
@@ -186,14 +186,9 @@ describe("ProductPage title layout", () => {
     return { heading, container };
   }
 
-  it("puts the share action after the title, not beside it", () => {
-    const { heading } = titleAndActions("Программирование");
-    const actions = heading.nextElementSibling as HTMLElement;
-
-    expect(actions).not.toBeNull();
-    expect(actions).toHaveTextContent("Поделиться");
-    // Round 3: Report moved to the bottom of the page.
-    expect(actions).not.toHaveTextContent("Пожаловаться");
+  it("omits sharing from the editor preview", () => {
+    titleAndActions("Программирование");
+    expect(screen.queryByRole("button", { name: "Поделиться" })).toBeNull();
   });
 
   it("does not put the title in a flex row alongside the actions", () => {
@@ -318,26 +313,26 @@ describe("the purchase card", () => {
   const card = (container: HTMLElement) =>
     container.querySelector("[data-testid='purchase-aside']") as HTMLElement;
 
-  it("shows the seller by name only, without the storefront address", () => {
+  it("puts the seller in the sticky heading and shows the payment period in the card", () => {
     const { container } = renderPage(<ProductPage />, "/p/product-1");
-
-    expect(card(container)).toHaveTextContent("SAT Academy");
-    expect(card(container)).not.toHaveTextContent("/s/sat-academy");
+    expect(screen.getByTestId("header-below")).toHaveTextContent("SAT Academy");
+    expect(card(container)).not.toHaveTextContent("SAT Academy");
+    expect(card(container)).toHaveTextContent("Разово");
   });
 
-  it("drops the first-payment date and the subscription access note", () => {
-    const { container } = renderPage(<ProductPage isPreview previewProduct={subscription} />);
-
-    expect(card(container)).not.toHaveTextContent("Первый платёж");
-    expect(card(container)).not.toHaveTextContent("Доступ продолжается");
-  });
-
-  it("drops the access-length line for every product type", () => {
-    for (const p of [product, timeLimited]) {
+  it("omits desktop and mobile purchase controls from preview", () => {
+    for (const p of [product, subscription, timeLimited]) {
       const { container, unmount } = renderPage(<ProductPage isPreview previewProduct={p} />);
-      expect(card(container)).not.toHaveTextContent(/Доступ|доступ/);
+      expect(card(container)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Купить" })).toBeNull();
       unmount();
     }
+  });
+
+  it("shows the free label without a zero price or purchase control in preview", () => {
+    renderPage(<ProductPage isPreview previewProduct={{ ...product, price: 0 }} />);
+    expect(screen.getByText("Бесплатно")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Бесплатно" })).toBeNull();
   });
 
   // The card sat inside an aside exactly as tall as the card (items-start), so
@@ -352,16 +347,14 @@ describe("the purchase card", () => {
   });
 });
 
-describe("the report button", () => {
-  it("sits at the very bottom of the product, centred, after the purchase card", () => {
-    const { container } = renderPage(<ProductPage />, "/p/product-1");
+describe("product actions", () => {
+  it("shares from the page and opens reporting via more actions", () => {
+    renderPage(<ProductPage />, "/p/product-1");
 
-    const report = screen.getByRole("button", { name: /Пожаловаться/ });
-    const row = report.parentElement as HTMLElement;
-    expect(row).toHaveClass("flex", "justify-center");
-
-    const grid = container.querySelector("[data-testid='purchase-aside']")!.parentElement as HTMLElement;
-    expect(grid.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(grid.contains(row)).toBe(false);
+    expect(screen.getByRole("button", { name: "Поделиться" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Пожаловаться" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Другие действия" }));
+    fireEvent.click(screen.getByRole("button", { name: "Пожаловаться" }));
+    expect(screen.getByRole("dialog", { name: "Пожаловаться" })).toBeInTheDocument();
   });
 });

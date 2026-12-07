@@ -294,6 +294,8 @@ export const AccountSettingsView = ({
                     )}
                   </div>
 
+                  {isSeller && <BioSettingsCard />}
+
                   {formattedDate && (
                     <p className="text-xs text-muted-foreground pt-1">
                       {t("memberSince")} {formattedDate}
@@ -301,8 +303,6 @@ export const AccountSettingsView = ({
                   )}
                 </CardContent>
               </Card>
-
-              {isSeller && <BioSettingsCard />}
 
               {/* Buyer Purchases */}
               {role === "buyer" && (

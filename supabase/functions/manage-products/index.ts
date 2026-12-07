@@ -190,6 +190,23 @@ Deno.serve(async (req) => {
       return json({ ok: true })
     }
 
+    if (action === 'product_buyer_count') {
+      const denied = requireCreator()
+      if (denied) return denied
+      const productId = String(body.productId || '')
+      if (!productId) return json({ error: 'Missing productId' }, 400)
+      if (!(await creatorOwnsProduct(supabase, caller.accountId, productId))) return forbidden()
+
+      const { data, error } = await supabase
+        .from('simple_purchases')
+        .select('buyer_profile_id, simple_user_id')
+        .eq('product_id', productId)
+        .eq('status', 'completed')
+      if (error) return json({ error: error.message }, 500)
+      const buyers = new Set((data ?? []).map((row) => row.buyer_profile_id || row.simple_user_id).filter(Boolean))
+      return json({ count: buyers.size })
+    }
+
     if (action === 'list_purchases') {
       const denied = requireCreator()
       if (denied) return denied

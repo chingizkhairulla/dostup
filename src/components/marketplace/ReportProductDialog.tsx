@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Flag, Loader2, AlertTriangle } from "lucide-react";
+import { Flag, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -13,16 +12,38 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { loginPath, loginState } from "@/lib/loginModal";
+import { invokeApi } from "@/lib/sessionApi";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
-const REPORT_REASONS = [
-  "Мошенничество или обман",
-  "Нарушение авторских прав",
-  "Несоответствие описанию / некачественный контент",
-  "Запрещенный или оскорбительный материал",
-  "Спам или ввод в заблуждение",
-  "Другая причина",
-];
+const REPORT_REASONS = {
+  ru: [
+    "Мошенничество или обман",
+    "Нарушение авторских прав",
+    "Несоответствие описанию / некачественный контент",
+    "Запрещенный или оскорбительный материал",
+    "Спам или ввод в заблуждение",
+    "Другая причина",
+  ],
+  kk: [
+    "Алаяқтық немесе алдау",
+    "Авторлық құқықты бұзу",
+    "Сипаттамаға сай келмейтін немесе сапасыз мазмұн",
+    "Тыйым салынған немесе қорлайтын материал",
+    "Спам немесе жаңылыстыру",
+    "Басқа себеп",
+  ],
+  en: [
+    "Fraud or deception",
+    "Copyright infringement",
+    "Misrepresented or low-quality content",
+    "Prohibited or offensive material",
+    "Spam or misleading content",
+    "Other reason",
+  ],
+};
 
 interface ReportProductDialogProps {
   productId: string;
@@ -40,99 +61,79 @@ export const ReportProductDialog = ({
   className,
 }: ReportProductDialogProps) => {
   const { user } = useSimpleAuth();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const reportLabel = language === "kk" ? "Шағымдану" : language === "ru" ? "Пожаловаться" : "Report";
   const [open, setOpen] = useState(false);
-  const [selectedReason, setSelectedReason] = useState(REPORT_REASONS[0]);
+  const [selectedReason, setSelectedReason] = useState(0);
   const [description, setDescription] = useState("");
-  const [reporterContact, setReporterContact] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedReason) {
-      toast.error("Пожалуйста, выберите причину жалобы");
-      return;
-    }
+    if (submitting) return;
 
     setSubmitting(true);
     try {
-      const baseUrl = import.meta.env.VITE_SUPABASE_URL;
-      const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-
-      const resp = await fetch(`${baseUrl}/functions/v1/support-api`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-        },
-        body: JSON.stringify({
-          action: "report_product",
-          product_id: productId,
-          reason: selectedReason,
-          description: description.trim() || undefined,
-          reporter_name: user?.name || undefined,
-          reporter_contact: reporterContact.trim() || undefined,
-          user_id: user?.id || undefined,
-        }),
+      await invokeApi("support-api", {
+        action: "report_product",
+        product_id: productId,
+        reason: REPORT_REASONS.ru[selectedReason],
+        description: description.trim() || undefined,
       });
 
-      const data = await resp.json();
-      if (!resp.ok || data?.error) {
-        throw new Error(data?.error || "Не удалось отправить жалобу");
-      }
-
-      toast.success("Жалоба отправлена. Модераторы проверят этот продукт.");
+      toast.success(language === "kk" ? "Шағым жіберілді" : language === "ru" ? "Жалоба отправлена" : "Report submitted");
       setOpen(false);
       setDescription("");
-      setReporterContact("");
-      setSelectedReason(REPORT_REASONS[0]);
+      setSelectedReason(0);
     } catch (err: any) {
       console.error("Report error:", err);
-      toast.error(err.message || "Ошибка при отправке жалобы");
+      toast.error(language === "kk" ? "Шағым жіберілмеді" : language === "ru" ? "Не удалось отправить жалобу" : "Could not submit the report");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (next && !user) {
+        navigate(loginPath(location.pathname + location.search), { state: loginState(location) });
+        return;
+      }
+      setOpen(next);
+    }}>
       <DialogTrigger asChild>
         <Button
           type="button"
           variant={variant}
           size={size}
           className={className}
-          title="Пожаловаться на продукт"
+          title={reportLabel}
         >
           <Flag className="w-3.5 h-3.5 text-muted-foreground mr-1.5" />
           <span className="text-xs text-muted-foreground hover:text-foreground">
-            Пожаловаться
+            {reportLabel}
           </span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent hideCloseButton className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-amber-500" />
-              Пожаловаться на продукт
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Если курс или продукт «{productTitle}» нарушает правила или законы,
-              сообщите нам.
-            </DialogDescription>
+            <DialogTitle>{reportLabel}</DialogTitle>
+            <DialogDescription>{productTitle}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-1">
             <label className="text-xs font-semibold text-foreground block">
-              Причина жалобы
+              {language === "kk" ? "Шағым себебі" : language === "ru" ? "Причина жалобы" : "Reason"}
             </label>
             <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-              {REPORT_REASONS.map((r) => (
+              {REPORT_REASONS[language].map((r, index) => (
                 <label
                   key={r}
                   className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-xs cursor-pointer transition-colors ${
-                    selectedReason === r
+                    selectedReason === index
                       ? "border-primary bg-primary/5 font-medium text-foreground"
                       : "border-border hover:bg-muted/40 text-muted-foreground"
                   }`}
@@ -140,8 +141,8 @@ export const ReportProductDialog = ({
                   <input
                     type="radio"
                     name="report_reason"
-                    checked={selectedReason === r}
-                    onChange={() => setSelectedReason(r)}
+                    checked={selectedReason === index}
+                    onChange={() => setSelectedReason(index)}
                     className="text-primary focus:ring-primary h-3.5 w-3.5"
                   />
                   <span>{r}</span>
@@ -151,10 +152,9 @@ export const ReportProductDialog = ({
 
             <div className="space-y-1.5 pt-1">
               <label className="text-xs font-semibold text-foreground block">
-                Подробности (необязательно)
+                {language === "kk" ? "Қосымша ақпарат (міндетті емес)" : language === "ru" ? "Подробности (необязательно)" : "Details (optional)"}
               </label>
               <Textarea
-                placeholder="Опишите подробнее, что не так с продуктом..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={3}
@@ -162,44 +162,17 @@ export const ReportProductDialog = ({
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground block">
-                Контакт для связи (необязательно)
-              </label>
-              <Input
-                placeholder="Номер телефона или email"
-                value={reporterContact}
-                onChange={(e) => setReporterContact(e.target.value)}
-                className="text-xs rounded-xl h-9"
-              />
-            </div>
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setOpen(false)}
-              disabled={submitting}
-              className="rounded-xl"
-            >
-              Отмена
-            </Button>
             <Button
               type="submit"
               size="sm"
               disabled={submitting}
               className="bg-[#FF6B00] hover:bg-[#E86000] text-white rounded-xl"
             >
-              {submitting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                  Отправка...
-                </>
-              ) : (
-                "Отправить жалобу"
-              )}
+              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {language === "kk" ? "Шағым жіберу" : language === "ru" ? "Отправить жалобу" : "Submit report"}
             </Button>
           </DialogFooter>
         </form>

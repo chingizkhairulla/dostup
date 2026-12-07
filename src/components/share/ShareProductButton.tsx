@@ -12,17 +12,18 @@ import { toast } from "sonner";
 
 type ShareProductButtonProps = {
   title: string;
-  id: string;
-  slug?: string | null;
-  sellerHandle?: string | null;
   className?: string;
   size?: "default" | "sm" | "lg" | "icon";
   variant?: "default" | "outline" | "ghost";
-};
+} & (
+  | { id: string; slug?: string | null; sellerHandle?: string | null; storefrontHandle?: never }
+  | { storefrontHandle: string; id?: never; slug?: never; sellerHandle?: never }
+);
 
 const ShareProductButton = ({
   title,
   id,
+  storefrontHandle,
   slug,
   sellerHandle,
   className,
@@ -31,7 +32,9 @@ const ShareProductButton = ({
 }: ShareProductButtonProps) => {
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
-  const shareUrl = buildProductShareUrl({ id, slug }, sellerHandle);
+  const shareUrl = storefrontHandle !== undefined
+    ? new URL(`/s/${encodeURIComponent(storefrontHandle)}`, window.location.origin).href
+    : buildProductShareUrl({ id, slug }, sellerHandle);
   const canNativeShare = typeof navigator !== "undefined" && Boolean(navigator.share);
 
   const handleNativeShare = async () => {

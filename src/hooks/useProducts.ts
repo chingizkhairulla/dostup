@@ -52,6 +52,7 @@ export interface ProductPricingOption {
   price: number;
   recurring_interval?: string | null;
   recurring_custom_days?: number | null;
+  access_duration_days?: number | null;
   has_free_trial: boolean;
   trial_preset?: "3" | "7" | "30" | "custom";
   trial_days?: number | null;

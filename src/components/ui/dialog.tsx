@@ -30,6 +30,7 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   mobileFullScreen?: boolean;
   hideCloseButton?: boolean;
+  overlayClassName?: string;
   /**
    * Keeps the close cross on every screen size. By default it shows on phones
    * only, because on a larger screen a click outside already closes the window
@@ -41,9 +42,9 @@ interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof Dialo
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, mobileFullScreen, hideCloseButton, alwaysShowCloseButton, ...props }, ref) => (
+>(({ className, children, mobileFullScreen, hideCloseButton, alwaysShowCloseButton, overlayClassName, ...props }, ref) => (
   <DialogPortal>
-    <DialogOverlay />
+    <DialogOverlay className={overlayClassName} />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(

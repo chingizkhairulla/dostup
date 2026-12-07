@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { resolveUser } from '../_shared/session.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
@@ -41,17 +42,21 @@ serve(async (req) => {
 
     // Handle product reporting
     if (action === 'report_product') {
-      const { product_id, reason, description, reporter_name, reporter_contact, user_id } = body as any
+      const { product_id, reason, description, reporter_contact, token } = body as any
+      const reporter = await resolveUser(supabase, typeof token === 'string' ? token : '')
+      if (!reporter) return json({ error: 'Unauthorized' }, 401)
       if (!product_id || !reason) return json({ error: 'product_id and reason required' }, 400)
 
       const { data: prod } = await supabase.from('products').select('id, title').eq('id', product_id).maybeSingle()
 
+      if (!prod) return json({ error: 'Product not found' }, 404)
+
       const { data: report, error } = await supabase.from('product_reports').insert({
         product_id,
-        user_id: user_id || null,
+        user_id: reporter.userId,
         reason: String(reason).trim(),
         description: description ? String(description).trim() : null,
-        reporter_name: reporter_name ? String(reporter_name).trim() : null,
+        reporter_name: reporter.name,
         reporter_contact: reporter_contact ? String(reporter_contact).trim() : null,
         status: 'pending',
       }).select().single()

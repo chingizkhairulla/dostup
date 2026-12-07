@@ -17,7 +17,7 @@ export const translations = {
     view: "Просмотр",
     close: "Закрыть",
     confirm: "Подтвердить",
-    oneTime: "единоразово",
+    oneTime: "Разово",
     continue: "Продолжить",
     
     // Navigation

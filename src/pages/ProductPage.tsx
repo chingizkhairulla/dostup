@@ -2,13 +2,13 @@ import { Link, useParams, useNavigate, useSearchParams, useLocation } from "reac
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import ShareProductButton from "@/components/share/ShareProductButton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ReportProductDialog } from "@/components/marketplace/ReportProductDialog";
 import BackButton from "@/components/marketplace/BackButton";
 import { isUuid } from "@/lib/productShare";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import ProductCover from "@/components/marketplace/ProductCover";
 import PublicContainer from "@/components/marketplace/PublicContainer";
-import PublicFooter from "@/components/layout/PublicFooter";
 import ProductVideoPlayer, { preloadVideoBlob } from "@/components/media/ProductVideoPlayer";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -27,14 +27,14 @@ import {
 import { useProduct, useProductProgram, type Product, type ProductProgramItem } from "@/hooks/useProducts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
-import { formatPriceTenge, formatCatalogPrice, isBillingPeriod } from "@/lib/catalog";
+import { formatPriceTenge } from "@/lib/catalog";
 import { touchRecentProduct } from "@/lib/buyerActivity";
 import { sellerInitial } from "@/lib/productCover";
 import { PRODUCT_TITLE_CLASS, productTitleSize } from "@/lib/productTitle";
 import { invokeApi } from "@/lib/sessionApi";
 import { rememberAuthNext } from "@/lib/creatorAuth";
 import { loginPath, loginState } from "@/lib/loginModal";
-import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, Play, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, MoreHorizontal, Play, Star } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import DOMPurify from "dompurify";
@@ -168,7 +168,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const { productId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user, profileType, profiles, switchProfile } = useSimpleAuth();
   const { data: fetchedProduct, isLoading: fetchedLoading } = useProduct(isPreview ? undefined : productId);
   const product = isPreview ? previewProduct : fetchedProduct;
@@ -385,7 +385,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
         <div className="flex flex-1 justify-center py-24">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
-        {!isPreview && <PublicFooter />}
       </div>
     );
   }
@@ -393,13 +392,12 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   if (!product) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
-        {!isPreview && <MarketplaceHeader below={<BackButton />} />}
+        {!isPreview && <MarketplaceHeader below={<div className="flex justify-end"><BackButton /></div>} />}
         <PublicContainer className="flex-1 py-6">
           <p className="public-body text-[#6B7280]">
             {isPreview ? t("previewEmpty") : t("productNotFound")}
           </p>
         </PublicContainer>
-        {!isPreview && <PublicFooter />}
       </div>
     );
   }
@@ -429,7 +427,26 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const pausedMessage: string =
     (product.paused_message && String(product.paused_message).trim()) || t("productPausedDefault");
   const sellerName = product.author_name || t("author");
-  const priceLabel = formatPriceTenge(effectivePrice);
+  const freeLabel = language === "kk" ? "Тегін" : language === "ru" ? "Бесплатно" : "Free";
+  const isFree = effectivePrice === 0;
+  const priceLabel = isFree ? freeLabel : formatPriceTenge(effectivePrice);
+  const paymentLabels = {
+    one_time: t("oneTime"),
+    "7d": language === "kk" ? "Әр 7 күн сайын" : language === "ru" ? "Каждые 7 дней" : "Every 7 days",
+    "14d": language === "kk" ? "Әр 14 күн сайын" : language === "ru" ? "Каждые 14 дней" : "Every 14 days",
+    "1m": t("billingPeriodMonth"),
+    "3m": t("billingPeriodQuarter"),
+    "1y": t("billingPeriodYear"),
+  };
+  const legacyIntervals: Record<string, string> = { month: "1m", quarter: "3m", year: "1y" };
+  const paymentInterval = activeOption?.recurring_interval ?? product.recurring_interval ??
+    legacyIntervals[product.billing_period ?? ""];
+  const customDays = activeOption?.access_duration_days ?? activeOption?.recurring_custom_days ?? product.access_duration_days ?? 30;
+  const periodLabel = activeOption?.payment_type === "one_time" || !paymentInterval
+    ? paymentLabels.one_time
+    : paymentInterval === "custom"
+      ? (language === "kk" ? `Әр ${customDays} күн сайын` : language === "ru" ? `Каждые ${customDays} дн.` : `Every ${customDays} days`)
+      : paymentLabels[paymentInterval as keyof typeof paymentLabels];
   // Editor preview of an unfilled product: placeholder labels are shown muted.
   const placeheld = new Set(isPreview ? product.preview_placeholders ?? [] : []);
   const placeholderClass = (field: "title" | "headline" | "description", normal: string) =>
@@ -437,20 +454,20 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
 
   const sellerIdentity = (
     <>
-      <Avatar className="h-10 w-10">
+      <Avatar className="h-10 w-10 shrink-0">
         {product.seller_avatar_url && (
           <AvatarImage src={product.seller_avatar_url} alt="" />
         )}
         <AvatarFallback>{sellerInitial(sellerName)}</AvatarFallback>
       </Avatar>
-      <span className="min-w-0 text-sm font-medium text-foreground">{sellerName}</span>
+      <span className="min-w-0 break-words text-sm font-medium text-foreground">{sellerName}</span>
     </>
   );
 
   const sellerBlock = product.seller_handle && !isPreview ? (
     <Link
       to={`/s/${encodeURIComponent(product.seller_handle)}`}
-      className="flex items-center gap-3 rounded-md focus-ring"
+      className="flex min-w-0 items-center gap-3 rounded-md focus-ring"
     >
       {sellerIdentity}
     </Link>
@@ -500,11 +517,9 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
           </div>
         </div>
       )}
-      <p className="text-3xl font-bold tracking-tight text-foreground">
-        {priceLabel}
-      </p>
-      <div className="mt-6 border-t border-border pt-6">{sellerBlock}</div>
-      <div className="mt-6">
+      {!isFree && <p className="text-3xl font-bold tracking-tight text-foreground">{priceLabel}</p>}
+      {!isFree && <p className="mt-1 text-sm text-muted-foreground">{periodLabel}</p>}
+      <div className={cn(!isFree && "mt-6")}>
         {effectiveHasTrial && effectiveTrialDays && (
           <Button
             type="button"
@@ -527,7 +542,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
           disabled={isPaused}
           pausedMessage={pausedMessage}
           onClick={handleBuy}
-          label={t("buy")}
+          label={isFree ? freeLabel : t("buy")}
         />
       </div>
     </>
@@ -536,10 +551,17 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* The back button rides in the sticky header bar, so it stays in view. */}
-      {!isPreview && <MarketplaceHeader below={<BackButton />} />}
-      <PublicContainer className="flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6">
+      {!isPreview && (
+        <MarketplaceHeader below={
+          <div className="flex items-center justify-between gap-4">
+            {sellerBlock}
+            <div className="shrink-0"><BackButton /></div>
+          </div>
+        } />
+      )}
+      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-4 pb-8 pt-4" : "flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6"}>
 
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10">
+        <div className={cn("grid grid-cols-1 items-start gap-8", !isPreview && "lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10")}>
           <div>
             <div className="space-y-3">
               <div
@@ -636,17 +658,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
               >
                 {renderSafeFormattedContent(product.title)}
               </h1>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <ShareProductButton
-                  title={product.title}
-                  id={product.id}
-                  slug={product.slug}
-                  sellerHandle={product.seller_handle}
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                />
-              </div>
+              {isPreview && isFree && <p className="mt-3 font-semibold text-foreground">{freeLabel}</p>}
             </div>
             {product.headline && (
               <div className={cn("public-body mt-3 whitespace-pre-wrap break-words", placeholderClass("headline", "text-foreground"))}>
@@ -810,32 +822,48 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
               )}
             </div>
 
-            <div className="mt-8 lg:hidden">{sellerBlock}</div>
+            {!isPreview && (
+              <div className="mt-10 grid grid-cols-[2.25rem_auto_2.25rem] items-center justify-center gap-2">
+                <div aria-hidden="true" />
+                <ShareProductButton
+                  title={product.title}
+                  id={product.id}
+                  slug={product.slug}
+                  sellerHandle={product.seller_handle}
+                />
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="outline" size="icon" className="h-9 w-9"
+                      aria-label={language === "kk" ? "Қосымша әрекеттер" : language === "ru" ? "Другие действия" : "More actions"}>
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-max p-1">
+                    <ReportProductDialog productId={product.id} productTitle={product.title} className="w-full justify-start" />
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
           </div>
 
-          <aside
+          {!isPreview && <aside
             data-testid="purchase-aside"
             className="hidden lg:sticky lg:top-[var(--public-sticky-offset,6rem)] lg:block"
           >
-            <div className="rounded-2xl border border-border bg-card p-6">
+            <div className={cn(
+              "rounded-2xl border border-border bg-card p-6 shadow-sm",
+              !isFree && !isPaused && !effectiveHasTrial && (product.pricing_options?.length ?? 0) <= 1 &&
+                "flex aspect-square flex-col justify-center",
+            )}>
               {purchaseBody}
             </div>
-          </aside>
+          </aside>}
         </div>
 
-        <div className="mt-12 flex justify-center">
-          <ReportProductDialog
-            productId={product.id}
-            productTitle={product.title}
-            variant="outline"
-            size="sm"
-          />
-        </div>
       </PublicContainer>
 
-      {!isPreview && <PublicFooter className="pb-28 lg:pb-0" />}
 
-      <div className="fixed bottom-0 left-0 right-0 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
+      {!isPreview && <div className="fixed bottom-0 left-0 right-0 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
         <PublicContainer className="flex flex-col gap-2">
           {isPaused ? (
             <div className="w-full rounded-2xl border border-border bg-muted/60 px-4 py-3 text-center text-sm text-foreground whitespace-pre-wrap">
@@ -860,21 +888,19 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                 </Button>
               )}
               <div className="flex items-center gap-4">
-                <p className="shrink-0 text-lg font-bold tabular-nums text-foreground">
-                  {formatPriceTenge(Number(product.price))}
-                </p>
+                {!isFree && <p className="shrink-0 text-lg font-bold tabular-nums text-foreground">{priceLabel}</p>}
                 <button
                   type="button"
                   onClick={handleBuy}
                   className="h-12 min-w-0 flex-1 rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
                 >
-                  {t("buy")}
+                  {isFree ? freeLabel : t("buy")}
                 </button>
               </div>
             </>
           )}
         </PublicContainer>
-      </div>
+      </div>}
 
       <AlertDialog open={switchBuyerOpen} onOpenChange={setSwitchBuyerOpen}>
         <AlertDialogContent>

@@ -1,10 +1,12 @@
-import { Loader2, Star } from "lucide-react";
+import { Loader2, MoreHorizontal, Star } from "lucide-react";
 import { useParams } from "react-router-dom";
+import ShareProductButton from "@/components/share/ShareProductButton";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import BackButton from "@/components/marketplace/BackButton";
 import PublicContainer from "@/components/marketplace/PublicContainer";
-import PublicFooter from "@/components/layout/PublicFooter";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSellerStorefront } from "@/hooks/useSellerStorefront";
@@ -34,7 +36,7 @@ const StorefrontPage = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <MarketplaceHeader below={<BackButton />} />
+      <MarketplaceHeader below={<div className="flex justify-end"><BackButton /></div>} />
       <PublicContainer as="main" className="flex-1 pb-16 pt-8">
         {isLoading ? (
           <div className="flex justify-center py-16">
@@ -44,8 +46,8 @@ const StorefrontPage = () => {
           <p className="py-16 public-body text-[#6B7280]">{t("storefrontNotFound")}</p>
         ) : (
           <>
-            <section className="flex items-start gap-5">
-              <Avatar className="h-20 w-20">
+            <section className="relative flex items-start gap-3 pr-11 sm:gap-5">
+              <Avatar className="h-14 w-14 shrink-0 sm:h-20 sm:w-20">
                 {seller.avatar_url && (
                   <AvatarImage src={seller.avatar_url} alt={seller.display_name || seller.handle} />
                 )}
@@ -93,6 +95,21 @@ const StorefrontPage = () => {
                   </p>
                 )}
               </div>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button type="button" variant="outline" size="icon" className="absolute right-0 top-0 h-9 w-9"
+                    aria-label={language === "kk" ? "Қосымша әрекеттер" : language === "ru" ? "Другие действия" : "More actions"}>
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-max p-1">
+                  <ShareProductButton
+                    title={seller.display_name || seller.handle}
+                    storefrontHandle={seller.handle}
+                    variant="ghost"
+                  />
+                </PopoverContent>
+              </Popover>
             </section>
             <section className="mt-10 w-full">
               <div className="mb-6">
@@ -109,7 +126,6 @@ const StorefrontPage = () => {
           </>
         )}
       </PublicContainer>
-      <PublicFooter />
     </div>
   );
 };
