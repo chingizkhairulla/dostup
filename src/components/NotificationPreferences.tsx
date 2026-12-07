@@ -49,6 +49,17 @@ const NotificationPreferences = ({ userId }: NotificationPreferencesProps) => {
       saveFailed: "Не удалось сохранить",
       morningNote: "Одно уведомление обо всех уроках за день",
     },
+    en: {
+      title: "Lesson reminder settings",
+      reminder24h: "24 hours before the lesson",
+      reminderMorning: "On the morning of the lesson",
+      reminder2h: "2 hours before the lesson",
+      noReminders: "No reminders",
+      morningTimeLabel: "Morning reminder time",
+      saved: "Settings saved",
+      saveFailed: "Could not save settings",
+      morningNote: "One reminder for all of the day's lessons",
+    },
     kk: {
       title: "Сабақ туралы еске салу параметрлері",
       reminder24h: "Сабақтан 24 сағат бұрын",

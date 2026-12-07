@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { format, parseISO, addHours, isBefore, isAfter } from "date-fns";
-import { ru, kk } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { useSimpleBookings, useSimpleMaterials } from "@/hooks/useSimplePurchases";
 import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
 import { useCatalogPreview, useCatalogProductsByIds } from "@/hooks/useCatalogSearch";
@@ -28,7 +28,7 @@ const HomeTab = ({ onBrowseCourses }: HomeTabProps) => {
   const navigate = useNavigate();
   const { language, t } = useLanguage();
   const { user } = useSimpleAuth();
-  const locale = language === "kk" ? kk : ru;
+  const locale = { en: enUS, kk, ru }[language];
 
   const { accessiblePurchases, productIds, isLoading: accessLoading } = useAccessibleProducts();
   const { data: bookings = [], isLoading: bookingsLoading } = useSimpleBookings();
@@ -104,9 +104,11 @@ const HomeTab = ({ onBrowseCourses }: HomeTabProps) => {
       <div className="py-4">
         <div className="flex flex-col items-center gap-4 text-center">
           <p className="text-muted-foreground">
-            {language === "ru"
-              ? "Пока ничего не куплено — начните с каталога"
-              : "Әзірге ештеңе сатып алынбады — каталогтан бастаңыз"}
+            {{
+              en: "No purchases yet. Explore the catalog to get started.",
+              kk: "Әзірге ештеңе сатып алынбады — каталогтан бастаңыз",
+              ru: "Пока ничего не куплено — начните с каталога",
+            }[language]}
           </p>
           {onBrowseCourses && (
             <Button onClick={onBrowseCourses}>{t("browseCourses")}</Button>
