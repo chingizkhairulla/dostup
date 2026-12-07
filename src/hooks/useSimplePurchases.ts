@@ -189,10 +189,11 @@ export const useCancelSubscription = () => {
 
 // Получить материалы для подтверждённых покупок (включая материалы назначенного учителя)
 export const useSimpleMaterials = () => {
+  const { user } = useSimpleAuth();
   const { data: purchases } = useSimplePurchases();
 
   return useQuery({
-    queryKey: ["simple-materials", purchases?.map(p => `${p.product_id}-${p.assigned_teacher_id}-${p.can_choose_teacher}`)],
+    queryKey: ["simple-materials", user?.id, purchases?.map(p => [p.id, p.assigned_teacher_id, p.can_choose_teacher])],
     queryFn: async () => {
       if (!purchases?.length) return [] as SimpleMaterial[];
 
@@ -216,6 +217,12 @@ export const useSimpleMaterials = () => {
           is_teacher_material: !!material.teacher_id,
         };
       });
+    },
+    refetchInterval: query => {
+      const now = Date.now();
+      const releases = (query.state.data ?? []).map(material => Date.parse(material.available_at || ''))
+        .filter(time => time > now);
+      return releases.length ? Math.min(60_000, Math.min(...releases) - now + 200) : false;
     },
     enabled: !!purchases?.length,
   });

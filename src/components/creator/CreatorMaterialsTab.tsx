@@ -71,7 +71,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
@@ -217,7 +216,6 @@ type ListProps = {
   renameValue: string;
   setRenameValue: (v: string) => void;
   startRename: (m: Mat) => void;
-  cancelRename: () => void;
   submitRename: () => void;
   isSavingRename: boolean;
   onDelete: (m: Mat) => void;
@@ -423,7 +421,6 @@ const MaterialList = (props: ListProps) => {
             renameValue={props.renameValue}
             setRenameValue={props.setRenameValue}
             startRename={props.startRename}
-            cancelRename={props.cancelRename}
             submitRename={props.submitRename}
             isSavingRename={props.isSavingRename}
             onDelete={props.onDelete}
@@ -575,9 +572,9 @@ const CreatorMaterialsReadOnlyList = ({
     let base: Mat[];
     if (isBookmarksSection) {
       base = list.filter((m) => myBookmarkedIds.has(m.id));
-      if (q) base = base.filter((m) => m.title.toLowerCase().includes(q));
+      if (q) base = base.filter((m) => (m.title || m.content || "").toLowerCase().includes(q));
     } else if (q) {
-      base = list.filter((m) => m.title.toLowerCase().includes(q));
+      base = list.filter((m) => (m.title || m.content || "").toLowerCase().includes(q));
     } else {
       base = list.filter((m) => (m.parent_id ?? null) === currentFolderId);
     }
@@ -852,7 +849,7 @@ const CreatorMaterialsReadOnlyList = ({
   const submitRename = async () => {
     if (!renamingId) return;
     const newTitle = renameValue.trim();
-    if (!newTitle) return;
+    if (!newTitle && list.find(material => material.id === renamingId)?.type !== "text") return;
     try {
       await updateMaterial.mutateAsync({ id: renamingId, productId, title: newTitle });
       toast.success(language === "kk" ? "Сақталды" : "Сохранено");
@@ -1020,7 +1017,6 @@ const CreatorMaterialsReadOnlyList = ({
           renameValue={renameValue}
           setRenameValue={setRenameValue}
           startRename={startRename}
-          cancelRename={cancelRename}
           submitRename={submitRename}
           isSavingRename={updateMaterial.isPending}
           onDelete={(mat) => setDeletingMat(mat)}
@@ -1048,24 +1044,18 @@ const CreatorMaterialsReadOnlyList = ({
         />
       )}
 
-      <AlertDialog open={!!deletingMat} onOpenChange={(o) => !o && setDeletingMat(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{language === "kk" ? "Жою керек пе?" : "Удалить?"}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {language === "kk"
-                ? `"${deletingMat?.title}" жойылсын ба? Бұл әрекетті болдырмау мүмкін емес.`
-                : `Удалить "${deletingMat?.title}"? Это действие нельзя отменить.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} className="bg-destructive hover:bg-destructive/90">
+      <Dialog open={!!deletingMat} onOpenChange={(open) => !open && setDeletingMat(null)}>
+        <DialogContent hideCloseButton className="max-w-md">
+          <DialogTitle className="font-bold">
+            {language === "kk" ? "Жойылған материал себетке жіберіледі" : "После удаления, материал отправиться в корзину"}
+          </DialogTitle>
+          <div className="flex justify-end">
+            <Button variant="destructive" onClick={confirmDelete}>
               {language === "kk" ? "Жою" : "Удалить"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
@@ -1079,7 +1069,6 @@ const MaterialNode = ({
   renameValue,
   setRenameValue,
   startRename,
-  cancelRename,
   submitRename,
   isSavingRename,
   onDelete,
@@ -1113,7 +1102,6 @@ const MaterialNode = ({
   renameValue: string;
   setRenameValue: (v: string) => void;
   startRename: (m: Mat) => void;
-  cancelRename: () => void;
   submitRename: () => void;
   isSavingRename: boolean;
   onDelete: (m: Mat) => void;
@@ -1142,6 +1130,11 @@ const MaterialNode = ({
   const isFolder = material.type === "folder";
   const isRenaming = renamingId === material.id;
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const clickTimer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  const visibleTitle = material.title || (material.type === "text" ? material.content : "") || "";
+  const textHasTitle = !!material.title && material.title !== material.content?.slice(0, 80);
   const downloadUrl = material.type === "file" && material.file_url && material.allow_download !== false
     ? getFileUrl(material, 'download') : null;
   const isActiveTarget = !!(dragOverId === material.id && draggingId && draggingId !== material.id);
@@ -1188,12 +1181,27 @@ const MaterialNode = ({
 
   return (
     <div>
-      <ContextMenu>
+      <ContextMenu modal={false} onOpenChange={open => {
+        window.clearTimeout(clickTimer.current);
+        setMenuOpen(open);
+      }}>
         <ContextMenuTrigger asChild disabled={isRenaming}>
         <Card
         data-material-card="true"
-        className={`${!isRenaming ? "cursor-pointer hover:bg-muted/70 transition-colors" : ""} ${showInsideRing ? "ring-2 ring-primary" : ""} ${draggingId === material.id ? "opacity-50" : ""}`}
-        onClick={handleCardClick}
+        className={`${!isRenaming ? "cursor-pointer hover:bg-muted/70 transition-colors" : ""} ${menuOpen ? "bg-muted" : ""} ${showInsideRing ? "ring-2 ring-primary" : ""} ${draggingId === material.id ? "opacity-50" : ""}`}
+        onClick={event => {
+          if (isRenaming || menuOpen) return;
+          window.clearTimeout(clickTimer.current);
+          if (event.detail === 0) handleCardClick();
+          else if (event.detail === 1) clickTimer.current = window.setTimeout(handleCardClick, 350);
+        }}
+        onDoubleClick={event => {
+          if (isRenaming || menuOpen) return;
+          window.clearTimeout(clickTimer.current);
+          event.currentTarget.dispatchEvent(new MouseEvent("contextmenu", {
+            bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY,
+          }));
+        }}
         draggable={!isRenaming && !flat}
         onDragStart={(e) => {
           e.stopPropagation();
@@ -1272,28 +1280,25 @@ const MaterialNode = ({
                 autoFocus
                 className="h-8 text-sm flex-1 min-w-0"
               />
-              <Button type="submit" size="icon" variant="ghost" className="h-8 w-8 min-h-0 flex-shrink-0" disabled={isSavingRename}>
+              <Button type="submit" size="icon" variant="ghost" className="h-8 w-8 min-h-0 flex-shrink-0 hover:bg-primary/15 hover:text-primary" aria-label="Сохранить название" disabled={isSavingRename}>
                 {isSavingRename ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-              </Button>
-              <Button type="button" size="icon" variant="ghost" className="h-8 w-8 min-h-0 flex-shrink-0" onClick={cancelRename}>
-                <X className="w-4 h-4" />
               </Button>
             </form>
           ) : (
             <>
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-sm truncate" title={material.title}>{material.title}</p>
+                <p className="font-medium text-sm truncate" title={visibleTitle}>{visibleTitle}</p>
               </div>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 min-h-0 shrink-0 text-muted-foreground"
+                className="h-7 w-7 min-h-0 shrink-0 text-muted-foreground hover:bg-primary/15 hover:text-primary"
                 title={language === "kk" ? "Атын өзгерту" : "Переименовать"}
                 onClick={(e) => { e.stopPropagation(); startRename(material); }}
               >
                 <Pencil className="w-3 h-3" />
               </Button>
-              <div className="grid w-[100px] shrink-0 grid-cols-3 items-center gap-0.5 sm:flex sm:w-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="grid w-[100px] shrink-0 grid-cols-3 items-center gap-0.5 sm:flex sm:w-auto [&_button:hover]:bg-primary/15 [&_a:hover]:bg-primary/15" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                 <BookmarkStars
                   viewerType={viewerType}
                   state={bookmarkState}
@@ -1348,7 +1353,7 @@ const MaterialNode = ({
         </CardContent>
         </Card>
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
+        <ContextMenuContent className="min-w-60 whitespace-nowrap">
           <ContextMenuItem onSelect={() => startRename(material)}>
             <Pencil className="w-4 h-4 mr-2" />
             {language === "kk" ? "Атын өзгерту" : "Переименовать"}
@@ -1424,23 +1429,11 @@ const MaterialNode = ({
       {material.type === "text" && (
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent hideCloseButton className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle className="break-words">{material.title}</DialogTitle>
-            </DialogHeader>
+            <DialogTitle className={textHasTitle ? "break-words" : "sr-only"}>
+              {textHasTitle ? material.title : (language === "kk" ? "Мәтін" : "Текст")}
+            </DialogTitle>
             <div className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
               {material.content}
-            </div>
-            <div className="flex justify-end pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5 h-7 px-2 text-xs"
-                onClick={() => copyToClipboard(material.content || "")}
-              >
-                <Copy className="w-3 h-3" />
-                {language === "kk" ? "Көшіру" : "Скопировать"}
-              </Button>
             </div>
           </DialogContent>
         </Dialog>
@@ -1550,7 +1543,7 @@ const CreatorTrashList = ({
           <Button
             size="sm"
             variant="outline"
-            className="text-destructive hover:text-destructive"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
             onClick={() => setConfirmEmpty(true)}
           >
             <Trash2 className="w-4 h-4 mr-1" />
@@ -1623,7 +1616,7 @@ const CreatorTrashList = ({
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="text-destructive hover:text-destructive"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
                       title={language === "kk" ? "Мәңгілікке жою" : "Удалить навсегда"}
                       onClick={() => setConfirmDelete({ id: m.id, title: m.title, file_url: m.file_url ?? null })}
                     >
@@ -1652,7 +1645,7 @@ const CreatorTrashList = ({
           <AlertDialogFooter>
             <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/85 active:bg-destructive/15 active:text-destructive"
               onClick={() => {
                 emptyTrash.mutate(
                   { productId },
@@ -1687,7 +1680,7 @@ const CreatorTrashList = ({
           <AlertDialogFooter>
             <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/85 active:bg-destructive/15 active:text-destructive"
               onClick={() => {
                 if (!confirmDelete) return;
                 permanentDelete.mutate(

@@ -17,6 +17,7 @@ interface Material {
   parent_id?: string | null;
   allow_view?: boolean;
   allow_download?: boolean;
+  show_on_trial?: boolean;
   available_at?: string | null;
   teacher_allow_download?: boolean;
   deleted_at?: string | null;
@@ -72,6 +73,7 @@ interface CreateMaterialInput {
   parent_id?: string | null;
   allow_view?: boolean;
   allow_download?: boolean;
+  show_on_trial?: boolean;
   available_at?: string | null;
   teacher_allow_download?: boolean;
   file_size?: number | null;
@@ -246,6 +248,7 @@ export const uploadMaterialFile = async (
   file: File,
   productId: string,
   onProgress?: (progress: number) => void,
+  signal?: AbortSignal,
 ): Promise<string> => {
   const { uploadFileToS3 } = await import("@/lib/s3Helpers");
   const creatorToken = localStorage.getItem("creator_token") || "";
@@ -253,6 +256,12 @@ export const uploadMaterialFile = async (
   return uploadFileToS3(file, productId, "creator", {
     creatorToken,
     creatorName,
-    onProgress,
+    onProgress, signal,
   });
 };
+
+export function discardMaterialUpload(productId: string, storagePath: string) {
+  return invokeApi("s3-presign-upload", {
+    ...creatorCreds(), productId, storagePath, role: "creator", action: "discard",
+  }, 0);
+}
