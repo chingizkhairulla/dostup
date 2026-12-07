@@ -184,6 +184,7 @@ const ModeratorDashboard = () => {
 
   const [reports, setReports] = useState<ProductReport[]>([]);
   const [loadingReports, setLoadingReports] = useState(false);
+  const [reportsFailed, setReportsFailed] = useState(false);
   const [moderationNotices, setModerationNotices] = useState<{id:string;body:string;created_at:string}[]>([]);
   const [reportsLoaded, setReportsLoaded] = useState(false);
 
@@ -290,11 +291,12 @@ const ModeratorDashboard = () => {
       try {
         setLoadingReports(true);
         const data = await call({ action: "list_reports" }, overrideToken);
-        if (data?.success) {
-          setReports(data.reports || []);
-          setReportsLoaded(true);
-        }
+        if (!data?.success) throw new Error(data?.error);
+        setReports(data.reports || []);
+        setReportsLoaded(true);
+        setReportsFailed(false);
       } catch (err) {
+        setReportsFailed(true);
         console.error("Failed to load reports:", err);
       } finally {
         setLoadingReports(false);
@@ -502,21 +504,6 @@ const ModeratorDashboard = () => {
       supabase.removeChannel(ch);
     };
   }, [loadTopicSuggestions, loadStats, token]);
-
-  // Realtime reports
-  useEffect(() => {
-    if (!token) return;
-    const ch = supabase
-      .channel("mod-reports")
-      .on("postgres_changes", { event: "*", schema: "public", table: "product_reports" }, () => {
-        void loadReports(token);
-        void loadStats(token);
-      })
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
-  }, [loadReports, loadStats, token]);
 
   const logout = async () => {
     localStorage.removeItem("moderator_token");
@@ -1161,7 +1148,7 @@ const ModeratorDashboard = () => {
             </div>
           )}
 
-          {activeSection === "reports" && <ModeratorReportsPanel reports={reports} loading={loadingReports} call={call} onChange={async () => { await Promise.all([loadReports(),loadStats(),loadThreads()]); }} onThread={thread => { setSelectedThread(thread); setActiveSection('support'); }} />}
+          {activeSection === "reports" && <ModeratorReportsPanel reports={reports} loading={loadingReports} failed={reportsFailed} call={call} onChange={async () => { await Promise.all([loadReports(),loadStats(),loadThreads()]); }} onThread={thread => { setSelectedThread(thread); setActiveSection('support'); }} />}
 
           {activeSection === "improvements" && (
             <div className="space-y-6">

@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
+import { useLanguage } from "@/contexts/LanguageContext";
 export default function ModerationCountdown(
   { deadline }: { deadline: string },
 ) {
+  const { language } = useLanguage();
+  const copy = {
+    ru: { left: "Осталось", hours: "ч", minutes: "мин", until: "До", expired: "Срок истёк. Ожидается повторная проверка" },
+    en: { left: "Time left", hours: "h", minutes: "min", until: "Until", expired: "Deadline passed. Awaiting review" },
+    kk: { left: "Қалды", hours: "сағ", minutes: "мин", until: "Мерзімі", expired: "Мерзім аяқталды. Қайта тексеру күтілуде" },
+  }[language];
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -18,10 +25,10 @@ export default function ModerationCountdown(
         : "text-destructive"}
     >
       {minutes
-        ? `Осталось: ${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
-        : "Срок истёк. Ожидается повторная проверка"}
+        ? `${copy.left} ${Math.floor(minutes / 60)} ${copy.hours} ${minutes % 60} ${copy.minutes}`
+        : copy.expired}
       <span className="block text-xs text-muted-foreground">
-        До {new Date(deadline).toLocaleString("ru-RU")}
+        {copy.until} {new Date(deadline).toLocaleString(language, { hourCycle: "h23" })}
       </span>
     </span>
   );
