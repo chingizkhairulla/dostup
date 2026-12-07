@@ -1,7 +1,22 @@
-export type Language = "ru" | "kk";
+import { englishTranslations } from "./translations.en";
+
+export const languageOptions = [
+  { code: "ru", label: "Русский" },
+  { code: "kk", label: "Қазақша" },
+  { code: "en", label: "English" },
+] as const;
+
+export type Language = (typeof languageOptions)[number]["code"];
+
+export function resolveLanguage(value: string | null): Language {
+  return languageOptions.find(({ code }) => code === value)?.code ?? "ru";
+}
 
 export const translations = {
   ru: {
+    interfaceLanguage: "Язык приложения",
+    interfaceLanguageDescription: "Выбор языка интерфейса",
+    buyerAccessSaved: "Доступ обновлён",
     // Common
     back: "Назад",
     loading: "Загрузка...",
@@ -718,6 +733,9 @@ export const translations = {
     chatDeleteDescription: "Сообщение пропадёт у вас и у собеседника.",
   },
   kk: {
+    interfaceLanguage: "Қолданба тілі",
+    interfaceLanguageDescription: "Интерфейс тілін таңдау",
+    buyerAccessSaved: "Қолжетімділік жаңартылды",
     // Common
     back: "Артқа",
     loading: "Жүктелуде...",
@@ -1438,3 +1456,9 @@ export const translations = {
 } as const;
 
 export type TranslationKey = keyof typeof translations.ru;
+
+const english: Record<TranslationKey, string> = englishTranslations;
+
+export function translate(language: Language, key: TranslationKey): string {
+  return (language === "en" ? english[key] : translations[language][key]) ?? translations.ru[key] ?? key;
+}
