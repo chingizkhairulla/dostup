@@ -63,7 +63,7 @@ const timeLabel = (ts?: number) => {
   const date = new Date(ts);
   const now = new Date();
   if (date.toDateString() === now.toDateString()) {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   }
   return date.toLocaleDateString([], { day: "2-digit", month: "2-digit" });
 };
@@ -236,7 +236,6 @@ const MessengerLayout = ({
               {items.map((item) => {
                 const ItemIcon = item.icon;
                 const isOpen = item.id === selectedId;
-                const selectedDirect = isOpen && active?.key === "direct";
                 return (
                   <li key={item.id}>
                     <button
@@ -247,14 +246,14 @@ const MessengerLayout = ({
                       }}
                       className={cn(
                         "flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors",
-                        isOpen ? (selectedDirect ? "bg-muted" : "bg-primary/10") : "hover:bg-muted/60",
+                        isOpen ? "bg-primary/10" : "hover:bg-muted/60",
                       )}
                     >
                       {item.avatar ?? (
                         <span
                           className={cn(
                             "flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold",
-                            isOpen && !selectedDirect ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground",
+                            isOpen ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground",
                           )}
                         >
                           {item.avatarUrl ? (
@@ -271,7 +270,7 @@ const MessengerLayout = ({
                           <span
                             className={cn(
                               "min-w-0 truncate text-sm font-medium",
-                              isOpen && !selectedDirect ? "text-primary" : "text-foreground",
+                              isOpen ? "text-primary" : "text-foreground",
                             )}
                           >
                             {item.title}

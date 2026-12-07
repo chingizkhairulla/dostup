@@ -1208,8 +1208,10 @@ const ProductForm = ({
     { label: "1 месяц", value: 30 },
   ];
 
+  // Clipped sideways for the carousels; the extra 4px on each side keep the focus frame of the
+  // fields whole instead of cutting off its left and right edges.
   return (
-    <form onSubmit={handleFormSubmit} noValidate className="space-y-4 mt-4 w-full min-w-0 max-w-full overflow-x-clip">
+    <form onSubmit={handleFormSubmit} noValidate className="-mx-1 mt-4 min-w-0 space-y-4 overflow-x-clip px-1">
       {Boolean(coverCrop.source) ? (
         <div className="space-y-4 py-1 animate-in fade-in-50 duration-200">
           <CoverCropEditor
@@ -1799,7 +1801,7 @@ const ProductForm = ({
                 />
 
                 {/* Список тем в виде бейджей */}
-                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 border rounded-xl bg-background/50">
+                <div className="app-scroll flex flex-wrap gap-1.5 max-h-[5.5rem] overflow-y-auto p-1 border rounded-xl bg-background/50">
                   {(() => {
                     const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
                     const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
@@ -2643,9 +2645,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
         }
       }
 
-      toast.success("Продукт создан!", {
-        description: "Добавьте материалы и расписание, а затем поделитесь ссылкой или выставьте продукт.",
-      });
+      toast.success(t("productCreatedNext"));
       newProductDraft.current = null;
       setIsCreating(false);
       resetForm();
