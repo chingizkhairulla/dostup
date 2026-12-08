@@ -24,6 +24,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useProduct, useProductProgram, type ProductProgramItem } from "@/hooks/useProducts";
+import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { formatPriceTenge, formatCatalogPrice, isBillingPeriod } from "@/lib/catalog";
@@ -165,10 +166,12 @@ const ProductPage = () => {
   const { user, profileType, profiles, switchProfile } = useSimpleAuth();
   const { data: product, isLoading } = useProduct(productId);
   const { data: program = [] } = useProductProgram(product?.id);
+  const { productIds: accessibleProductIds } = useAccessibleProducts();
   const [switchBuyerOpen, setSwitchBuyerOpen] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
 
   const isSellerProfile = profileType === "creator" || profileType === "school";
+  const isOwned = !isSellerProfile && Boolean(user && product?.id && accessibleProductIds.includes(product.id));
 
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
@@ -511,30 +514,42 @@ const ProductPage = () => {
       <p className="public-meta mt-2">{effectiveAccessLabel}</p>
       <div className="mt-6 border-t border-border pt-6">{sellerBlock}</div>
       <div className="mt-6">
-        {effectiveHasTrial && effectiveTrialDays && (
-          <Button
+        {isOwned ? (
+          <button
             type="button"
-            variant="outline"
-            size="lg"
-            className="w-full mb-3 rounded-2xl border-primary/40 text-primary hover:bg-primary/10 font-semibold h-12 text-sm"
-            disabled={isPaused || activatingTrial || trialInfo?.hasUsedTrial}
-            onClick={handleActivateTrial}
+            onClick={() => navigate("/dashboard/materials")}
+            className="h-12 w-full rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
           >
-            {activatingTrial ? (
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-            ) : trialInfo?.hasUsedTrial ? (
-              "Пробный период уже использован"
-            ) : (
-              `Попробовать бесплатно (${effectiveTrialDays} ${effectiveTrialDays === 3 ? "дня" : "дней"})`
+            {t("goToMaterials")}
+          </button>
+        ) : (
+          <>
+            {effectiveHasTrial && effectiveTrialDays && (
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full mb-3 rounded-2xl border-primary/40 text-primary hover:bg-primary/10 font-semibold h-12 text-sm"
+                disabled={isPaused || activatingTrial || trialInfo?.hasUsedTrial}
+                onClick={handleActivateTrial}
+              >
+                {activatingTrial ? (
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                ) : trialInfo?.hasUsedTrial ? (
+                  "Пробный период уже использован"
+                ) : (
+                  `Попробовать бесплатно (${effectiveTrialDays} ${effectiveTrialDays === 3 ? "дня" : "дней"})`
+                )}
+              </Button>
             )}
-          </Button>
+            <BuyButton
+              disabled={isPaused}
+              pausedMessage={pausedMessage}
+              onClick={handleBuy}
+              label={t("buy")}
+            />
+          </>
         )}
-        <BuyButton
-          disabled={isPaused}
-          pausedMessage={pausedMessage}
-          onClick={handleBuy}
-          label={t("buy")}
-        />
       </div>
     </>
   );
@@ -834,7 +849,15 @@ const ProductPage = () => {
 
       <div className="fixed bottom-0 left-0 right-0 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
         <PublicContainer className="flex flex-col gap-2">
-          {isPaused ? (
+          {isOwned ? (
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard/materials")}
+              className="h-12 w-full rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
+            >
+              {t("goToMaterials")}
+            </button>
+          ) : isPaused ? (
             <div className="w-full rounded-2xl border border-border bg-muted/60 px-4 py-3 text-center text-sm text-foreground whitespace-pre-wrap">
               {pausedMessage}
             </div>

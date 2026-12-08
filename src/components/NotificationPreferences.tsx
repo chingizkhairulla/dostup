@@ -24,7 +24,7 @@ interface Preferences {
 const DEFAULT_PREFERENCES: Preferences = {
   reminder_24h: true,
   reminder_morning: false,
-  morning_time: "08:00",
+  morning_time: "09:00",
   reminder_2h: true,
 };
 
@@ -89,7 +89,7 @@ const NotificationPreferences = ({ userId }: NotificationPreferencesProps) => {
       const prefs = {
         reminder_24h: hasAny ? existingPrefs.reminder_24h : true,
         reminder_morning: existingPrefs.reminder_morning,
-        morning_time: existingPrefs.morning_time?.slice(0, 5) || "08:00",
+        morning_time: existingPrefs.morning_time?.slice(0, 5) || "09:00",
         reminder_2h: existingPrefs.reminder_2h,
       };
       setLocalPrefs(prefs);
