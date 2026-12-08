@@ -7,7 +7,7 @@ import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import AppHeader from "@/components/layout/AppHeader";
 import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
-import { HeaderAccountControl, HeaderNotificationsButton } from "@/components/layout/HeaderControls";
+import { HeaderAccountControl, HeaderNotificationsButton, HeaderSupportButton } from "@/components/layout/HeaderControls";
 import NotificationsTab from "@/components/dashboard/NotificationsTab";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import HomeTab from "@/components/dashboard/HomeTab";
@@ -73,8 +73,6 @@ const Dashboard = () => {
     },
     enabled: !!user?.id,
   });
-
-  const { productIds: accessibleProductIds } = useAccessibleProducts();
 
   const { data: cancellations = [] } = useQuery({
     queryKey: ["student-cancellations-count", user?.id],
@@ -254,6 +252,7 @@ const Dashboard = () => {
         )}
       >
         <AppHeader>
+          <HeaderSupportButton mobileNav={(close) => <BuyerMobileNav onNavigate={close} />} />
           <HeaderNotificationsButton
             active={notificationsOpen}
             count={newNotificationsCount}
@@ -295,8 +294,9 @@ const Dashboard = () => {
         />
       </NotificationsDialog>
 
-      {/* Shown once for each product the buyer gets access to. */}
-      <MaterialsProtectionNotice productIds={accessibleProductIds} />
+      {buyerSection === "materials" && (
+        <MaterialsProtectionNotice buyerId={user.id} />
+      )}
     </BuyerAppShell>
   );
 };
