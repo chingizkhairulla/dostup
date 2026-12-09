@@ -261,8 +261,10 @@ const ChatThread = ({
     }
   };
 
-  const openMedia = (list: ChatAttachment[], attachment: ChatAttachment) => {
-    const items = list
+  // The arrows go through every photo and video of the chat, oldest first, not just one message.
+  const openMedia = (attachment: ChatAttachment) => {
+    const items = messages
+      .flatMap((m) => m.attachments ?? [])
       .filter((a) => (a.kind === "image" || a.kind === "video") && a.url)
       .map((a) => ({ kind: a.kind as "image" | "video", url: a.url!, name: a.name }));
     const index = items.findIndex((i) => i.url === attachment.url);
@@ -322,7 +324,7 @@ const ChatThread = ({
                           key={a.path}
                           attachment={a}
                           mine={m.mine}
-                          onOpen={() => openMedia(m.attachments ?? [], a)}
+                          onOpen={() => openMedia(a)}
                         />
                       ))}
                       {m.text && <div>{m.text}</div>}
