@@ -27,9 +27,10 @@ export function localizeServerMessage(
   return key ? t(key) : message;
 }
 
-/** "7 дней" / "7 күн". */
+/** "7 дней" / "7 күн" / "7 days". */
 export function daysLabel(n: number, language: Language): string {
   if (language === "kk") return `${n} күн`;
+  if (language === "en") return n === 1 ? "1 day" : `${n} days`;
   const mod10 = n % 10;
   const mod100 = n % 100;
   if (mod10 === 1 && mod100 !== 11) return `${n} день`;

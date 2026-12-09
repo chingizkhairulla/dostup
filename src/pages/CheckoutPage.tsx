@@ -93,7 +93,7 @@ const CheckoutPage = () => {
   const salesClosed = Boolean((product as any)?.sales_closed);
   const isPaused = Boolean((product as any)?.is_paused) || salesClosed;
   const pausedMessage: string = salesClosed
-    ? (language === "kk" ? "Орын жоқ" : "Мест нет")
+    ? t("productNoSeats")
     : ((product as any)?.paused_message && String((product as any).paused_message).trim()) ||
       (language === "kk"
         ? "Автор осы сілтемені уақытша өшірді."

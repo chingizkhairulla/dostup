@@ -21,14 +21,15 @@ type ShareProductButtonProps = {
   url?: string;
   /** Текст кнопки и заголовок окна вместо «Поделиться продуктом». */
   label?: string;
+  iconOnly?: boolean;
 };
 
-const ShareProductButton = ({ title, id, slug, sellerHandle, className, size = "sm", variant = "outline", warning, url, label }: ShareProductButtonProps) => {
+const ShareProductButton = ({ title, id, slug, sellerHandle, className, size = "sm", variant = "outline", warning, url, label, iconOnly = false }: ShareProductButtonProps) => {
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const shareUrl = url ?? buildProductShareUrl({ id, slug }, sellerHandle);
+  const shareUrl = url || buildProductShareUrl({ id, slug }, sellerHandle);
   const heading = label ?? t("shareProduct");
   const canNativeShare = typeof navigator !== "undefined" && Boolean(navigator.share);
 
@@ -65,9 +66,9 @@ const ShareProductButton = ({ title, id, slug, sellerHandle, className, size = "
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { setOpen(nextOpen); setCopied(false); }}>
       <DialogTrigger asChild>
-        <Button type="button" variant={variant} size={size} className={className}>
+        <Button type="button" variant={variant} size={size} className={className} aria-label={heading}>
           <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{heading}</span>
+          <span className={iconOnly ? "sr-only" : undefined}>{heading}</span>
         </Button>
       </DialogTrigger>
       <DialogContent hideCloseButton
@@ -80,7 +81,7 @@ const ShareProductButton = ({ title, id, slug, sellerHandle, className, size = "
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-w-0 items-center gap-2 rounded-full border border-border bg-muted/20 p-1.5 shadow-sm">
-          <Input readOnly value={shareUrl} aria-label={language === "ru" ? "Ссылка на продукт" : "Өнімге сілтеме"}
+          <Input readOnly value={shareUrl} aria-label={language === "ru" ? "Ссылка" : "Сілтеме"}
             onFocus={(event) => event.currentTarget.select()} className="min-w-0 rounded-full border-0 bg-transparent shadow-none focus-visible:ring-1" />
           <Button type="button" variant="outline" className="shrink-0 rounded-full px-3 shadow-sm hover:bg-primary/10 hover:text-foreground" onClick={() => void handleCopy()}>
             {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import { kk, ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { Bell } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -78,7 +78,7 @@ export const AppNotificationCard = ({ item }: { item: AppNotification }) => {
             <p className="text-base font-medium text-foreground">{title}</p>
             {body && <p className="mt-1 text-sm text-muted-foreground">{body}</p>}
             <p className="mt-2 text-sm text-muted-foreground">
-              {formatDistanceToNow(new Date(item.created_at), { addSuffix: true, locale: language === "kk" ? kk : ru })}
+              {formatDistanceToNow(new Date(item.created_at), { addSuffix: true, locale: { en: enUS, kk, ru }[language] })}
             </p>
           </div>
         </div>

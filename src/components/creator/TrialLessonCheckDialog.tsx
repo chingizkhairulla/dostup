@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { kk, ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -72,7 +72,7 @@ const TrialLessonCheckDialog = () => {
         {check && (
           <DialogDescription>
             {check.buyer_name} · {check.product_title} ·{" "}
-            {format(parseISO(check.date), "d MMMM", { locale: language === "kk" ? kk : ru })}, {check.start_time.slice(0, 5)}–{check.end_time.slice(0, 5)}
+            {format(parseISO(check.date), "d MMMM", { locale: { en: enUS, kk, ru }[language] })}, {check.start_time.slice(0, 5)}–{check.end_time.slice(0, 5)}
           </DialogDescription>
         )}
         <div className="flex gap-2">

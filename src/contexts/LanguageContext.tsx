@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { Language, translations, TranslationKey } from "@/lib/translations";
+import { Language, resolveLanguage, translate, TranslationKey } from "@/lib/translations";
 
 interface LanguageContextType {
   language: Language;
@@ -23,8 +23,7 @@ interface LanguageProviderProps {
 
 export const LanguageProvider = ({ children }: LanguageProviderProps) => {
   const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem("language");
-    return (saved as Language) || "ru";
+    return resolveLanguage(localStorage.getItem("language"));
   });
 
   const setLanguage = (lang: Language) => {
@@ -33,7 +32,7 @@ export const LanguageProvider = ({ children }: LanguageProviderProps) => {
   };
 
   const t = (key: TranslationKey, params?: Record<string, string | number>): string => {
-    let text: string = translations[language][key] || translations.ru[key] || key;
+    let text: string = translate(language, key);
     
     if (params) {
       Object.entries(params).forEach(([paramKey, value]) => {

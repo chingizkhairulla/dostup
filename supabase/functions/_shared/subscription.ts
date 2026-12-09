@@ -91,21 +91,46 @@ export async function buyerHasProductAccess(
   buyerProfileId: string,
   productId: string,
 ): Promise<boolean> {
+  // A product paid by period has one row per paid period; any open row gives access.
   const { data } = await supabase
     .from('simple_purchases')
     .select('id, is_trial, trial_ends_at, access_expires_at')
     .eq('buyer_profile_id', buyerProfileId)
     .eq('product_id', productId)
     .eq('status', 'completed')
-    .maybeSingle()
 
+  const rows = data ?? []
+  const now = new Date()
   // A trial opens the product whatever its payment options are (one-time or recurring).
-  if (data?.is_trial) return trialOpen(data)
+  if (rows.some((row) => row.is_trial && trialOpen(row, now))) return true
   if (await isSubscriptionProduct(supabase, productId)) {
     return buyerHasActiveSubscription(supabase, buyerProfileId, productId)
   }
-  if (!data) return false
-  return purchaseAccessOpen(data)
+  return rows.some((row) => !row.is_trial && purchaseAccessOpen(row, now))
+}
+
+/**
+ * The buyer may review a product they can open now or once paid for, even if that paid time
+ * has run out (an overdue subscription or period product). Access the seller closed
+ * (status 'revoked') does not count.
+ */
+export async function buyerCanReviewProduct(
+  supabase: SupabaseClient,
+  buyerProfileId: string,
+  productId: string,
+): Promise<boolean> {
+  if (await buyerHasProductAccess(supabase, buyerProfileId, productId)) return true
+
+  const { count: paid } = await supabase
+    .from('simple_purchases')
+    .select('id', { count: 'exact', head: true })
+    .eq('buyer_profile_id', buyerProfileId)
+    .eq('product_id', productId)
+    .eq('status', 'completed')
+  if ((paid ?? 0) > 0) return true
+
+  const sub = await getSubscription(supabase, buyerProfileId, productId)
+  return Boolean(sub)
 }
 
 /**

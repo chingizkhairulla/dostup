@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { kk, ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { Check, ChevronDown, ChevronUp, Loader2, Settings, X } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,7 +39,7 @@ const decide = (applicationId: string, decision: "allow" | "waitlist" | "close_p
   invokeApi("manage-products", { action: "decide_application", ...creatorCreds(), applicationId, decision, message });
 
 const appliedLabel = (a: Application, language: Language) =>
-  format(new Date(a.applied_at), "d MMMM yyyy", { locale: language === "kk" ? kk : ru });
+  format(new Date(a.applied_at), "d MMMM yyyy", { locale: { en: enUS, kk, ru }[language] });
 
 /** White button, light orange on hover; on a phone only its icon shows. */
 const ActionButton = ({

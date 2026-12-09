@@ -16,13 +16,16 @@ type Props = {
   /** Chat from the seller's storefront: it lands under "Inactive" for the seller. */
   sellerHandle?: string;
   className?: string;
+  /** Only the icon, the same size as the share icon beside it. */
+  iconOnly?: boolean;
+  variant?: "outline" | "ghost";
 };
 
 /**
  * "Чат" on a storefront. A guest is sent to sign up first and comes back here; a seller profile
  * switches to the buyer one; then the chat with the seller opens in the buyer's messages.
  */
-const StorefrontChatButton = ({ productId, sellerHandle, className }: Props) => {
+const StorefrontChatButton = ({ productId, sellerHandle, className, iconOnly = false, variant = "outline" }: Props) => {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
@@ -65,9 +68,17 @@ const StorefrontChatButton = ({ productId, sellerHandle, className }: Props) => 
   };
 
   return (
-    <Button type="button" variant="outline" size="sm" className={className} onClick={() => void open()} disabled={busy}>
+    <Button
+      type="button"
+      variant={iconOnly ? "ghost" : variant}
+      size={iconOnly ? "icon" : "sm"}
+      className={className}
+      aria-label={t("storefrontChat")}
+      onClick={() => void open()}
+      disabled={busy}
+    >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />}
-      <span>{t("storefrontChat")}</span>
+      <span className={iconOnly ? "sr-only" : undefined}>{t("storefrontChat")}</span>
     </Button>
   );
 };

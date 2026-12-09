@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { daysLabel } from "@/lib/serverMessages";
 import { translations, type TranslationKey } from "@/lib/translations";
+import { englishTranslations } from "@/lib/translations.en";
 import { cn } from "@/lib/utils";
 
 export type TrialMode = "lesson" | "period";
@@ -41,8 +42,8 @@ const OPTIONS: { mode: TrialMode; title: TranslationKey; description: Translatio
  */
 export const isDefaultTrialText = (text: string) => {
   const v = text.trim();
-  return (["ru", "kk"] as const).some(
-    (lang) => v === translations[lang].trialDefaultLesson || v === translations[lang].trialDefaultPeriod,
+  return [translations.ru, translations.kk, englishTranslations].some(
+    (lang) => v === lang.trialDefaultLesson || v === lang.trialDefaultPeriod,
   );
 };
 
