@@ -75,6 +75,22 @@ export type SellerStorefront = {
 
 export const CATALOG_FILTER_THRESHOLD = 12;
 
+/** Review-weighted average across a seller's products; avg is 0 when there are no reviews. */
+export function sellerRating(products: Pick<CatalogProduct, "avg_rating" | "review_count">[]): {
+  avg: number;
+  count: number;
+} {
+  let count = 0;
+  let weighted = 0;
+  for (const product of products) {
+    const reviews = Number(product.review_count) || 0;
+    const rating = Number(product.avg_rating) || 0;
+    count += reviews;
+    weighted += rating * reviews;
+  }
+  return { avg: count > 0 ? weighted / count : 0, count };
+}
+
 function pluralRu(count: number, one: string, few: string, many: string) {
   const mod10 = count % 10;
   const mod100 = count % 100;
