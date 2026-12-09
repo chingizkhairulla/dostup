@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { format, isSameYear, isToday, isYesterday } from "date-fns";
-import { kk, ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import {
   FileText,
   Image as ImageIcon,
@@ -110,7 +110,7 @@ const ChatThread = ({
   composerNotice,
 }: Props) => {
   const { t, language } = useLanguage();
-  const locale = language === "kk" ? kk : ru;
+  const locale = { en: enUS, kk, ru }[language];
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [attachments, setAttachments] = useState<ReadyAttachment[]>([]);

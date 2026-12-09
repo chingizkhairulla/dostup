@@ -1,4 +1,6 @@
+import { Fragment } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { languageOptions } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 
 const PublicLocaleToggle = () => {
@@ -8,31 +10,26 @@ const PublicLocaleToggle = () => {
     <div
       role="group"
       aria-label={t("languageSwitcherLabel")}
-      className="flex items-center gap-2 text-[13px] font-medium text-[#6B7280]"
+      className="flex items-center gap-1 text-[13px] font-medium text-[#6B7280]"
     >
-      <button
-        type="button"
-        onClick={() => setLanguage("ru")}
-        aria-pressed={language === "ru"}
-        className={cn(
-          "rounded-md px-1 py-1 focus-ring",
-          language === "ru" ? "text-foreground" : "hover:text-foreground",
-        )}
-      >
-        {t("localeRu")}
-      </button>
-      <span aria-hidden>/</span>
-      <button
-        type="button"
-        onClick={() => setLanguage("kk")}
-        aria-pressed={language === "kk"}
-        className={cn(
-          "rounded-md px-1 py-1 focus-ring",
-          language === "kk" ? "text-foreground" : "hover:text-foreground",
-        )}
-      >
-        {t("localeKk")}
-      </button>
+      {languageOptions.map(({ code, label }, index) => (
+        <Fragment key={code}>
+          {index > 0 && <span aria-hidden>/</span>}
+          <button
+            type="button"
+            lang={code}
+            aria-label={label}
+            aria-pressed={language === code}
+            onClick={() => setLanguage(code)}
+            className={cn(
+              "rounded-md px-1 py-1 uppercase focus-ring",
+              language === code ? "text-foreground" : "hover:text-foreground",
+            )}
+          >
+            {code}
+          </button>
+        </Fragment>
+      ))}
     </div>
   );
 };

@@ -8,7 +8,7 @@ import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { format, formatDistanceToNow } from "date-fns";
-import { ru, kk } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 
 interface BookingCancellation {
   id: string;
@@ -225,7 +225,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
     return new Date(dateStr) > lastViewedAt;
   };
 
-  const locale = language === "ru" ? ru : kk;
+  const locale = { en: enUS, kk, ru }[language];
 
   const isLoading = loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
 
