@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { format, isSameYear, isToday, isYesterday } from "date-fns";
-import { kk, ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { FileText, Megaphone, Play } from "lucide-react";
 import MediaViewer from "@/components/media/MediaViewer";
 import type { Announcement } from "@/hooks/useAnnouncements";
@@ -33,7 +33,7 @@ const AnnouncementFeed = ({
   emptyClassName,
 }: FeedProps) => {
   const { language, t } = useLanguage();
-  const locale = language === "kk" ? kk : ru;
+  const locale = { en: enUS, kk, ru }[language];
 
   const days = useMemo(() => {
     const groups: { key: string; date: Date; items: Announcement[] }[] = [];
@@ -157,7 +157,7 @@ const VideoThumb = ({ url, className }: { url: string; className?: string }) => 
 
 const MediaGrid = ({ media }: { media: ParsedAnnouncement["media"] }) => {
   const [open, setOpen] = useState<number | null>(null);
-  const viewer = <MediaViewer items={media} index={open} onIndexChange={setOpen} />;
+  const viewer = <MediaViewer items={media} index={open} onIndexChange={setOpen} light />;
 
   if (media.length === 1) {
     const [item] = media;

@@ -70,27 +70,22 @@ export const ModeratorSettingsDialog = ({
         label: t("profile"),
         icon: User,
         description:
-          language === "ru"
-            ? "Данные аккаунта модератора"
-            : "Модератор аккаунтының деректері",
+          { en: "Moderator account details", kk: "Модератор аккаунтының деректері", ru: "Данные аккаунта модератора" }[language],
         keywords: ["профиль", "аватар", "имя", "аккаунт", "почта", "profile", "name", "account", "email"],
       },
       {
         id: "language" as ModeratorSettingsSectionKey,
-        label: language === "ru" ? "Язык приложения" : "Қолданба тілі",
+        label: t("interfaceLanguage"),
         icon: Globe,
-        description:
-          language === "ru" ? "Выбор языка интерфейса" : "Интерфейс тілін таңдау",
-        keywords: ["язык", "русский", "казахский", "қазақша", "language", "locale"],
+        description: t("interfaceLanguageDescription"),
+        keywords: ["язык", "русский", "казахский", "қазақша", "language", "locale", "english", "английский", "ағылшын"],
       },
       {
         id: "notifications" as ModeratorSettingsSectionKey,
         label: t("notificationSettings"),
         icon: Bell,
         description:
-          language === "ru"
-            ? "Системные уведомления платформы"
-            : "Платформаның жүйелік хабарландырулары",
+          { en: "Platform notifications", kk: "Платформаның жүйелік хабарландырулары", ru: "Системные уведомления платформы" }[language],
         keywords: ["уведомления", "оповещения", "напоминания", "notifications"],
       },
       {
@@ -98,9 +93,7 @@ export const ModeratorSettingsDialog = ({
         label: t("appSettings"),
         icon: Download,
         description:
-          language === "ru"
-            ? "Установка приложения на устройство"
-            : "Қолданбаны құрылғыға орнату",
+          { en: "Install the app on your device", kk: "Қолданбаны құрылғыға орнату", ru: "Установка приложения на устройство" }[language],
         keywords: ["приложение", "установить", "скачать", "pwa", "телефон", "app", "install", "download"],
       },
     ],
@@ -180,7 +173,7 @@ export const ModeratorSettingsDialog = ({
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
                 <Globe className="w-4 h-4 text-primary" />
-                {language === "ru" ? "Язык приложения" : "Қолданба тілі"}
+                {t("interfaceLanguage")}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -230,7 +223,7 @@ export const ModeratorSettingsDialog = ({
               </p>
               {isAppInstalled ? (
                 <p className="text-sm font-medium text-primary">
-                  ✓ {language === "ru" ? "Приложение уже установлено" : "Қолданба орнатылған"}
+                  ✓ {{ en: "The app is already installed", kk: "Қолданба орнатылған", ru: "Приложение уже установлено" }[language]}
                 </p>
               ) : (
                 <Link to="/install">

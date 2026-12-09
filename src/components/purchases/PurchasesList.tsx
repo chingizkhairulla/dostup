@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
-import { kk, ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import ProductCover from "@/components/marketplace/ProductCover";
 import ReviewProductDialog from "@/components/reviews/ReviewProductDialog";
 import { Stars } from "@/components/reviews/ReviewItem";
@@ -81,7 +81,7 @@ const PurchasesList = ({ rows }: PurchasesListProps) => {
 const PurchaseRow = ({ data, product }: { data: PurchaseRowData; product: CatalogProduct }) => {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
-  const locale = language === "kk" ? kk : ru;
+  const locale = { en: enUS, kk, ru }[language];
   const coverUrl = product.media?.find((m) => m.type === "image")?.url ?? product.image_url;
   const payNow = () => navigate(`/checkout/${product.id}?renew=1`);
 

@@ -1,3 +1,4 @@
+import { resolveLanguage } from "@/lib/translations";
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,7 @@ class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       // Get language from localStorage or default to "ru"
-      const language = (localStorage.getItem("language") as "ru" | "kk") || "ru";
+      const language = resolveLanguage(localStorage.getItem("language"));
       
       const translations = {
         ru: {
@@ -48,7 +49,13 @@ class ErrorBoundary extends Component<Props, State> {
           reloadButton: "Попробовать снова",
           homeButton: "На главную",
         },
-        kk: {
+        en: {
+        title: "Something went wrong",
+        message: "There was a temporary error. Try again.",
+        reloadButton: "Try again",
+        homeButton: "Go home",
+      },
+      kk: {
           title: "Бірдеңе дұрыс болмады",
           message: "Уайымдамаңыз, бұл уақытша қате. Қайталап көріңіз.",
           reloadButton: "Қайталап көру",

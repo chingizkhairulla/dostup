@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { format, parseISO, addHours, isBefore, isAfter } from "date-fns";
-import { ru, kk } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import {
   useSimpleBookings,
   useSimpleMaterials,
@@ -30,7 +30,7 @@ const HomeTab = () => {
   const navigate = useNavigate();
   const { language, t } = useLanguage();
   const { user } = useSimpleAuth();
-  const locale = language === "kk" ? kk : ru;
+  const locale = { en: enUS, kk, ru }[language];
 
   const { data: purchases = [], isLoading: purchasesLoading } = usePurchaseHistory();
   const { data: subscriptions = [], isLoading: subscriptionsLoading } = useSimpleSubscriptions();

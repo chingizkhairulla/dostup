@@ -6,9 +6,13 @@ import AllReviewsDialog, { type RatingFilter } from "@/components/reviews/AllRev
 import ReviewItem, { Stars } from "@/components/reviews/ReviewItem";
 import { cn } from "@/lib/utils";
 
-export default function ProductReviewsSection({ productId }: { productId: string }) {
+const NO_REVIEWS = { reviews: [], avgRating: 0, reviewCount: 0 };
+
+/** `preview`: the editor's preview of a draft, which never calls the server and shows the empty state. */
+export default function ProductReviewsSection({ productId, preview = false }: { productId: string; preview?: boolean }) {
   const { t } = useLanguage();
-  const { data } = useProductReviews(productId);
+  const query = useProductReviews(preview ? undefined : productId);
+  const data = preview ? NO_REVIEWS : query.data;
   /** null = dialog closed; otherwise the filter the dialog opens with. */
   const [dialogFilter, setDialogFilter] = useState<RatingFilter | null>(null);
   // Every opening mounts a fresh dialog, so the chosen chip is lit from the first frame

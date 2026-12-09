@@ -1,5 +1,5 @@
 import { formatDistanceToNow, isValid, parseISO } from "date-fns";
-import { kk, ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { Star } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -40,7 +40,7 @@ export default function ReviewItem({ review, clamp = false }: { review: ProductR
 
   const createdAt = parseISO(review.created_at);
   const relative = isValid(createdAt)
-    ? formatDistanceToNow(createdAt, { addSuffix: true, locale: language === "kk" ? kk : ru })
+    ? formatDistanceToNow(createdAt, { addSuffix: true, locale: { en: enUS, kk, ru }[language] })
     : "";
 
   const comment = review.comment?.trim();
