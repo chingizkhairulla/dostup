@@ -354,9 +354,12 @@ UPDATE public.products SET is_published = false,is_paused = true WHERE creator_a
 
 -- Install pg_cron when available; the deployment runbook covers hosted enablement.
 DO $$ BEGIN
-  IF EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') OR
-     (EXISTS(SELECT 1 FROM pg_available_extensions WHERE name = 'pg_cron') AND coalesce(current_setting('shared_preload_libraries',true),'') LIKE '%pg_cron%') THEN
-    CREATE EXTENSION IF NOT EXISTS pg_cron;
+  IF NOT EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') AND
+     EXISTS(SELECT 1 FROM pg_available_extensions WHERE name = 'pg_cron') AND
+     coalesce(current_setting('shared_preload_libraries',true),'') LIKE '%pg_cron%' THEN
+    CREATE EXTENSION pg_cron;
+  END IF;
+  IF EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
     PERFORM cron.schedule('moderation-deadlines','*/5 * * * *','SELECT public.process_moderation_deadlines()');
   ELSE RAISE NOTICE 'Enable pg_cron and schedule process_moderation_deadlines every five minutes before rollout.'; END IF;
 END $$;
