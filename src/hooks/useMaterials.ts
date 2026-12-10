@@ -84,12 +84,28 @@ export const useCreateMaterial = () => {
 
   return useMutation({
     mutationFn: async (material: CreateMaterialInput) => {
-      const data = await invokeApi<{ material: Material }>("manage-materials", {
+      const request = {
         action: "create",
         ...sessionCreds(),
         material,
-      });
-      return data.material;
+      };
+      try {
+        const data = await invokeApi<{ material: Material }>("manage-materials", request);
+        return data.material;
+      } catch (error) {
+        const content = material.content?.trim();
+        if (material.type !== "text" || material.title.trim() || !content ||
+            !(error instanceof Error) || error.message !== "Bad input") {
+          throw error;
+        }
+        // Older Edge Functions reject an empty title before attempting the insert.
+        const title = Array.from(content.replace(/\s+/g, " ")).slice(0, 80).join("");
+        const data = await invokeApi<{ material: Material }>("manage-materials", {
+          ...request,
+          material: { ...material, title },
+        }, 0);
+        return data.material;
+      }
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["materials", variables.product_id] });
