@@ -37,7 +37,7 @@ async function notifyModerators(title: string, bodyText: string, data?: Record<s
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   const body = await req.json().catch(() => ({}))
-  const action = body?.action
+  const action = body?.action === 'report_seller' ? 'report_account' : body?.action
   const isReport = action === 'report_product' || action === 'report_account'
   try {
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)

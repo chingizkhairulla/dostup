@@ -18,7 +18,7 @@ INSERT INTO auth.sessions(user_id) VALUES('10000000-0000-0000-0000-000000000001'
 SELECT pg_temp.assert_true(pg_temp.denied($q$INSERT INTO product_reports(product_id,reporter_profile_id,reason,description) VALUES('40000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','Другое','   ')$q$),'Other requires a nonblank comment');
 SELECT pg_temp.assert_true(pg_temp.denied($q$INSERT INTO product_reports(product_id,reporter_profile_id,reason) VALUES('40000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','Неприемлемый контент')$q$),'Own identity cannot report itself');
 SET LOCAL ROLE service_role;
-INSERT INTO product_reports(id,product_id,reporter_profile_id,reporter_user_type,reporter_user_ref,reason) VALUES('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','student','20000000-0000-0000-0000-000000000002','Неприемлемый контент');
+INSERT INTO product_reports(id,product_id,reporter_profile_id,reporter_user_type,reporter_user_ref,reason) VALUES('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','student','20000000-0000-0000-0000-000000000002','Мошенничество или обман');
 RESET ROLE;
 SELECT pg_temp.assert_true((SELECT bool_and(moderation_locked AND is_paused AND NOT is_published) FROM products),'Every product locked, paused, private');
 SELECT pg_temp.assert_true((SELECT moderation_restricted FROM creator_accounts LIMIT 1),'Seller restricted');

@@ -111,12 +111,18 @@ Deno.serve(async (req) => {
 
     if (action === 'create') {
       const material = body.material && typeof body.material === 'object' ? body.material as Record<string, unknown> : null
-      if (!material?.product_id || !material.title) return json({ error: 'Bad input' }, 400)
+      if (!material?.product_id || (material.title != null && typeof material.title !== 'string')) {
+        return json({ error: 'Bad input' }, 400)
+      }
+      const title = typeof material.title === 'string' ? material.title.trim() : ''
+      if (material.type === 'text' ? typeof material.content !== 'string' || !material.content.trim() : !title) {
+        return json({ error: 'Bad input' }, 400)
+      }
       const productId = String(material.product_id)
       if (!(await assertCanManageProduct(supabase, caller, productId))) return forbidden()
       const row: Record<string, unknown> = {
         product_id: productId,
-        title: material.title,
+        title,
         type: material.type || 'file',
         content: material.content || null,
         file_url: material.file_url || null,
