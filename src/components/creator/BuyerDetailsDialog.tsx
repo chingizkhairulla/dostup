@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
-import { CalendarClock, ChevronDown, Download, FileText, Loader2, Package, Receipt, Users, Wallet, X } from "lucide-react";
+import { CalendarClock, ChevronDown, Download, FileText, Loader2, Package, Receipt, Timer, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -21,7 +21,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge } from "@/lib/catalog";
 import { fetchCreatorReceiptBlob } from "@/lib/sessionApi";
 import { cn } from "@/lib/utils";
-import { accessEnd, accessUrgency, URGENCY_CLASSES, type AccessSource } from "./buyerAccess";
+import { accessEnd, accessUrgency, getGrantedAccessPeriod, URGENCY_CLASSES, type AccessSource } from "./buyerAccess";
 
 export interface BuyerReceipt {
   id: string;
@@ -95,6 +95,8 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
   const end = accessEnd(purchase);
   const isSubscription = !!purchase.subscription;
   const { urgency } = accessUrgency(purchase);
+  const isClosedOrExpired = urgency === "closed" || urgency === "expired";
+  const displayAmount = isClosedOrExpired ? 0 : Number(purchase.amount);
   const fmt = (d: Date) => format(d, "d MMMM yyyy", { locale });
 
   const setAccess = async (mode: "revoke" | "forever") => {
@@ -213,9 +215,14 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
               }
             >
               <div className="flex flex-col">
-                <span className="font-semibold text-foreground">{formatPriceTenge(Number(purchase.amount))}</span>
+                <span className="font-semibold text-foreground">{formatPriceTenge(displayAmount)}</span>
                 <span className="text-xs text-muted-foreground">{fmt(paidAt)}</span>
               </div>
+            </Row>
+            <Row icon={Timer} label={t("buyerAccessLabel")}>
+              <span className="font-semibold text-foreground">
+                {getGrantedAccessPeriod(purchase, language)}
+              </span>
             </Row>
             <Row icon={CalendarClock} label={isSubscription ? t("buyerNextPayment") : t("buyerAccessUntil")}>
               {/* "Forever" and "closed" are said once; a date gets its countdown badge. */}
@@ -232,7 +239,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
             </Row>
           </dl>
 
-          {urgency === "closed" ? (
+          {isClosedOrExpired ? (
             <Button className="h-10 w-full" disabled={saving} onClick={() => void setAccess("forever")}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {t("buyerOpenAccess")}

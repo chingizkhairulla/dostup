@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import CreatorPendingPayments from "./CreatorPendingPayments";
 import ProductSwitcher from "./ProductSwitcher";
 import BuyerDetailsDialog, { UrgencyBadge, type BuyerPurchase } from "./BuyerDetailsDialog";
-import { BUYER_PERIODS, periodStart, type BuyerPeriod } from "./buyerAccess";
+import { accessUrgency, BUYER_PERIODS, periodStart, type BuyerPeriod } from "./buyerAccess";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { useSelectedCreatorProduct } from "@/hooks/useSelectedCreatorProduct";
 import { cn } from "@/lib/utils";
@@ -315,7 +315,10 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
           </div>
         )}
 
-        {filtered.map((purchase, index) => (
+        {filtered.map((purchase, index) => {
+          const { urgency } = accessUrgency(purchase);
+          const displayAmount = urgency === "closed" || urgency === "expired" ? 0 : Number(purchase.amount);
+          return (
           <Card
             key={purchase.id}
             role="button"
@@ -346,7 +349,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
                         <span className="shrink-0">&nbsp;·&nbsp;</span>
                       </>
                     )}
-                    <span className="shrink-0 text-success">{formatPriceTenge(Number(purchase.amount))}</span>
+                    <span className="shrink-0 text-success">{formatPriceTenge(displayAmount)}</span>
                   </p>
                 </div>
                 {/* Access status sits in the middle of the card's height, next to the arrow. */}
@@ -357,7 +360,8 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
               </div>
             </CardContent>
           </Card>
-        ))}
+          );
+        })}
       </div>
 
       <BuyerDetailsDialog

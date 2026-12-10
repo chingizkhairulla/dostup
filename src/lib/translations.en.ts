@@ -607,6 +607,7 @@ export const englishTranslations = {
   buyersTryLongerPeriod: "Choose a longer period to see more buyers.",
   buyerProduct: "Product",
   buyerPaid: "Last payment",
+  buyerAccessLabel: "Access:",
   buyerNextPayment: "Next payment",
   buyerAccessUntil: "Access until",
   buyerAccessForever: "Lifetime",

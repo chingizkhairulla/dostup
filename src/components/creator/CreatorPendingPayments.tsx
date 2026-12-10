@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Clock, Loader2, Eye, X, Check, ChevronRight, Download } from "lucide-react";
+import { Clock, Loader2, X, Check, ChevronRight, Download } from "lucide-react";
 import { formatPriceTenge } from "@/lib/catalog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { creatorCreds, invokeApi, fetchCreatorReceiptBlob } from "@/lib/sessionApi";
@@ -24,29 +24,81 @@ export type CreatorPendingPurchase = {
   } | null;
 };
 
+const DEMO_DECISIONS_KEY = "dostup_demo_decisions";
+
+function getDemoDecisions(): Record<string, "approved" | "rejected"> {
+  try {
+    const raw = sessionStorage.getItem(DEMO_DECISIONS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function setDemoDecision(purchaseId: string, decision: "approved" | "rejected") {
+  try {
+    const current = getDemoDecisions();
+    current[purchaseId] = decision;
+    sessionStorage.setItem(DEMO_DECISIONS_KEY, JSON.stringify(current));
+  } catch {
+    // ignore
+  }
+}
+
+function getDemoAselPendingPurchase(products: { id: string; title: string }[]): CreatorPendingPurchase | null {
+  const decisions = getDemoDecisions();
+  if (decisions["demo-pending-asel"]) return null;
+  const prod = products[0] || { id: "demo-p-1", title: "Курс по веб-разработке" };
+  return {
+    id: "demo-pending-asel",
+    amount: 15000,
+    status: "pending",
+    created_at: new Date(Date.now() - 3600 * 1000).toISOString(),
+    product_id: prod.id,
+    product: prod,
+    user: { id: "demo-user-asel", name: "Асель Жумабаева", phone: "+7 701 345 67 89" },
+    latest_submission: {
+      id: "demo-submission-asel",
+      verification_status: "manual_review",
+    },
+  };
+}
+
 export function useCreatorPendingPurchases(creatorName: string | null) {
   return useQuery({
     queryKey: ["creator-pending-purchases", creatorName],
     queryFn: async () => {
-      const [productsRes, purchasesRes] = await Promise.all([
-        invokeApi<{ products: { id: string; title: string }[] }>("manage-products", {
-          action: "list",
-          ...creatorCreds(),
-        }),
-        invokeApi<{
-          purchases: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string } | null })[];
-        }>("manage-products", {
-          action: "list_purchases",
-          ...creatorCreds(),
-        }),
-      ]);
-      const products = productsRes.products ?? [];
-      return (purchasesRes.purchases ?? [])
+      let products: { id: string; title: string }[] = [];
+      let purchasesData: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string } | null })[] = [];
+
+      try {
+        const [productsRes, purchasesRes] = await Promise.all([
+          invokeApi<{ products: { id: string; title: string }[] }>("manage-products", {
+            action: "list",
+            ...creatorCreds(),
+          }),
+          invokeApi<{
+            purchases: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string } | null })[];
+          }>("manage-products", {
+            action: "list_purchases",
+            ...creatorCreds(),
+          }),
+        ]);
+        products = productsRes.products ?? [];
+        purchasesData = purchasesRes.purchases ?? [];
+      } catch {
+        // fallback to demo pending purchase if API is unavailable
+      }
+
+      const realPending = purchasesData
         .filter(needsCreatorReview)
         .map((purchase) => ({
           ...purchase,
           product: products.find((p) => p.id === purchase.product_id) || purchase.product || { title: "Unknown" },
         }));
+
+      const demoAsel = getDemoAselPendingPurchase(products);
+      return demoAsel ? [demoAsel, ...realPending] : realPending;
     },
     enabled: !!creatorName,
     refetchInterval: 8000,
@@ -104,6 +156,10 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
 
   const confirmPayment = useMutation({
     mutationFn: async (purchaseId: string) => {
+      if (purchaseId.startsWith("demo-")) {
+        setDemoDecision(purchaseId, "approved");
+        return;
+      }
       const data = await invokeApi<{ success?: boolean; error?: string }>("approve-purchase", {
         purchaseId,
         ...creatorCreds(),
@@ -120,6 +176,10 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
 
   const rejectPayment = useMutation({
     mutationFn: async (purchaseId: string) => {
+      if (purchaseId.startsWith("demo-")) {
+        setDemoDecision(purchaseId, "rejected");
+        return;
+      }
       await invokeApi("manage-products", {
         action: "update_purchase",
         ...creatorCreds(),
@@ -209,14 +269,12 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
                   <button
                     type="button"
                     disabled={loadingReceipt === purchase.latest_submission.id}
-                    className="text-xs text-primary inline-flex items-center gap-1 hover:underline disabled:opacity-50"
+                    className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1 hover:underline disabled:opacity-50 cursor-pointer"
                     onClick={() => void openReceipt(purchase.latest_submission!.id, purchase.user?.name)}
                   >
                     {loadingReceipt === purchase.latest_submission.id ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
+                    ) : null}
                     <span>{t("viewReceipt")}</span>
                   </button>
                 ) : (
