@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { creatorCreds, sessionCreds, studentCreds, invokeApi } from "@/lib/sessionApi";
 
@@ -52,16 +53,7 @@ interface SimpleSchedule {
   product_title?: string | null;
 }
 
-interface SimpleTimeSlot {
-  id: string;
-  schedule_id: string;
-  date: string;
-  start_time: string;
-  end_time: string;
-  lesson_link?: string | null;
-  max_participants?: number | null;
-  [key: string]: unknown;
-}
+type SimpleTimeSlot = Tables<"time_slots">;
 
 interface SlotBooking {
   id: string;

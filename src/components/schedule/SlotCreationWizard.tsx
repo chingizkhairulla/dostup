@@ -1257,8 +1257,7 @@ export default function SlotCreationWizard({
     dayIdx: number,
     intervalIndex: number,
     newStart: string,
-    newEnd: string,
-    isSilent: boolean = false
+    newEnd: string
   ) => {
     const startHour = parseInt(workingHours.start.split(":")[0], 10) || 9;
     const current = effectiveIntervalsByDay[dayIdx] || [];
@@ -1276,9 +1275,7 @@ export default function SlotCreationWizard({
 
     if (isStartChanged) {
       if (isCellInPast(dayIdx, newStart)) {
-        if (!isSilent) {
-          toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
-        }
+        toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
         return false;
       }
       const curStartM = getMinutesFromDayStart(newStart, startHour);
@@ -1304,9 +1301,7 @@ export default function SlotCreationWizard({
       isCellInPast(dayIdx, finalEnd) ||
       isIntervalUnderGrid(dayIdx, { start: finalStart, end: finalEnd })
     ) {
-      if (!isSilent) {
-        toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
-      }
+      toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
       return false;
     }
 
@@ -1731,7 +1726,6 @@ export default function SlotCreationWizard({
   const handleToggleLateHours = () => {
     if (showLateHours) {
       setShowLateHours(false);
-      setLateHoursOverflowVisible(false);
       setTimeout(() => {
         scrollContainerRef.current?.scrollTo({
           top: savedScrollTopRef.current,
@@ -2672,8 +2666,8 @@ export default function SlotCreationWizard({
                                     availableHours={getAvailableHoursForDay(dayIdx, interval.start, originalIdx, false)}
                                     isTimeInPast={(timeStr) => isCellInPast(dayIdx, timeStr)}
                                     language={language}
-                                    onChange={(newTime, isSilent) =>
-                                      updateIntervalTime(dayIdx, originalIdx, newTime, interval.end, isSilent)
+                                    onChange={(newTime) =>
+                                      updateIntervalTime(dayIdx, originalIdx, newTime, interval.end)
                                     }
                                   />
                                   <span className="mx-0.5 text-muted-foreground">–</span>
@@ -2689,8 +2683,8 @@ export default function SlotCreationWizard({
                                     minTime={addMinutesToTime(interval.start, 30)}
                                     isTimeInPast={(timeStr) => isCellInPast(dayIdx, timeStr)}
                                     language={language}
-                                    onChange={(newTime, isSilent) =>
-                                      updateIntervalTime(dayIdx, originalIdx, interval.start, newTime, isSilent)
+                                    onChange={(newTime) =>
+                                      updateIntervalTime(dayIdx, originalIdx, interval.start, newTime)
                                     }
                                   />
                                 </div>
@@ -4107,7 +4101,7 @@ export default function SlotCreationWizard({
                         availableHours={getAvailableHoursForDay(mobileDayIdx, interval.start, originalIdx, false)}
                         isTimeInPast={(timeStr) => isCellInPast(mobileDayIdx, timeStr)}
                         language={language}
-                        onChange={(newTime, isSilent) => updateIntervalTime(mobileDayIdx, originalIdx, newTime, interval.end, isSilent)}
+                        onChange={(newTime) => updateIntervalTime(mobileDayIdx, originalIdx, newTime, interval.end)}
                       />
                       <span className="text-muted-foreground font-semibold text-sm">–</span>
                       <EditableTime
@@ -4122,7 +4116,7 @@ export default function SlotCreationWizard({
                         minTime={addMinutesToTime(interval.start, 30)}
                         isTimeInPast={(timeStr) => isCellInPast(mobileDayIdx, timeStr)}
                         language={language}
-                        onChange={(newTime, isSilent) => updateIntervalTime(mobileDayIdx, originalIdx, interval.start, newTime, isSilent)}
+                        onChange={(newTime) => updateIntervalTime(mobileDayIdx, originalIdx, interval.start, newTime)}
                       />
                     </div>
                   ))}
