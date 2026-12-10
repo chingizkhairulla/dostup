@@ -38,7 +38,7 @@ export interface BuyerPurchase extends AccessSource {
   assigned_teacher_id: string | null;
   can_choose_teacher: boolean | null;
   simple_user: { id: string; name: string; phone: string };
-  product: { title: string };
+  product: { title: string; billing_period?: string | null };
   receipts: BuyerReceipt[];
 }
 
@@ -73,7 +73,7 @@ export const UrgencyBadge = ({ purchase, className }: { purchase: AccessSource; 
 /** Seller's card for one buyer: last payment, access status, receipts and a button to close or reopen access. */
 const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, teacherValue, onTeacherChange }: Props) => {
   const { t, language } = useLanguage();
-  const locale = { en: enUS, kk, ru }[language];
+  const locale = language === "en" ? enUS : language === "kk" ? kk : ru;
   const [saving, setSaving] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
@@ -89,15 +89,16 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
     if (receiptView) URL.revokeObjectURL(receiptView.url);
   }, [receiptView]);
 
-  const paidAt = useMemo(() => (purchase ? new Date(purchase.created_at) : new Date()), [purchase]);
   if (!purchase) return null;
 
   const end = accessEnd(purchase);
-  const isSubscription = !!purchase.subscription;
   const { urgency } = accessUrgency(purchase);
-  const isClosedOrExpired = urgency === "closed" || urgency === "expired";
-  const displayAmount = isClosedOrExpired ? 0 : Number(purchase.amount);
   const fmt = (d: Date) => format(d, "d MMMM yyyy", { locale });
+
+  const isForever = urgency === "forever" || !end;
+  const isClosed = purchase.status === "revoked" || urgency === "closed";
+  const isExpired = urgency === "expired" || purchase.status === "expired";
+  const accessLabel = isForever || isClosed || isExpired ? t("buyerAccessLabel") : t("buyerAccessDuration");
 
   const setAccess = async (mode: "revoke" | "forever") => {
     setSaving(true);
@@ -138,7 +139,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
   return (
     <>
-      <Dialog open={!!purchase} onOpenChange={onOpenChange}>
+      <Dialog open={!!purchase && !receiptView} onOpenChange={onOpenChange}>
         <DialogContent
           hideCloseButton
           className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl sm:rounded-2xl"
@@ -214,32 +215,37 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
                 )
               }
             >
-              <div className="flex flex-col">
-                <span className="font-semibold text-foreground">{formatPriceTenge(displayAmount)}</span>
-                <span className="text-xs text-muted-foreground">{fmt(paidAt)}</span>
-              </div>
+              <span className="font-semibold text-foreground">{formatPriceTenge(Number(purchase.amount))}</span>
             </Row>
-            <Row icon={Timer} label={t("buyerAccessLabel")}>
-              <span className="font-semibold text-foreground">
-                {getGrantedAccessPeriod(purchase, language)}
+
+            {/* Row "Доступ:" / "Доступ на:" */}
+            <Row icon={Timer} label={accessLabel}>
+              <span className={cn("font-semibold", isClosed ? "text-destructive" : "text-foreground")}>
+                {getGrantedAccessPeriod(purchase, language, { includeExpiredPeriod: true })}
               </span>
             </Row>
-            <Row icon={CalendarClock} label={isSubscription ? t("buyerNextPayment") : t("buyerAccessUntil")}>
-              {/* "Forever" and "closed" are said once; a date gets its countdown badge. */}
-              {urgency === "closed" ? (
-                t("buyerAccessClosed")
-              ) : urgency === "forever" || !end ? (
-                t("buyerAccessForever")
-              ) : (
-                <span className="flex flex-wrap items-center gap-2">
+
+            {/* Row "Следующая оплата" — only for non-forever and non-closed */}
+            {!isForever && !isClosed && (
+              <Row
+                icon={CalendarClock}
+                label={t("buyerNextPayment")}
+                aside={
+                  urgency === "forever" || (!end && urgency !== "closed") ? null : (
+                    <UrgencyBadge purchase={purchase} />
+                  )
+                }
+              >
+                {end ? (
                   <span>{fmt(end)}</span>
-                  <UrgencyBadge purchase={purchase} />
-                </span>
-              )}
-            </Row>
+                ) : (
+                  t("buyerAccessForever")
+                )}
+              </Row>
+            )}
           </dl>
 
-          {isClosedOrExpired ? (
+          {urgency === "closed" || urgency === "expired" ? (
             <Button className="h-10 w-full" disabled={saving} onClick={() => void setAccess("forever")}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {t("buyerOpenAccess")}
