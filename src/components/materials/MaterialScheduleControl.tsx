@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarDays } from 'lucide-react';
-import { ru, kk } from 'date-fns/locale';
+import { enGB, kk, ru } from 'date-fns/locale';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
@@ -16,44 +16,74 @@ interface Props {
   label?: string;
 }
 
-export default function MaterialScheduleControl({ enabled, value, onChange, label = 'Запланировать добавление' }: Props) {
+const labels = {
+  ru: { schedule: 'Запланировать добавление', day: 'День', time: 'Время', hours: 'Часы', minutes: 'Минуты', dateLocale: ru },
+  kk: { schedule: 'Қосуды жоспарлау', day: 'Күн', time: 'Уақыт', hours: 'Сағат', minutes: 'Минут', dateLocale: kk },
+  en: { schedule: 'Schedule addition', day: 'Day', time: 'Time', hours: 'Hours', minutes: 'Minutes', dateLocale: enGB },
+};
+
+export default function MaterialScheduleControl({ enabled, value, onChange, label }: Props) {
   const { language } = useLanguage();
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const parsed = value ? new Date(value) : null;
-  const selected = parsed && Number.isFinite(parsed.getTime()) ? parsed : undefined;
+  const words = labels[language];
+  const [openField, setOpenField] = useState<'day' | 'time' | null>(null);
+  const dateTime = value || localMaterialDateTime();
+  const [day, time] = dateTime.split('T');
+  const selected = new Date(day + 'T00:00');
+  const [hours, minutes] = time.split(':');
+  const fields = [
+    { label: words.hours, value: hours, max: 23 },
+    { label: words.minutes, value: minutes, max: 59 },
+  ];
 
   return (
     <div className="space-y-2 text-sm">
       <label className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-primary" />{label}</span>
-        <Switch checked={enabled} onCheckedChange={checked => onChange(checked, value || localMaterialDateTime())} />
+        <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-primary" />{label ?? words.schedule}</span>
+        <Switch checked={enabled} onCheckedChange={checked => {
+          setOpenField(null);
+          onChange(checked, dateTime);
+        }} />
       </label>
       {enabled && (
-        <div className="flex items-center gap-2 whitespace-nowrap rounded-lg bg-muted/50 p-2 text-xs sm:text-sm">
-          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-            <span>День:</span>
+        <div className="flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-muted/50 p-2 text-xs sm:gap-2 sm:text-sm">
+          <span>{words.day}</span>
+          <Popover open={openField === 'day'} onOpenChange={open => setOpenField(open ? 'day' : null)}>
             <PopoverTrigger asChild>
-              <Button type="button" variant="outline" aria-label="День добавления" className="h-8 min-h-0 flex-1 px-2 text-xs">
-                {selected?.toLocaleDateString('ru-RU') || 'Выбрать'}
+              <Button type="button" variant="outline" aria-label={words.day} className="h-8 min-h-0 px-2 text-xs">
+                {selected.toLocaleDateString(words.dateLocale.code)}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-auto p-0" aria-label="День добавления">
-              <Calendar mode="single" locale={language === 'kk' ? kk : ru} selected={selected} defaultMonth={selected}
-                onSelect={date => {
-                  if (!date) return;
-                  const next = localMaterialDateTime(date).slice(0, 10);
-                  onChange(true, next + 'T' + (value.slice(11, 16) || localMaterialDateTime().slice(11, 16)));
-                  setCalendarOpen(false);
+            <PopoverContent align="start" className="w-auto p-0" aria-label={words.day}>
+              <Calendar mode="single" required locale={words.dateLocale} showOutsideDays={false}
+                selected={selected} defaultMonth={selected} classNames={{ day_today: '' }}
+                onDayClick={date => {
+                  onChange(true, localMaterialDateTime(date).slice(0, 10) + 'T' + time);
+                  setOpenField(null);
                 }} />
             </PopoverContent>
           </Popover>
-          <label className="flex min-w-0 items-center gap-2">
-            Время:
-            <Input type="time" aria-label="Время добавления" className="h-8 w-[6rem] min-w-0 px-1.5 text-xs"
-              value={value.slice(11, 16)}
-              onClick={event => event.currentTarget.showPicker?.()}
-              onChange={event => onChange(true, (value || localMaterialDateTime()).slice(0, 10) + 'T' + event.target.value)} />
-          </label>
+          <span>{words.time}</span>
+          <Popover open={openField === 'time'} onOpenChange={open => setOpenField(open ? 'time' : null)}>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" aria-label={words.time} className="h-8 min-h-0 px-2 text-xs tabular-nums">
+                {time}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="flex w-auto items-center gap-1 p-2" aria-label={words.time}>
+              {fields.map((field, index) => (
+                <Input key={field.label} type="number" inputMode="numeric" min={0} max={field.max} step={1}
+                  aria-label={field.label} defaultValue={field.value} className="h-8 w-16 px-2 tabular-nums"
+                  onFocus={event => event.currentTarget.select()}
+                  onChange={event => {
+                    const number = event.currentTarget.valueAsNumber;
+                    if (!Number.isInteger(number) || number < 0 || number > field.max) return;
+                    const part = String(number).padStart(2, '0');
+                    onChange(true, day + 'T' + (index === 0 ? `${part}:${minutes}` : `${hours}:${part}`));
+                  }}
+                  onBlur={event => { event.currentTarget.value = field.value; }} />
+              ))}
+            </PopoverContent>
+          </Popover>
         </div>
       )}
     </div>

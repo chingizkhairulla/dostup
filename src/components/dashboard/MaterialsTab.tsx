@@ -8,7 +8,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { FileText, Video, Type, Download, ExternalLink, Link as LinkIcon, Loader2, Play, X, Folder, User, Lock, ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import BookmarkStars from "@/components/materials/BookmarkStars";
@@ -348,7 +348,7 @@ const MaterialsTab = () => {
     const unnamedTitle = material.type === "link"
       ? (language === "kk" ? "Сілтеме" : "Ссылка")
       : (language === "kk" ? "Мәтін" : "Текст");
-    const visibleTitle = material.title || material.content || unnamedTitle;
+    const visibleTitle = material.title || unnamedTitle;
     const children = isFolder ? getChildren(material.id) : [];
     const coverUrl = material.cover_url
       ? isS3Path(material.cover_url)
@@ -416,7 +416,7 @@ const MaterialsTab = () => {
       <Card 
         key={material.id} 
         className={`animate-fade-in transition-colors hover:bg-muted/70 ${material.type === "text" && !isLocked ? "cursor-pointer" : ""} ${isChild ? 'ml-2' : ''}`}
-        onClick={() => { if (material.type === "text" && !isLocked) { trackMaterialOpen(material); setOpenedText({title:material.title === material.content?.slice(0, 80) ? "" : material.title,content:material.content || ""}); } }}
+        onClick={() => { if (material.type === "text" && !isLocked) { trackMaterialOpen(material); setOpenedText({title:visibleTitle,content:material.content || ""}); } }}
         style={{ animationDelay: `${index * 50}ms` }}
       >
         <CardContent className="p-4">
@@ -648,7 +648,7 @@ const MaterialsTab = () => {
       })()}
 
       <Dialog open={!!openedText} onOpenChange={open => {if(!open)setOpenedText(null);}}>
-        <DialogContent hideCloseButton className="max-w-2xl"><DialogTitle className={openedText?.title ? undefined : "sr-only"}>{openedText?.title || (language === "kk" ? "Мәтін" : "Текст")}</DialogTitle>
+        <DialogContent hideCloseButton className="max-w-2xl"><DialogHeader><DialogTitle>{openedText?.title}</DialogTitle></DialogHeader>
           <div className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">{openedText?.content}</div>
         </DialogContent>
       </Dialog>

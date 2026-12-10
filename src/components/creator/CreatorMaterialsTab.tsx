@@ -71,6 +71,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
@@ -1046,7 +1047,7 @@ const CreatorMaterialsReadOnlyList = ({
 
       <Dialog open={!!deletingMat} onOpenChange={(open) => !open && setDeletingMat(null)}>
         <DialogContent hideCloseButton className="max-w-md">
-          <DialogTitle className="font-bold">
+          <DialogTitle className="font-normal">
             {language === "kk" ? "Жойылған материал себетке жіберіледі" : "После удаления, материал отправиться в корзину"}
           </DialogTitle>
           <div className="flex justify-end">
@@ -1133,8 +1134,8 @@ const MaterialNode = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const clickTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
-  const visibleTitle = material.title || (material.type === "text" ? material.content : "") || "";
-  const textHasTitle = !!material.title && material.title !== material.content?.slice(0, 80);
+  const textLabel = language === "kk" ? "Мәтін" : language === "en" ? "Text" : "Текст";
+  const visibleTitle = material.title || (material.type === "text" ? textLabel : "");
   const downloadUrl = material.type === "file" && material.file_url && material.allow_download !== false
     ? getFileUrl(material, 'download') : null;
   const isActiveTarget = !!(dragOverId === material.id && draggingId && draggingId !== material.id);
@@ -1181,7 +1182,7 @@ const MaterialNode = ({
 
   return (
     <div>
-      <ContextMenu modal={false} onOpenChange={open => {
+      <ContextMenu onOpenChange={open => {
         window.clearTimeout(clickTimer.current);
         setMenuOpen(open);
       }}>
@@ -1298,7 +1299,7 @@ const MaterialNode = ({
               >
                 <Pencil className="w-3 h-3" />
               </Button>
-              <div className="grid w-[100px] shrink-0 grid-cols-3 items-center gap-0.5 sm:flex sm:w-auto [&_button:hover]:bg-primary/15 [&_a:hover]:bg-primary/15" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+              <div className="grid w-[100px] shrink-0 grid-cols-3 items-center gap-0.5 sm:flex sm:w-auto [&_button:hover]:bg-primary/15 [&_button:hover]:text-primary [&_a:hover]:bg-primary/15 [&_a:hover]:text-primary [&_button:hover_svg]:text-primary" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                 <BookmarkStars
                   viewerType={viewerType}
                   state={bookmarkState}
@@ -1341,7 +1342,7 @@ const MaterialNode = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 min-h-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  className="h-8 w-8 min-h-0 text-destructive"
                   title={language === "kk" ? "Жою" : "Удалить"}
                   onClick={() => onDelete(material)}
                 >
@@ -1353,7 +1354,7 @@ const MaterialNode = ({
         </CardContent>
         </Card>
         </ContextMenuTrigger>
-        <ContextMenuContent className="min-w-60 whitespace-nowrap">
+        <ContextMenuContent className="w-max min-w-64 whitespace-nowrap">
           <ContextMenuItem onSelect={() => startRename(material)}>
             <Pencil className="w-4 h-4 mr-2" />
             {language === "kk" ? "Атын өзгерту" : "Переименовать"}
@@ -1429,11 +1430,23 @@ const MaterialNode = ({
       {material.type === "text" && (
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent hideCloseButton className="max-w-2xl">
-            <DialogTitle className={textHasTitle ? "break-words" : "sr-only"}>
-              {textHasTitle ? material.title : (language === "kk" ? "Мәтін" : "Текст")}
-            </DialogTitle>
+            <DialogHeader>
+              <DialogTitle className="break-words">{visibleTitle}</DialogTitle>
+            </DialogHeader>
             <div className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
               {material.content}
+            </div>
+            <div className="flex justify-end pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 h-7 px-2 text-xs"
+                onClick={() => copyToClipboard(material.content || "")}
+              >
+                <Copy className="w-3 h-3" />
+                {language === "kk" ? "Көшіру" : "Скопировать"}
+              </Button>
             </div>
           </DialogContent>
         </Dialog>

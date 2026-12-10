@@ -33,17 +33,21 @@ interface DraftUpload {
   controller: AbortController;
   result: Promise<{ url: string } | { error: unknown }>;
   progress: number;
-  ready: boolean;
+  size: number;
 }
 
 export default function MaterialAddForm({ productId, parentId, materials, settingsTarget, onComplete, onBusyChange }: Props) {
   const { language } = useLanguage();
+  const copy = {
+    ru: { optional: 'Необязательно', download: 'Возможность скачать файлы', trial: 'Показывать на пробном', uploading: 'Загрузка', adding: 'Добавление…', add: 'Добавить' },
+    kk: { optional: 'Міндетті емес', download: 'Файлдарды жүктеп алу мүмкіндігі', trial: 'Сынақ мерзімінде көрсету', uploading: 'Жүктелуде', adding: 'Қосылуда…', add: 'Қосу' },
+    en: { optional: 'Optional', download: 'Allow file downloads', trial: 'Show during trial', uploading: 'Uploading', adding: 'Adding…', add: 'Add' },
+  }[language];
   const createMaterial = useCreateMaterial();
   const [activeType, setActiveType] = useState<MaterialAddType>('file');
   const [draft, setDraft] = useState(emptyMaterialAddDraft);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [readyCount, setReadyCount] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -58,20 +62,27 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
     try {
       defaults.allowDownload = localStorage.getItem(preferenceKey) !== 'false';
       const saved = JSON.parse(localStorage.getItem(preferenceKey + ':settings') || 'null');
-      return { ...defaults, ...saved };
+      if (typeof saved?.allowDownload === 'boolean') defaults.allowDownload = saved.allowDownload;
+      return defaults;
     } catch { return defaults; }
   });
   useEffect(() => {
-    try { localStorage.setItem(preferenceKey + ':settings', JSON.stringify(preferences)); }
-    catch { /* Preferences remain available while the form is open. */ }
-  }, [preferences, preferenceKey]);
+    try {
+      localStorage.setItem(preferenceKey, String(preferences.allowDownload));
+      localStorage.removeItem(preferenceKey + ':settings');
+    } catch { /* The download preference still applies to the current form. */ }
+  }, [preferences.allowDownload, preferenceKey]);
 
   const uploads = useRef(new Map<string, DraftUpload>());
 
   const refreshProgress = useCallback(() => {
-    const entries = [...uploads.current.values()];
-    setReadyCount(entries.filter(entry => entry.ready).length);
-    setProgress(entries.length ? Math.round(entries.reduce((sum, entry) => sum + entry.progress, 0) / entries.length) : 0);
+    let totalSize = 0;
+    let uploaded = 0;
+    for (const entry of uploads.current.values()) {
+      totalSize += entry.size;
+      uploaded += entry.size * entry.progress;
+    }
+    setProgress(totalSize ? Math.floor(uploaded / totalSize) : 0);
   }, []);
 
   const startUpload = useCallback((entry: MaterialFileDraft) => {
@@ -79,16 +90,16 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
     const upload = {
       controller,
       progress: 0,
-      ready: false,
+      size: Math.max(1, entry.file.size),
       result: uploadMaterialFile(entry.file, productId, value => {
         upload.progress = value;
         refreshProgress();
       }, controller.signal).then(url => {
-        upload.ready = true;
+        upload.progress = 100;
         refreshProgress();
         return { url };
       }, error => {
-        if (!controller.signal.aborted) toast.error(`Не удалось загрузить «${entry.file.name}». Нажмите «Добавить», чтобы повторить.`);
+        if (!controller.signal.aborted && !submitting.current) toast.error(`Не удалось загрузить «${entry.file.name}». Нажмите «Добавить», чтобы повторить.`);
         return { error };
       }),
     };
@@ -228,12 +239,12 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
           <PopoverContent align="start" className="w-[22rem] max-w-[calc(100vw-1rem)] space-y-3 rounded-xl" aria-label="Настройки добавления">
             <p className="text-xs font-medium text-muted-foreground">Для покупателя</p>
             <label className="flex items-center justify-between gap-2 text-sm">
-              <span className="flex items-center gap-2"><Download className="h-4 w-4 text-primary" />Возможность скачать файлы</span>
+              <span className="flex items-center gap-2"><Download className="h-4 w-4 text-primary" />{copy.download}</span>
               <Switch checked={preferences.allowDownload}
                 onCheckedChange={allowDownload => setPreferences(previous => ({ ...previous, allowDownload }))} />
             </label>
             <label className="flex items-center justify-between gap-2 text-sm">
-              <span className="flex items-center gap-2"><Eye className="h-4 w-4 text-primary" />Показывать на пробном</span>
+              <span className="flex items-center gap-2"><Eye className="h-4 w-4 text-primary" />{copy.trial}</span>
               <Switch checked={preferences.trial} onCheckedChange={trial => setPreferences(previous => ({ ...previous, trial }))} />
             </label>
             <MaterialScheduleControl enabled={preferences.scheduled} value={preferences.date}
@@ -278,11 +289,6 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
             }} />
 
             {!!draft.files.length && (
-              <p className="text-xs text-muted-foreground" aria-live="polite">
-                Готово к добавлению: {readyCount} из {draft.files.length}
-              </p>
-            )}
-            {!!draft.files.length && (
               <div className="app-scroll grid min-h-0 grid-cols-1 gap-3 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2 max-h-36 sm:max-h-28" aria-label="Выбранные файлы" tabIndex={0}>
                 {draft.files.map((file, index) => (
                   <div key={file.id} className="flex min-w-0 flex-col gap-2 rounded-lg bg-muted/50 p-3">
@@ -326,7 +332,7 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
         {activeType === 'text' && (
           <div className="space-y-4">
             <div className="space-y-2"><Label htmlFor="add-text-title">Название</Label>
-              <Input id="add-text-title" value={draft.text.title} placeholder="Если пусто - показывается сам текст"
+              <Input id="add-text-title" value={draft.text.title} placeholder={copy.optional}
                 onChange={event => setDraft(previous => ({ ...previous, text: { ...previous.text, title: event.target.value } }))} />
             </div>
             <div className="space-y-2"><Label htmlFor="add-text-content">Текст <span className="text-primary">*</span></Label>
@@ -343,8 +349,18 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
           </div>
         )}
       </fieldset>
-      <Button type="submit" variant="cta" className="w-full shrink-0" disabled={saving}>
-        {saving ? (draft.files.length ? `Загрузка ${progress}%` : 'Добавление…') : 'Добавить'}
+      <Button type="submit" variant="cta" className="relative w-full shrink-0 overflow-hidden" disabled={saving}>
+        {saving && uploads.current.size > 0 && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 border-r-2 border-primary bg-primary/15 motion-safe:transition-[width]"
+            style={{ width: `${progress}%` }} />
+        )}
+        <span className="relative" aria-live="polite">
+          {saving
+            ? (uploads.current.size && progress < 100
+                ? `${copy.uploading} ${progress}%`
+                : copy.adding)
+            : copy.add}
+        </span>
       </Button>
     </form>
   );
