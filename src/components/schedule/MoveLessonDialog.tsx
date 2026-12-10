@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
@@ -56,6 +56,7 @@ function useMoveContext(target: MoveLessonTarget | null, creds: Record<string, s
     queryKey: ["move-context", target?.slotId ?? null, target?.bookingId ?? null, dayStart],
     enabled: !!target && dayStart !== null,
     staleTime: 15_000,
+    retry: false,
     queryFn: () =>
       invokeApi<MoveContext>("manage-bookings", {
         action: "move_context",
@@ -92,6 +93,7 @@ export default function MoveLessonDialog({
 }) {
   const { t } = useLanguage();
   const { timezone } = useTimezone();
+  const queryClient = useQueryClient();
   const offset = Math.round(timezone.offset * 60);
   const dayLabel = useDayLabel();
 
@@ -120,11 +122,14 @@ export default function MoveLessonDialog({
   }, [base, delta, back]);
 
   const candidateDay = candidate ? dayStartOf(candidate.start, offset) : null;
-  const context = useMoveContext(target, creds, candidateDay);
+  const changed = !!candidate && !!original &&
+    (candidate.start !== original.start || candidate.end !== original.end);
+  const context = useMoveContext(changed ? target : null, creds, candidateDay);
 
   const status = useMemo(() => {
     if (!candidate || !original) return "same";
-    if (candidate.start === original.start && candidate.end === original.end) return "same";
+    if (!changed) return "same";
+    if (context.isError) return "error";
     if (!context.data || context.isPlaceholderData) return "pending";
     return moveStatus({
       candidate,
@@ -134,7 +139,7 @@ export default function MoveLessonDialog({
       role: context.data.role,
       now: nowMinutes(),
     });
-  }, [candidate, original, context.data, context.isPlaceholderData]);
+  }, [candidate, original, changed, context.data, context.isError, context.isPlaceholderData]);
 
   const move = useMutation({
     mutationFn: async (c: Interval) => {
@@ -151,6 +156,7 @@ export default function MoveLessonDialog({
       });
     },
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["move-context"] });
       onMoved();
       onClose();
     },
@@ -180,8 +186,14 @@ export default function MoveLessonDialog({
           : t("moveOnDate").replace("{date}", label);
   }
 
-  const numberColor =
-    status === "free" ? "text-green-600" : status === "busy" ? "text-red-600" : "text-foreground";
+  const rangeTone = {
+    free: "bg-green-500/10 text-green-700 dark:text-green-400",
+    busy: "bg-red-500/10 text-red-700 dark:text-red-400",
+  };
+  const timeButton = cn(
+    "rounded-lg border bg-background px-2 py-1 text-foreground transition-colors hover:bg-muted sm:px-3",
+    status === "free" ? "border-green-600/60" : status === "busy" ? "border-red-500/70" : "border-border",
+  );
 
   const setStart = (time: string) => {
     // A new start keeps the length; the day stays the one shown.
@@ -210,8 +222,8 @@ export default function MoveLessonDialog({
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent
           hideCloseButton
-          // Under the suggestions window the page is blurred but stays light.
-          overlayClassName={suggestionsOpen ? "bg-transparent" : undefined}
+          aria-describedby={undefined}
+          overlayClassName="bg-black/60"
           className="w-[calc(100%-2rem)] max-w-sm rounded-2xl p-5 gap-5"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
@@ -258,19 +270,22 @@ export default function MoveLessonDialog({
 
           <div className="flex flex-col items-center gap-1">
             {dayLine && <span className="text-xs text-muted-foreground">{dayLine}</span>}
-            <div className={cn("flex items-center gap-1 text-3xl font-semibold tabular-nums", numberColor)}>
+            <div className={cn(
+              "flex items-center gap-2 rounded-xl p-1 text-2xl font-semibold tabular-nums",
+              status === "free" || status === "busy" ? rangeTone[status] : "bg-muted/50",
+            )}>
               <HourMinutePicker
                 value={startLocal.time}
                 onChange={setStart}
                 isDisabled={(time) => dayStartOf(candidate.start, offset) + timeToMinutes(time) <= nowMinutes()}
               >
-                <button type="button" className="rounded-lg px-1.5 hover:bg-muted transition-colors">
+                <button type="button" className={timeButton}>
                   {startLocal.time}
                 </button>
               </HourMinutePicker>
               <span>–</span>
               <HourMinutePicker value={endLocal.time} onChange={setEnd}>
-                <button type="button" className="rounded-lg px-1.5 hover:bg-muted transition-colors">
+                <button type="button" className={timeButton}>
                   {endLocal.time}
                 </button>
               </HourMinutePicker>
@@ -289,21 +304,27 @@ export default function MoveLessonDialog({
               <button type="button" disabled className="h-9 px-4 rounded-lg bg-muted text-sm font-semibold text-muted-foreground">
                 {t("moveBusy")}
               </button>
-            ) : (
+            ) : status === "free" ? (
               <button
                 type="button"
-                disabled={status !== "free" || move.isPending}
+                disabled={move.isPending}
                 onClick={() => move.mutate(candidate)}
-                className={cn(
-                  "h-9 px-4 rounded-lg text-sm font-semibold transition-transform",
-                  status === "free"
-                    ? "bg-primary text-primary-foreground hover:scale-105"
-                    : "bg-muted text-muted-foreground",
-                )}
+                className="h-9 px-4 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-transform hover:scale-105 disabled:opacity-60"
               >
                 {t("moveDone")}
               </button>
-            )}
+            ) : status === "pending" ? (
+              <span role="status" className="text-xs text-muted-foreground">{t("loading")}</span>
+            ) : status === "error" ? (
+              <button
+                type="button"
+                onClick={() => void context.refetch()}
+                title={t("moveTimeLoadFailed")}
+                className="text-right text-xs text-muted-foreground underline"
+              >
+                {t("moveRetry")}
+              </button>
+            ) : null}
           </div>
         </DialogContent>
       </Dialog>
@@ -388,7 +409,8 @@ function MoveSuggestionsDialog({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         hideCloseButton
-        overlayClassName="bg-white/50 backdrop-blur-sm"
+        aria-describedby={undefined}
+        overlayClassName="bg-transparent backdrop-blur-[2px]"
         className="w-[calc(100%-2rem)] max-w-md rounded-2xl p-5 gap-4"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
@@ -421,8 +443,15 @@ function MoveSuggestionsDialog({
         )}
 
         <div className="app-scroll max-h-64 overflow-y-auto">
-          {list === null ? (
-            <div className="h-16" />
+          {context.isError ? (
+            <div className="py-4 text-center text-sm">
+              <p role="status" className="text-muted-foreground">{t("moveTimeLoadFailed")}</p>
+              <button type="button" onClick={() => void context.refetch()} className="mt-2 text-primary underline">
+                {t("moveRetry")}
+              </button>
+            </div>
+          ) : list === null ? (
+            <p role="status" className="py-6 text-center text-sm text-muted-foreground">{t("loading")}</p>
           ) : list.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t("moveNoTime")}</p>
           ) : (

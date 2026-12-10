@@ -33,7 +33,7 @@ export const MaterialsSectionsNav = ({
   showStorage = false,
   fitContent = false,
 }: Props) => {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const isMobile = useIsMobile();
   const containerRef = useRef<HTMLDivElement>(null);
   const phantomRef = useRef<HTMLDivElement>(null);
@@ -41,8 +41,8 @@ export const MaterialsSectionsNav = ({
   const [intrinsicWidth, setIntrinsicWidth] = useState(0);
 
   const items: { key: MaterialsSection; label: string; icon: typeof Library }[] = [
-    { key: "library", label: language === "kk" ? "Кітапхана" : "Библиотека", icon: Library },
-    { key: "bookmarks", label: language === "kk" ? "Белгіленгендер" : "Помеченные", icon: Star },
+    { key: "library", label: t("materialsLibrary"), icon: Library },
+    { key: "bookmarks", label: t("materialsBookmarks"), icon: Star },
   ];
   if (showTrash) {
     items.push({ key: "trash", label: language === "kk" ? "Себет" : "Корзина", icon: Trash2 });
@@ -79,6 +79,7 @@ export const MaterialsSectionsNav = ({
       <button
         key={it.key}
         onClick={() => onChange(it.key)}
+        aria-pressed={active}
         title={compact ? it.label : undefined}
         aria-label={compact ? it.label : undefined}
         className={`relative inline-flex items-center justify-center gap-2 h-9 rounded-lg text-sm font-medium transition-colors border whitespace-nowrap ${

@@ -1,3 +1,4 @@
+import type { MaterialSortMode } from "@/lib/materialOrder";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,7 +29,7 @@ export interface SimplePurchase {
   } | null;
 }
 
-interface SimpleMaterial {
+export interface SimpleMaterial {
   id: string;
   title: string;
   type: string;
@@ -45,6 +46,8 @@ interface SimpleMaterial {
   product?: { id: string; title: string; telegram_link: string | null } | null;
   teacher_name: string | null;
   is_teacher_material: boolean;
+  created_at?: string;
+  sortMode: MaterialSortMode;
 }
 
 interface SimpleSchedule {
@@ -66,6 +69,7 @@ interface SimpleTimeSlot {
   start_time: string;
   end_time: string;
   lesson_link?: string | null;
+  is_available?: boolean | null;
   max_participants?: number | null;
   [key: string]: unknown;
 }
@@ -229,8 +233,8 @@ export const useSimpleMaterials = () => {
       if (!purchases?.length) return [] as SimpleMaterial[];
 
       const data = await invokeApi<{
-        materials: Array<Omit<SimpleMaterial, "product" | "teacher_name" | "is_teacher_material">>;
-        purchases: Array<{ product_id: string }>;
+        materials: Array<Omit<SimpleMaterial, "product" | "teacher_name" | "is_teacher_material" | "sortMode">>;
+        sortModes?: Record<string, MaterialSortMode>;
       }>("manage-materials", {
         action: "list_student",
         ...studentCreds(),
@@ -246,6 +250,7 @@ export const useSimpleMaterials = () => {
             : null,
           teacher_name: null as string | null,
           is_teacher_material: !!material.teacher_id,
+          sortMode: data.sortModes?.[material.product_id] ?? "manual",
         };
       });
     },

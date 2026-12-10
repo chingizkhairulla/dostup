@@ -163,38 +163,41 @@ async function loadMoveSurroundings(
   const fromDate = addDays(fromInstant(from).date, -1)
   const toDate = addDays(fromInstant(to).date, 1)
 
-  const { data: slots } = await supabase
+  const { data: slots, error: slotsError } = await supabase
     .from('time_slots')
-    .select('id, date, start_time, end_time')
+    .select('id, date, start_time, end_time, is_available')
     .in('schedule_id', target.teacherScheduleIds)
     .gte('date', fromDate)
     .lte('date', toDate)
+  if (slotsError) throw slotsError
   const others = (slots ?? []).filter((s: { id: string }) => s.id !== target.slot.id)
   const ids = others.map((s: { id: string }) => s.id)
   const booked = new Set<string>()
   if (ids.length) {
-    const { data: rows } = await supabase
+    const { data: rows, error } = await supabase
       .from('simple_bookings')
       .select('time_slot_id')
       .in('time_slot_id', ids)
       .eq('status', 'confirmed')
+    if (error) throw error
     for (const r of rows ?? []) booked.add((r as { time_slot_id: string }).time_slot_id)
   }
 
   const busy: Interval[] = []
   const freeSlots: FreeSlot[] = []
-  for (const s of others as { id: string; date: string; start_time: string; end_time: string }[]) {
+  for (const s of others as { id: string; date: string; start_time: string; end_time: string; is_available: boolean | null }[]) {
     const interval = slotInterval(s.date, s.start_time, s.end_time)
-    if (booked.has(s.id)) busy.push(interval)
+    if (booked.has(s.id) || s.is_available === false) busy.push(interval)
     else freeSlots.push({ ...interval, id: s.id })
   }
 
   for (const studentId of target.studentIds) {
-    const { data: rows } = await supabase
+    const { data: rows, error } = await supabase
       .from('simple_bookings')
       .select('id, time_slot_id, time_slots (date, start_time, end_time)')
       .or(`buyer_profile_id.eq.${studentId},simple_user_id.eq.${studentId}`)
       .eq('status', 'confirmed')
+    if (error) throw error
     type Embedded = { date: string; start_time: string; end_time: string }
     for (const r of (rows ?? []) as unknown as { time_slot_id: string; time_slots: Embedded | Embedded[] | null }[]) {
       const t = Array.isArray(r.time_slots) ? r.time_slots[0] : r.time_slots

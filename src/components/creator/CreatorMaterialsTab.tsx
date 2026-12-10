@@ -1,3 +1,6 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { creatorCreds, invokeApi } from "@/lib/sessionApi";
+import { orderMaterials, type MaterialSortMode } from "@/lib/materialOrder";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { Button } from "@/components/ui/button";
@@ -45,6 +48,7 @@ import { supabase } from "@/integrations/supabase/client";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import BookmarkStars from "@/components/materials/BookmarkStars";
+import TextMaterialDialog from "@/components/materials/TextMaterialDialog";
 import { Switch } from "@/components/ui/switch";
 import {
   indexBookmarks,
@@ -71,8 +75,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
 import { requestMaterialToken, buildProxyUrl } from "@/lib/materialToken";
@@ -178,6 +180,7 @@ const CreatorMaterialsTab = ({ creatorName, onGoToProducts }: Props) => {
 
       {product && section !== "storage" && (
         <CreatorMaterialsReadOnlyList
+          key={product.id}
           productId={product.id}
           section={section}
           viewer={viewer}
@@ -469,6 +472,7 @@ interface Mat {
   content?: string | null;
   allow_download?: boolean;
   created_at?: string;
+  order_index: number;
 }
 
 const CreatorMaterialsReadOnlyList = ({
@@ -484,7 +488,7 @@ const CreatorMaterialsReadOnlyList = ({
   viewer: BookmarkViewer;
   onCurrentFolderChange?: (id: string | null) => void;
 }) => {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const { data: allMaterials = [], isLoading } = useProductMaterials(productId, { creatorOnly: true });
   const updateMaterial = useUpdateMaterial();
   const deleteMaterial = useDeleteMaterial();
@@ -504,19 +508,26 @@ const CreatorMaterialsReadOnlyList = ({
   // "home" → корень; иначе id папки из folderPath.
   const [dragOverCrumb, setDragOverCrumb] = useState<string | null>(null);
 
-  type SortMode = "newest" | "oldest" | "manual";
-  const SORT_STORAGE_KEY = "creator-materials-sort-mode";
-  const [sortMode, setSortMode] = useState<SortMode>(() => {
-    if (typeof window === "undefined") return "manual";
-    const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
-    if (saved === "newest" || saved === "oldest" || saved === "manual") return saved;
-    return "manual";
+  const queryClient = useQueryClient();
+  const sortKey = ["product-material-sort", productId];
+  const sortPreference = useQuery({
+    queryKey: sortKey,
+    enabled: section === "library" || section === "bookmarks",
+    queryFn: () => invokeApi<{ sortMode: MaterialSortMode }>("manage-materials", {
+      action: "product_sort", productId, ...creatorCreds(),
+    }),
   });
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(SORT_STORAGE_KEY, sortMode);
-    }
-  }, [sortMode]);
+  const saveSort = useMutation({
+    mutationFn: (sortMode: MaterialSortMode) => invokeApi<{ sortMode: MaterialSortMode }>("manage-materials", {
+      action: "product_sort", productId, sortMode, ...creatorCreds(),
+    }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(sortKey, data);
+      void queryClient.invalidateQueries({ queryKey: ["simple-materials"] });
+    },
+    onError: () => toast.error(t("materialsSortFailed")),
+  });
+  const sortMode = sortPreference.data?.sortMode ?? "manual";
 
   const q = query.trim().toLowerCase();
   const list = allMaterials as Mat[];
@@ -581,13 +592,7 @@ const CreatorMaterialsReadOnlyList = ({
     } else {
       base = list.filter((m) => (m.parent_id ?? null) === currentFolderId);
     }
-    if (sortMode === "manual") return base;
-    const sorted = base.slice().sort((a, b) => {
-      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-      return sortMode === "newest" ? tb - ta : ta - tb;
-    });
-    return sorted;
+    return orderMaterials(base, sortMode);
   }, [list, q, currentFolderId, sortMode, isBookmarksSection, myBookmarkedIds]);
 
   const getIcon = (type: string) => {
@@ -920,11 +925,15 @@ const CreatorMaterialsReadOnlyList = ({
           <MaterialsSearchBar value={query} onChange={setQuery} resultCount={filtered.length} />
         </div>
         {!isBookmarksSection && (
-        <Select value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
+        <Select
+          value={sortMode}
+          disabled={sortPreference.isFetching || saveSort.isPending}
+          onValueChange={(value) => saveSort.mutate(value as MaterialSortMode)}
+        >
           {/* On phones the trigger shrinks to icon + arrow; the list it opens is unchanged. */}
           <SelectTrigger
             className="h-9 w-auto flex-shrink-0 gap-1.5 px-2 sm:min-w-[160px] sm:gap-2 sm:px-3"
-            aria-label={language === "kk" ? "Сұрыптау" : "Сортировка"}
+            aria-label={t("materialsSort")}
           >
             <ArrowUpDown className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
             <div className="hidden min-w-0 truncate sm:block">
@@ -932,9 +941,9 @@ const CreatorMaterialsReadOnlyList = ({
             </div>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="newest">{language === "kk" ? "Алдымен жаңалары" : "Сначала новые"}</SelectItem>
-            <SelectItem value="oldest">{language === "kk" ? "Алдымен ескілері" : "Сначала старые"}</SelectItem>
-            <SelectItem value="manual">{language === "kk" ? "Қолмен" : "Вручную"}</SelectItem>
+            <SelectItem value="newest">{t("sortNewest")}</SelectItem>
+            <SelectItem value="oldest">{t("materialsSortOldest")}</SelectItem>
+            <SelectItem value="manual">{t("materialsSortManual")}</SelectItem>
           </SelectContent>
         </Select>
         )}
@@ -1422,28 +1431,7 @@ const MaterialNode = ({
         </ContextMenuContent>
       </ContextMenu>
       {material.type === "text" && (
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent hideCloseButton className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle className="break-words">{material.title}</DialogTitle>
-            </DialogHeader>
-            <div className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
-              {material.content}
-            </div>
-            <div className="flex justify-end pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5 h-7 px-2 text-xs"
-                onClick={() => copyToClipboard(material.content || "")}
-              >
-                <Copy className="w-3 h-3" />
-                {language === "kk" ? "Көшіру" : "Скопировать"}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+        <TextMaterialDialog material={dialogOpen ? material : null} onClose={() => setDialogOpen(false)} />
       )}
     </div>
   );
