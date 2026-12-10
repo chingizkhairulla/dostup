@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import ProductSwitcher from "@/components/creator/ProductSwitcher";
 import { invokeApi, sessionCreds } from "@/lib/sessionApi";
 import { splitIntoLessons } from "@/lib/timeSlots";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface SlotSettings {
   slotDuration?: number;
@@ -552,6 +553,13 @@ export default function SlotCreationWizard({
     return { start: "09:00", end: isMob ? "19:00" : "21:00" };
   });
   const [isRangeOpen, setIsRangeOpen] = useState(false);
+  const { t: tr } = useLanguage();
+
+  // The working range is kept per teacher: the "Move lesson" suggestions use it.
+  const applyWorkingHours = (hours: { start: string; end: string }) => {
+    setWorkingHours(hours);
+    invokeApi("manage-schedules", { action: "set_working_hours", ...sessionCreds(), ...hours }).catch(() => {});
+  };
   const [isMobileRangeOpen, setIsMobileRangeOpen] = useState(false);
   const [isConfirmClearOpen, setIsConfirmClearOpen] = useState(false);
   const [isMobileConfirmClearOpen, setIsMobileConfirmClearOpen] = useState(false);
@@ -785,6 +793,16 @@ export default function SlotCreationWizard({
       const defaultEnd = isMob ? "19:00" : "21:00";
       setWorkingHours({ start: "09:00", end: defaultEnd });
       setTempWorkingHours({ start: "09:00", end: defaultEnd });
+      invokeApi<{ workingHours: { start: string; end: string } | null }>("manage-schedules", {
+        action: "get_working_hours",
+        ...sessionCreds(),
+      })
+        .then((data) => {
+          if (!data?.workingHours) return;
+          setWorkingHours(data.workingHours);
+          setTempWorkingHours(data.workingHours);
+        })
+        .catch(() => {});
       setIsRangeOpen(false);
       setIsMobileRangeOpen(false);
       setIsConfirmClearOpen(false);
@@ -2467,7 +2485,7 @@ export default function SlotCreationWizard({
                           tempWorkingHours={tempWorkingHours}
                           setTempWorkingHours={setTempWorkingHours}
                           onApply={() => {
-                            setWorkingHours(tempWorkingHours);
+                            applyWorkingHours(tempWorkingHours);
                             setIsMobileRangeOpen(false);
                           }}
                           t={t}
@@ -2707,7 +2725,7 @@ export default function SlotCreationWizard({
                           tempWorkingHours={tempWorkingHours}
                           setTempWorkingHours={setTempWorkingHours}
                           onApply={() => {
-                            setWorkingHours(tempWorkingHours);
+                            applyWorkingHours(tempWorkingHours);
                             setIsRangeOpen(false);
                           }}
                           t={t}
@@ -2791,13 +2809,13 @@ export default function SlotCreationWizard({
                 <div className="sticky top-4 space-y-3.5">
                   <div className="flex items-center justify-between">
                     <p className="text-base sm:text-[17px] font-medium text-foreground">
-                      {t.repeatSummary}
+                      {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
                     </p>
                   </div>
                   <div className="space-y-2">
                     {editableDaysOnDesktop.length === 0 ? (
                       <div className="p-4 border rounded-xl text-center text-xs sm:text-sm text-muted-foreground border-dashed bg-card/50">
-                        {t.noSlotsWarning}
+                        {tr("slotPickTimeHint")}
                       </div>
                     ) : (
                       renderTimesByDay()
@@ -3902,7 +3920,7 @@ export default function SlotCreationWizard({
               >
                 <span className="text-base font-semibold text-foreground flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-primary" />
-                  {t.repeatSummary}
+                  {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
                 </span>
                 <ChevronUp
                   className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileTimesExpanded && "rotate-180")}
@@ -3914,7 +3932,7 @@ export default function SlotCreationWizard({
                     <div className="space-y-2 pb-1">{renderTimesByDay()}</div>
                   </AlwaysScrollArea>
                 ) : (
-                  <div className="h-9 flex items-center text-xs text-muted-foreground">{t.noSlotsWarning}</div>
+                  <div className="py-2 text-xs text-muted-foreground">{tr("slotPickTimeHint")}</div>
                 ))}
             </div>
           )}

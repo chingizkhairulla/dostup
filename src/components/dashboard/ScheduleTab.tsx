@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useSimplePurchases, useSimpleSchedules, useSimpleTimeSlots, useSimpleBookings, useCreateSimpleBooking, useCancelSimpleBooking, useAllBookingsForSchedule } from "@/hooks/useSimplePurchases";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTimezone } from "@/contexts/TimezoneContext";
-import { Calendar, Clock, Users, User, Check, Loader2, X, CalendarCheck, GraduationCap, Link as LinkIcon, Copy, Timer, Video } from "lucide-react";
+import { Calendar, Clock, Check, Loader2, X, CalendarCheck, GraduationCap, Link as LinkIcon, Copy } from "lucide-react";
 import { format, addDays, isSameDay, parseISO } from "date-fns";
 import { ru } from "date-fns/locale";
 import { toast } from "sonner";
@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import CancellationReasonDialog from "@/components/CancellationReasonDialog";
-import StudentRescheduleDialog from "@/components/StudentRescheduleDialog";
+import MoveLessonDialog, { type MoveLessonTarget } from "@/components/schedule/MoveLessonDialog";
+import { LessonFillLabel } from "@/components/schedule/LessonCard";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -24,6 +25,18 @@ import {
 interface Teacher {
   id: string;
   name: string;
+}
+
+type LessonBooking = {
+  booked_count?: number;
+  time_slot?: { max_participants?: number | null } | null;
+  schedule?: { event_type?: string | null; max_participants?: number | null } | null;
+};
+
+function lessonCapacity(booking: LessonBooking): number {
+  const slotMax = booking.time_slot?.max_participants;
+  if (slotMax != null) return slotMax;
+  return booking.schedule?.event_type === "group" ? (booking.schedule.max_participants ?? 1) : 1;
 }
 
 const ScheduleTab = () => {
@@ -71,15 +84,7 @@ const ScheduleTab = () => {
   const [selectedTeacherId, setSelectedTeacherId] = useState<string | null>(null);
   const [canChooseTeacher, setCanChooseTeacher] = useState(false);
   const [rejectingRequestId, setRejectingRequestId] = useState<string | null>(null);
-  const [rescheduleBooking, setRescheduleBooking] = useState<{
-    id: string;
-    productTitle: string;
-    productId: string;
-    scheduleId: string;
-    date: string;
-    startTime: string;
-    endTime: string;
-  } | null>(null);
+  const [moveTarget, setMoveTarget] = useState<MoveLessonTarget | null>(null);
 
   // Approve reschedule request from creator/teacher
   const approveIncomingReschedule = useMutation({
@@ -121,45 +126,6 @@ const ScheduleTab = () => {
     },
   });
 
-  const rescheduleRequest = useMutation({
-    mutationFn: async (data: {
-      bookingId: string;
-      productId: string;
-      productTitle: string;
-      scheduleId: string;
-      oldDate: string;
-      oldTime: string;
-      newDate: string;
-      newTime: string;
-      reasons: string[];
-      comment: string;
-    }) => {
-      await invokeApi("manage-bookings", {
-        action: "create_reschedule_request",
-        ...studentCreds(),
-        bookingId: data.bookingId,
-        scheduleId: data.scheduleId,
-        productId: data.productId,
-        productTitle: data.productTitle,
-        oldDate: data.oldDate,
-        oldTime: data.oldTime,
-        newDate: data.newDate,
-        newTime: data.newTime,
-        reasons: data.reasons,
-        comment: data.comment,
-      });
-    },
-    onSuccess: () => {
-      toast.success(language === "ru" ? "Запрос на перенос отправлен" : "Ауыстыру сұранысы жіберілді");
-      setRescheduleBooking(null);
-      queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
-      queryClient.invalidateQueries({ queryKey: ["student-incoming-reschedules"] });
-      queryClient.invalidateQueries({ queryKey: ["student-incoming-reschedules-count"] });
-    },
-    onError: () => {
-      toast.error(language === "ru" ? "Ошибка при отправке запроса" : "Сұраныс жіберу қатесі");
-    },
-  });
 
   const { data: rawTimeSlots, isLoading: timeSlotsLoading } = useSimpleTimeSlots(selectedScheduleId || undefined);
 
@@ -442,14 +408,17 @@ const ScheduleTab = () => {
                           </>
                         );
                       })()}
-                      <span className="flex items-center gap-1">
-                        {booking.schedule?.event_type === "group" ? (
-                          <Users className="w-3.5 h-3.5" />
-                        ) : (
-                          <User className="w-3.5 h-3.5" />
-                        )}
-                        {booking.schedule?.event_type === "group" ? t("group") : t("individual")}
-                      </span>
+                      {(() => {
+                        const capacity = lessonCapacity(booking);
+                        return (
+                          <LessonFillLabel
+                            isGroup={capacity > 1}
+                            booked={booking.booked_count ?? 1}
+                            capacity={capacity}
+                            colored={false}
+                          />
+                        );
+                      })()}
                       <span className="flex items-center gap-1">
                         <GraduationCap className="w-3.5 h-3.5" />
                         {booking.schedule?.teacher_name || t("author")}
@@ -460,6 +429,7 @@ const ScheduleTab = () => {
                     <Button
                       variant="ghost"
                       size="sm"
+                      disabled={!booking.time_slot?.lesson_link}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (booking.time_slot?.lesson_link) {
@@ -467,33 +437,31 @@ const ScheduleTab = () => {
                         }
                       }}
                       className="text-muted-foreground hover:text-primary hover:bg-primary/10"
-                      title={language === "ru" ? "Видеозвонок" : "Бейне қоңырау"}
+                      title={t("lessonLinkAdd")}
+                      aria-label={t("lessonLinkAdd")}
                     >
-                      <Video className="w-4 h-4" />
+                      <LinkIcon className="w-4 h-4" />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const formatted = formatSlotTime(
-                          booking.time_slot?.date || "",
-                          booking.time_slot?.start_time || "",
-                          booking.time_slot?.end_time || ""
-                        );
-                        setRescheduleBooking({
-                          id: booking.id,
-                          productTitle: booking.product?.title || booking.schedule?.title || "",
-                          productId: booking.product?.id || "",
-                          scheduleId: booking.schedule?.id || "",
-                          date: formatted.date,
-                          startTime: formatted.startTime,
-                          endTime: formatted.endTime,
-                        });
-                      }}
-                      className="text-muted-foreground hover:text-primary hover:bg-primary/10"
-                    >
-                      <Timer className="w-4 h-4" />
-                    </Button>
+                    {lessonCapacity(booking) <= 1 && booking.time_slot && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          const slot = booking.time_slot!;
+                          setMoveTarget({
+                            bookingId: booking.id,
+                            date: slot.date,
+                            startTime: slot.start_time,
+                            endTime: slot.end_time,
+                          });
+                        }}
+                        className="text-muted-foreground hover:text-foreground hover:bg-muted"
+                        title={t("rescheduleLesson")}
+                        aria-label={t("rescheduleLesson")}
+                      >
+                        <Clock className="w-4 h-4" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -799,26 +767,14 @@ const ScheduleTab = () => {
         isPending={cancelBooking.isPending}
       />
 
-      {/* Student Reschedule Request Dialog */}
-      <StudentRescheduleDialog
-        isOpen={!!rescheduleBooking}
-        onClose={() => setRescheduleBooking(null)}
-        booking={rescheduleBooking}
-        isPending={rescheduleRequest.isPending}
-        onConfirm={(data) => {
-          if (!rescheduleBooking) return;
-          rescheduleRequest.mutate({
-            bookingId: rescheduleBooking.id,
-            productId: rescheduleBooking.productId,
-            productTitle: rescheduleBooking.productTitle,
-            scheduleId: rescheduleBooking.scheduleId,
-            oldDate: rescheduleBooking.date,
-            oldTime: rescheduleBooking.startTime,
-            newDate: data.newDate,
-            newTime: data.newTime,
-            reasons: data.reasons,
-            comment: data.comment,
-          });
+      <MoveLessonDialog
+        target={moveTarget}
+        creds={studentCreds()}
+        onClose={() => setMoveTarget(null)}
+        onMoved={() => {
+          queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
+          queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
+          queryClient.invalidateQueries({ queryKey: ["all-bookings-schedule"] });
         }}
       />
 

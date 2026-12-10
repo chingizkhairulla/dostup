@@ -425,9 +425,8 @@ export const useSimpleBookings = () => {
         ...studentCreds(),
         slotIds: slots.map((s) => s.id),
       });
-      const bookings = (bookingsData.bookings ?? []).filter(
-        (b) => b.simple_user_id === user.id && b.status === "confirmed",
-      );
+      const allConfirmed = (bookingsData.bookings ?? []).filter((b) => b.status === "confirmed");
+      const bookings = allConfirmed.filter((b) => b.simple_user_id === user.id);
       if (!bookings.length) return [];
 
       return bookings.map((booking) => {
@@ -440,6 +439,8 @@ export const useSimpleBookings = () => {
           status: booking.status,
           created_at: booking.created_at,
           time_slot: slots.find((s) => s.id === booking.time_slot_id),
+          // Everyone booked on this slot, the student included.
+          booked_count: allConfirmed.filter((b) => b.time_slot_id === booking.time_slot_id).length,
           schedule: schedule
             ? { ...schedule, teacher_name: schedule.teacher_name ?? null }
             : undefined,

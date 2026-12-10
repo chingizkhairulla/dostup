@@ -44,6 +44,42 @@ Deno.serve(async (req) => {
       return json({ userId: caller.userId, name: caller.name, role: caller.role })
     }
 
+    // The teacher's working range from the slot wizard; the "Move lesson" suggestions use it.
+    const workingHoursKey = (): string | null => {
+      if (caller.kind === 'creator') return `creator:${caller.accountId}`
+      if (caller.role === 'teacher') return `profile:${caller.userId}`
+      return null
+    }
+
+    if (action === 'get_working_hours') {
+      const key = workingHoursKey()
+      if (!key) return forbidden()
+      const { data } = await supabase
+        .from('schedule_working_hours')
+        .select('work_start, work_end')
+        .eq('owner_key', key)
+        .maybeSingle()
+      if (!data) return json({ workingHours: null })
+      return json({
+        workingHours: { start: String(data.work_start).slice(0, 5), end: String(data.work_end).slice(0, 5) },
+      })
+    }
+
+    if (action === 'set_working_hours') {
+      const key = workingHoursKey()
+      if (!key) return forbidden()
+      const start = String(body.start || '')
+      const end = String(body.end || '')
+      if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end) || end <= start) {
+        return json({ error: 'Bad input' }, 400)
+      }
+      const { error } = await supabase
+        .from('schedule_working_hours')
+        .upsert({ owner_key: key, work_start: start, work_end: end, updated_at: new Date().toISOString() })
+      if (error) return json({ error: error.message }, 500)
+      return json({ ok: true })
+    }
+
     if (action === 'list_products') {
       const ids = await productIdsForCaller()
       if (!ids.length) return json({ products: [] })
@@ -95,18 +131,28 @@ Deno.serve(async (req) => {
       if (!slotIds.length) return json({ bookings: [] })
       const { data, error } = await supabase
         .from('simple_bookings')
-        .select('id, time_slot_id, simple_user_id, schedule_id, status')
+        .select('id, time_slot_id, simple_user_id, buyer_profile_id, schedule_id, status')
         .in('time_slot_id', slotIds)
       if (error) return json({ error: error.message }, 500)
-      const userIds = [...new Set((data ?? []).map((b: { simple_user_id: string }) => b.simple_user_id))]
-      const { data: users } = userIds.length
-        ? await supabase.from('simple_users').select('id, name, phone').in('id', userIds)
+      type Row = { simple_user_id: string | null; buyer_profile_id: string | null }
+      // Newer bookings keep the student in buyer_profile_id (a profile), older ones in simple_user_id.
+      const studentOf = (b: Row) => b.buyer_profile_id || b.simple_user_id
+      const legacyIds = [...new Set((data ?? []).map((b: Row) => b.simple_user_id).filter(Boolean))] as string[]
+      const profileIds = [...new Set((data ?? []).map((b: Row) => b.buyer_profile_id).filter(Boolean))] as string[]
+      const { data: users } = legacyIds.length
+        ? await supabase.from('simple_users').select('id, name, phone').in('id', legacyIds)
         : { data: [] as { id: string; name: string; phone: string | null }[] }
-      const userMap = new Map((users ?? []).map((u) => [u.id, u]))
+      const { data: profiles } = profileIds.length
+        ? await supabase.from('profiles').select('id, display_name').in('id', profileIds)
+        : { data: [] as { id: string; display_name: string | null }[] }
+      const userMap = new Map<string, { name: string; phone: string | null }>()
+      for (const u of users ?? []) userMap.set(u.id, { name: u.name, phone: u.phone })
+      for (const p of profiles ?? []) userMap.set(p.id, { name: p.display_name || '', phone: null })
       return json({
-        bookings: (data ?? []).map((b: { simple_user_id: string }) => ({
+        bookings: (data ?? []).map((b: Row & Record<string, unknown>) => ({
           ...b,
-          user: userMap.get(b.simple_user_id) || null,
+          simple_user_id: studentOf(b),
+          user: (b.buyer_profile_id && userMap.get(b.buyer_profile_id)) || (b.simple_user_id && userMap.get(b.simple_user_id)) || null,
         })),
       })
     }

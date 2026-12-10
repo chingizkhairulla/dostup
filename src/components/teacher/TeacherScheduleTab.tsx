@@ -12,6 +12,8 @@ import EditSlotTimeDialog from "@/components/EditSlotTimeDialog";
 import ProductSwitcher from "../creator/ProductSwitcher";
 import SlotCreationWizard from "@/components/schedule/SlotCreationWizard";
 import SlotDetailsDialog from "@/components/schedule/SlotDetailsDialog";
+import LessonCard from "@/components/schedule/LessonCard";
+import MoveLessonDialog, { type MoveLessonTarget } from "@/components/schedule/MoveLessonDialog";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTimezone } from "@/contexts/TimezoneContext";
@@ -191,6 +193,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
   const [availableDatesForLink, setAvailableDatesForLink] = useState<string[]>([]);
   const [lessonLinkUrl, setLessonLinkUrl] = useState("");
   const [viewingLinkSlot, setViewingLinkSlot] = useState<TimeSlot | null>(null);
+  const [moveTarget, setMoveTarget] = useState<MoveLessonTarget | null>(null);
 
   const [scheduleForm, setScheduleForm] = useState({
     title: "",
@@ -1301,117 +1304,40 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     }
 
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start">
         {daySlots.map((slot) => {
           const slotBookings = getBookingsForSlot(slot.id);
           const schedule = getScheduleForSlot(slot.id);
           const maxParticipants = slot.max_participants ?? (schedule?.event_type === "group" ? (schedule.max_participants ?? 1) : 1);
-          const isGroup = maxParticipants > 1;
-          const timeLabel = `${slot.start_time.slice(0, 5)} – ${slot.end_time.slice(0, 5)}`;
-          const status = getSlotStatus(slot.id);
-          const hasBookings = slotBookings.length > 0;
-
-          const statusColor = status === "full" ? "bg-green-500" : status === "partial" ? "bg-orange-500" : "bg-red-400";
-          const statusBorder = status === "full" ? "border-green-200" : status === "partial" ? "border-orange-200" : "border-red-200";
+          const raw = timeSlots.find((s) => s.id === slot.id);
 
           return (
-            <div
+            <LessonCard
               key={slot.id}
-              className={`rounded-xl border ${statusBorder} bg-card transition-all flex flex-col justify-between overflow-hidden shadow-xs hover:border-primary/40`}
-            >
-              {/* Main slot row - clickable to open details dialog */}
-              <div
-                className="p-3 cursor-pointer hover:bg-muted/30 transition-colors flex items-center justify-between gap-2"
-                onClick={() => setEditingSlotDetails(slot)}
-                title={language === "ru" ? "Нажмите для редактирования деталей" : "Мәліметтерді өңдеу үшін басыңыз"}
-              >
-                <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${statusColor}`} />
-                  <Badge variant="outline" className="text-xs shrink-0 font-medium">
-                    {timeLabel}
-                  </Badge>
-                  {isGroup ? (
-                    <Badge variant="secondary" className="text-[11px] shrink-0">
-                      {slotBookings.length}/{maxParticipants >= 9999 ? "∞" : maxParticipants} {language === "ru" ? "группа" : "топ"}
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-[11px] shrink-0">
-                      {hasBookings
-                        ? (language === "ru" ? "Занято" : "Бос емес")
-                        : (language === "ru" ? "Свободно" : "Бос")
-                      }
-                    </Badge>
-                  )}
-                  {slot.title && (
-                    <span className="font-medium text-sm min-w-0 truncate" title={slot.title}>
-                      {slot.title}
-                    </span>
-                  )}
-                </div>
-
-                {/* Action buttons */}
-                <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                  {/* Video call button */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                    onClick={(e) => { e.stopPropagation(); }}
-                    title={language === "ru" ? "Видеозвонок" : "Бейне қоңырау"}
-                  >
-                    <Video className="w-4 h-4" />
-                  </Button>
-                  {/* Reschedule button */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (hasBookings) {
-                        setReschedulingSlot({ slot, schedule: schedule! });
-                      } else {
-                        setEditingSlotTime(slot);
-                      }
-                    }}
-                    title={language === "ru" ? "Перенести" : "Ауыстыру"}
-                  >
-                    <Clock className="w-4 h-4" />
-                  </Button>
-                  {/* Delete button */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (hasBookings) {
-                        setDeletingSlotWithBookings(slot);
-                      } else {
-                        setDeletingSlot(slot);
-                      }
-                    }}
-                    title={language === "ru" ? "Удалить" : "Жою"}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-
-              {/* Student list for booked slots */}
-              {hasBookings && (
-                <div className="space-y-1 px-3 pb-2 pt-1 border-t border-border/50 bg-muted/10">
-                  {slotBookings.map((b) => (
-                    <div key={b.id} className="flex items-center justify-between text-xs py-1 px-2 rounded bg-muted/40">
-                      <span className="font-medium text-foreground">{b.user?.name || "—"}</span>
-                      {b.user?.phone && (
-                        <span className="text-muted-foreground text-[11px]">{b.user.phone}</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+              timeLabel={`${slot.start_time.slice(0, 5)} – ${slot.end_time.slice(0, 5)}`}
+              title={slot.title}
+              isGroup={maxParticipants > 1}
+              capacity={maxParticipants}
+              students={slotBookings.map((b) => ({ id: b.id, name: b.user?.name || "—" }))}
+              hasLink={!!slot.lesson_link}
+              onOpen={() => setEditingSlotDetails(slot)}
+              onLink={() => {
+                if (slot.lesson_link) {
+                  setViewingLinkSlot(slot);
+                  return;
+                }
+                const newLink = prompt(language === "ru" ? "Введите ссылку на урок:" : "Сабаққа сілтемені енгізіңіз:");
+                if (newLink) updateSlotLink.mutate({ slotId: slot.id, link: newLink });
+              }}
+              onMove={() => {
+                if (!raw) return;
+                setMoveTarget({ slotId: raw.id, date: raw.date, startTime: raw.start_time, endTime: raw.end_time });
+              }}
+              onDelete={() => {
+                if (slotBookings.length > 0) setDeletingSlotWithBookings(slot);
+                else setDeletingSlot(slot);
+              }}
+            />
           );
         })}
       </div>
@@ -2895,6 +2821,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         </DialogContent>
       </Dialog>
       {/* Reschedule Slot Dialog */}
+      <MoveLessonDialog
+        target={moveTarget}
+        creds={studentCreds()}
+        onClose={() => setMoveTarget(null)}
+        onMoved={invalidateSlotsAndBookings}
+      />
+
       <RescheduleSlotDialog
         isOpen={!!reschedulingSlot}
         onClose={() => setReschedulingSlot(null)}
