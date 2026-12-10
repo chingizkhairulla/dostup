@@ -31,6 +31,7 @@ Deno.serve(async (req) => {
           .from('products')
           .select(CREATOR_PRODUCT_COLUMNS)
           .eq('creator_account_id', caller.accountId)
+          .is('archived_at', null)
           .order('created_at', { ascending: false })
         if (error) return json({ error: error.message }, 500)
         return json({ products: data ?? [] })
@@ -38,7 +39,8 @@ Deno.serve(async (req) => {
       if (caller.role === 'teacher') {
         const { data: rows } = await supabase
           .from('product_teachers')
-          .select('*, product:products(*)')
+          .select('*, product:products!inner(*)')
+          .is('product.archived_at', null)
           .ilike('teacher_name', caller.name)
         return json({ products: (rows ?? []).map((r: { product: unknown }) => r.product).filter(Boolean) })
       }
@@ -48,7 +50,7 @@ Deno.serve(async (req) => {
     if (action === 'get') {
       const id = String(body.id || body.productId || '')
       if (!id) return json({ error: 'Missing id' }, 400)
-      const { data } = await supabase.from('products').select(CHECKOUT_COLUMNS).eq('id', id).maybeSingle()
+      const { data } = await supabase.from('products').select(CHECKOUT_COLUMNS).eq('id', id).is('archived_at', null).maybeSingle()
       if (!data) return json({ error: 'Not found' }, 404)
       if (caller.kind === 'creator' && data.creator_account_id !== caller.accountId) return forbidden()
       return json({ product: data })
@@ -114,8 +116,9 @@ Deno.serve(async (req) => {
       delete updates.id
       delete updates.creator_account_id
       delete updates.creator_id
+      delete updates.archived_at
       const { data: before } = await supabase.from('products').select('max_buyers').eq('id', id).maybeSingle()
-      const { data, error } = await supabase.from('products').update(updates).eq('id', id).select().single()
+      const { data, error } = await supabase.from('products').update(updates).eq('id', id).is('archived_at', null).select().single()
       if (error) return json({ error: error.message }, 500)
       // More seats than before (or no limit any more): offer them to the waiting list.
       if ('max_buyers' in updates && before && before.max_buyers != null &&
@@ -129,15 +132,13 @@ Deno.serve(async (req) => {
       if (caller.kind !== 'creator') return forbidden()
       const id = String(body.id || body.productId || '')
       if (!id) return json({ error: 'Missing id' }, 400)
-      if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
-      // While someone can still use the product it stays; the seller ends sales and waits.
-      if ((await activeBuyerIds(supabase, id)).length > 0) {
+      if (!(await creatorOwnsProduct(supabase, caller.accountId, id, { includeArchived: true }))) return forbidden()
+      const { data: result, error } = await supabase.rpc('archive_product', { p_product_id: id })
+      if (error) return json({ error: error.message }, 500)
+      if (result === 'active_buyers') {
         return json({ error: 'Удалить продукт нельзя, пока есть активные пользователи', code: 'active_buyers' }, 409)
       }
-      // Schedule slots, materials, the channel, reviews (and with them the seller's rating)
-      // go with the product through ON DELETE CASCADE. Chats stay.
-      const { error } = await supabase.from('products').delete().eq('id', id)
-      if (error) return json({ error: error.message }, 500)
+      if (result !== 'archived') return json({ error: 'Not found' }, 404)
       return json({ ok: true })
     }
 
@@ -156,7 +157,7 @@ Deno.serve(async (req) => {
       const id = String(body.id || body.productId || '')
       if (!id || typeof body.closed !== 'boolean') return json({ error: 'Bad input' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
-      const { error } = await supabase.from('products').update({ sales_closed: body.closed }).eq('id', id)
+      const { error } = await supabase.from('products').update({ sales_closed: body.closed }).eq('id', id).is('archived_at', null)
       if (error) return json({ error: error.message }, 500)
       return json({ ok: true, salesClosed: body.closed })
     }
@@ -355,7 +356,7 @@ Deno.serve(async (req) => {
 
     if (action === 'list_purchases') {
       if (caller.kind !== 'creator') return forbidden()
-      const ids = await creatorProductIds(supabase, caller.accountId)
+      const ids = await creatorProductIds(supabase, caller.accountId, { includeArchived: true })
       if (!ids.length) return json({ purchases: [] })
       const { data, error } = await supabase
         .from('simple_purchases')
@@ -556,7 +557,7 @@ Deno.serve(async (req) => {
 
     if (action === 'list_subscriptions') {
       if (caller.kind !== 'creator') return forbidden()
-      const ids = await creatorProductIds(supabase, caller.accountId)
+      const ids = await creatorProductIds(supabase, caller.accountId, { includeArchived: true })
       if (!ids.length) return json({ subscriptions: [], counts: {} })
 
       const { data: subs, error } = await supabase

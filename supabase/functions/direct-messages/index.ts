@@ -110,7 +110,7 @@ async function resolvePair(supabase: Supabase, me: Me, peerId: string) {
 /** The seller behind a product or a storefront handle, for a chat started from there. */
 async function sellerForStorefront(supabase: Supabase, productId: string, handle: string) {
   if (productId) {
-    const { data } = await supabase.from('products').select('id, creator_account_id').eq('id', productId).maybeSingle()
+    const { data } = await supabase.from('products').select('id, creator_account_id').eq('id', productId).is('archived_at', null).maybeSingle()
     return data?.creator_account_id ? { creatorAccountId: data.creator_account_id as string, productId: data.id as string } : null
   }
   if (!handle) return null

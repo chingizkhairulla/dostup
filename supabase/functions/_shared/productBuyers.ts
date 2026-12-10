@@ -26,7 +26,6 @@ export async function activeBuyerIds(
     .eq('status', 'completed')
   if (purchasesError) throw purchasesError
   const rows = (purchases ?? []) as PurchaseRow[]
-  if (!rows.length) return []
 
   const { data: subs, error: subscriptionsError } = await supabase
     .from('subscriptions')
@@ -39,6 +38,9 @@ export async function activeBuyerIds(
 
   const now = Date.now()
   const active = new Set<string>()
+  for (const [buyerId, sub] of subByBuyer) {
+    if (subscriptionGrantsAccess(sub)) active.add(buyerId)
+  }
   for (const p of rows) {
     const buyer = p.buyer_profile_id || p.simple_user_id
     if (!buyer) continue
@@ -47,10 +49,7 @@ export async function activeBuyerIds(
       continue
     }
     const sub = p.buyer_profile_id ? subByBuyer.get(p.buyer_profile_id) : undefined
-    if (sub) {
-      if (subscriptionGrantsAccess(sub)) active.add(buyer)
-      continue
-    }
+    if (sub) continue
     if (!p.access_expires_at || new Date(p.access_expires_at).getTime() > now) active.add(buyer)
   }
   return [...active]

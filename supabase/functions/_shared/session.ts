@@ -151,12 +151,14 @@ export async function creatorOwnsProduct(
   supabase: SupabaseClient,
   accountId: string,
   productId: string,
+  { includeArchived = false } = {},
 ): Promise<boolean> {
-  const { data: product } = await supabase
+  const query = supabase
     .from('products')
     .select('id, creator_account_id, creator_id')
     .eq('id', productId)
-    .maybeSingle()
+  if (!includeArchived) query.is('archived_at', null)
+  const { data: product } = await query.maybeSingle()
   if (!product) return false
   if (product.creator_account_id === accountId) return true
   const { data: account } = await supabase
@@ -177,8 +179,9 @@ export async function teacherAssignedToProduct(
 ): Promise<boolean> {
   const { data } = await supabase
     .from('product_teachers')
-    .select('id')
+    .select('id, products!inner(id)')
     .eq('product_id', productId)
+    .is('products.archived_at', null)
     .ilike('teacher_name', teacherName)
     .maybeSingle()
   return !!data
@@ -221,11 +224,14 @@ export async function assertCanManageProduct(
 export async function creatorProductIds(
   supabase: SupabaseClient,
   accountId: string,
+  { includeArchived = false } = {},
 ): Promise<string[]> {
-  const { data } = await supabase
+  const query = supabase
     .from('products')
     .select('id')
     .eq('creator_account_id', accountId)
+  if (!includeArchived) query.is('archived_at', null)
+  const { data } = await query
   return (data ?? []).map((p) => p.id)
 }
 

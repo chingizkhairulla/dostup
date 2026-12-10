@@ -124,7 +124,7 @@ Deno.serve(async (req) => {
       const productIds = [...new Set(all.map((p) => p.product_id))]
       const { data: products } = await supabase
         .from('products')
-        .select(`id, title, headline, telegram_link, group_link_label, category_id, ${PERIOD_PRODUCT_COLUMNS}`)
+        .select(`id, title, headline, telegram_link, group_link_label, category_id, archived_at, ${PERIOD_PRODUCT_COLUMNS}`)
         .in('id', productIds)
       const { data: subCategory } = await supabase
         .from('categories')
@@ -138,6 +138,7 @@ Deno.serve(async (req) => {
         telegram_link: string | null
         group_link_label: string | null
         category_id: string | null
+        archived_at: string | null
       }
       const productById = new Map(((products ?? []) as ProductRow[]).map((p) => [p.id, p]))
       const periodOf = (row: Row) => {
@@ -148,7 +149,7 @@ Deno.serve(async (req) => {
 
       // Access the seller ended, or a trial that is over, is no longer "mine" on the buyer's side.
       const open = status === 'completed'
-        ? all.filter((p) => (p.is_trial ? trialOpen(p) : purchaseAccessOpen(p)))
+        ? all.filter((p) => !productById.get(p.product_id)?.archived_at && (p.is_trial ? trialOpen(p) : purchaseAccessOpen(p)))
         : all
       const rows: Array<Row & { has_access: boolean }> = open.map((p) => ({ ...p, has_access: true }))
 
@@ -157,7 +158,7 @@ Deno.serve(async (req) => {
         const openProducts = new Set(open.map((p) => p.product_id))
         const latestExpired = new Map<string, Row>()
         for (const p of all) {
-          if (openProducts.has(p.product_id) || (!p.is_trial && !periodOf(p))) continue
+          if (openProducts.has(p.product_id) || productById.get(p.product_id)?.archived_at || (!p.is_trial && !periodOf(p))) continue
           const prev = latestExpired.get(p.product_id)
           if (!prev || new Date(p.created_at) > new Date(prev.created_at)) latestExpired.set(p.product_id, p)
         }
@@ -178,7 +179,7 @@ Deno.serve(async (req) => {
                   title: product.title,
                   headline: product.headline,
                   // The group link goes out only after a purchase; a trial does not get it.
-                  telegram_link: purchase.is_trial ? null : product.telegram_link,
+                  telegram_link: purchase.is_trial || product.archived_at ? null : product.telegram_link,
                   group_link_label: product.group_link_label,
                 }
               : null,
