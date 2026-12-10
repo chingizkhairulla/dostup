@@ -504,6 +504,7 @@ export type Database = {
           allow_view: boolean
           available_at: string | null
           content: string | null
+          cover_url: string | null
           created_at: string
           deleted_at: string | null
           file_size: number | null
@@ -523,6 +524,7 @@ export type Database = {
           allow_view?: boolean
           available_at?: string | null
           content?: string | null
+          cover_url?: string | null
           created_at?: string
           deleted_at?: string | null
           file_size?: number | null
@@ -542,6 +544,7 @@ export type Database = {
           allow_view?: boolean
           available_at?: string | null
           content?: string | null
+          cover_url?: string | null
           created_at?: string
           deleted_at?: string | null
           file_size?: number | null
@@ -1406,35 +1409,47 @@ export type Database = {
         Row: {
           created_at: string
           date: string
+          description: string | null
           end_time: string
           id: string
+          image_url: string | null
           is_available: boolean
           lesson_link: string | null
+          location: string | null
           max_participants: number | null
           schedule_id: string
           start_time: string
+          title: string | null
         }
         Insert: {
           created_at?: string
           date: string
+          description?: string | null
           end_time: string
           id?: string
+          image_url?: string | null
           is_available?: boolean
           lesson_link?: string | null
+          location?: string | null
           max_participants?: number | null
           schedule_id: string
           start_time: string
+          title?: string | null
         }
         Update: {
           created_at?: string
           date?: string
+          description?: string | null
           end_time?: string
           id?: string
+          image_url?: string | null
           is_available?: boolean
           lesson_link?: string | null
+          location?: string | null
           max_participants?: number | null
           schedule_id?: string
           start_time?: string
+          title?: string | null
         }
         Relationships: [
           {
@@ -1582,6 +1597,10 @@ export type Database = {
       call_edge_function: {
         Args: { _name: string; _payload: Json }
         Returns: undefined
+      }
+      claim_moderator_session: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       get_catalog_taxonomy: {
         Args: Record<PropertyKey, never>

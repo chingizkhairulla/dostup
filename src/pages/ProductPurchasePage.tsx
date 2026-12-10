@@ -15,24 +15,13 @@ import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import PublicFooter from "@/components/layout/PublicFooter";
 import { rememberAuthNext } from "@/lib/creatorAuth";
 import { loginPath, loginState } from "@/lib/loginModal";
+import { marketplaceText } from "@/lib/marketplaceText";
+import { productPricePeriod } from "@/lib/productPricePeriod";
 import { formatPriceTenge } from "@/lib/catalog";
 import ReceiptUploadCard, { ReceiptSubmission } from "@/components/checkout/ReceiptUploadCard";
 import { cn } from "@/lib/utils";
+import { resolvePaymentMethods, formatCardNumber } from "@/lib/paymentMethods";
 
-function getOptionDisplay(opt: any) {
-  const priceStr = formatPriceTenge(Number(opt.price));
-  if (opt.payment_type === "one_time") {
-    return `${priceStr} (разово)`;
-  }
-  let periodStr = "в месяц";
-  if (opt.recurring_interval === "7d") periodStr = "каждые 7 дней";
-  else if (opt.recurring_interval === "14d") periodStr = "каждые 14 дней";
-  else if (opt.recurring_interval === "1m") periodStr = "в месяц";
-  else if (opt.recurring_interval === "3m") periodStr = "каждые 3 месяца";
-  else if (opt.recurring_interval === "1y") periodStr = "в год";
-  else if (opt.recurring_interval === "custom") periodStr = `каждые ${opt.access_duration_days || 30} дн.`;
-  return `${priceStr} / ${periodStr}`;
-}
 // Push notifications are now sent from the server via database triggers
 
 const formatKaspiPhone = (phone: string) => {
@@ -51,24 +40,29 @@ const ProductPurchasePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { t } = useLanguage();
-  const { user, sessionToken } = useSimpleAuth();
+  const { t, language } = useLanguage();
+  const { user, sessionToken, status, profileType, profiles, switchProfile } = useSimpleAuth();
   const { data: product, isLoading } = useCheckoutProduct(productId);
   
   // Получить параметры тарифа и учителя из URL
   const optionParam = searchParams.get("option");
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(optionParam || null);
 
+  const [renewal, setRenewal] = useState<{ price: number; optionId: string | null } | null>(null);
+  const [pendingPrice, setPendingPrice] = useState<number | null>(null);
+
   const activeOption = useMemo(() => {
     if (!product?.pricing_options || product.pricing_options.length === 0) return null;
-    if (selectedOptionId) {
-      const found = product.pricing_options.find((o: any) => o.id === selectedOptionId);
+    const optionId = renewal?.optionId ?? selectedOptionId;
+    if (optionId) {
+      const found = product.pricing_options.find((o) => o.id === optionId);
       if (found) return found;
     }
     return product.pricing_options[0];
-  }, [product?.pricing_options, selectedOptionId]);
+  }, [product?.pricing_options, selectedOptionId, renewal?.optionId]);
 
-  const effectivePrice = activeOption ? Number(activeOption.price) : Number(product?.price || 0);
+  const effectivePrice = pendingPrice ?? (renewal ? Number(renewal.price)
+    : activeOption ? Number(activeOption.price) : Number(product?.price || 0));
   const effectiveHasTrial = activeOption ? Boolean(activeOption.has_free_trial) : Boolean(product?.has_free_trial);
   const effectiveTrialDays = activeOption ? activeOption.trial_days : product?.trial_days;
 
@@ -85,6 +79,7 @@ const ProductPurchasePage = () => {
   const [purchaseId, setPurchaseId] = useState<string | null>(null);
   const [receiptSubmission, setReceiptSubmission] = useState<ReceiptSubmission | null>(null);
   const [activatingTrial, setActivatingTrial] = useState(false);
+  const [switchingBuyer, setSwitchingBuyer] = useState(false);
   const [trialInfo, setTrialInfo] = useState<{
     hasFreeTrial: boolean;
     hasUsedTrial: boolean;
@@ -163,15 +158,17 @@ const ProductPurchasePage = () => {
   // Проверить статус покупки при загрузке
   useEffect(() => {
     const checkExistingPurchase = async () => {
-      if (user && productId) {
+      if (user && product?.id) {
         const token = sessionToken || localStorage.getItem("simple_session_token") || "";
         const result = await invokeApi<{
-          purchase: { id: string; status: string; latest_submission?: ReceiptSubmission | null } | null
+          purchase: { id: string; status: string; amount: number; latest_submission?: ReceiptSubmission | null } | null;
+          renewal?: { price: number; optionId: string | null };
         }>("checkout", {
           action: "get_my_purchase",
           sessionToken: token,
-          productId,
+          productId: product.id,
         });
+        setRenewal(result.renewal ?? null);
         const data = result.purchase;
 
         if (data) {
@@ -181,14 +178,15 @@ const ProductPurchasePage = () => {
             setPurchaseStatus("completed");
             navigate("/dashboard");
           } else {
+            setPendingPrice(Number(data.amount));
             setPurchaseStatus("pending");
           }
         }
       }
     };
 
-    checkExistingPurchase();
-  }, [user, productId, navigate]);
+    checkExistingPurchase().catch(console.error);
+  }, [user, product?.id, sessionToken, navigate]);
 
   // Poll pending purchase until the creator confirms (realtime is closed after RLS lockdown)
   useEffect(() => {
@@ -201,7 +199,8 @@ const ProductPurchasePage = () => {
         }>("checkout", {
           action: "get_my_purchase",
           sessionToken: token,
-          productId,
+          productId: product?.id,
+          purchaseId,
         });
         if (result.purchase?.latest_submission) {
           setReceiptSubmission(result.purchase.latest_submission);
@@ -218,24 +217,38 @@ const ProductPurchasePage = () => {
     tick();
     const id = window.setInterval(tick, 4000);
     return () => window.clearInterval(id);
-  }, [purchaseStatus, purchaseId, navigate, t, sessionToken, productId]);
+  }, [purchaseStatus, purchaseId, navigate, t, sessionToken, product?.id]);
 
-  const activeKaspiLink = activeOption?.kaspi_link || product?.kaspi_link || null;
-  const activeKaspiPhone = activeOption?.kaspi_phone || product?.kaspi_phone || null;
+  const payment = useMemo(
+    () => resolvePaymentMethods(activeOption, product),
+    [activeOption, product],
+  );
+  const activeKaspiLink = payment.link;
+  const activeKaspiPhone = payment.phone;
+  const activeKaspiCard = payment.card;
 
   const handleKaspiPayment = () => {
     if (!activeKaspiLink) return;
     window.open(activeKaspiLink, "_blank");
   };
 
-  const handleCopyKaspiPhone = async () => {
-    if (!activeKaspiPhone) return;
+  const copyToClipboard = async (value: string, successKey: "kaspiPhoneCopied" | "cardNumberCopied") => {
     try {
-      await navigator.clipboard.writeText(activeKaspiPhone);
-      toast.success(t("kaspiPhoneCopied"));
+      await navigator.clipboard.writeText(value);
+      toast.success(t(successKey));
     } catch {
-      toast.error(activeKaspiPhone);
+      toast.error(value);
     }
+  };
+
+  const handleCopyKaspiPhone = () => {
+    if (!activeKaspiPhone) return;
+    void copyToClipboard(activeKaspiPhone, "kaspiPhoneCopied");
+  };
+
+  const handleCopyKaspiCard = () => {
+    if (!activeKaspiCard) return;
+    void copyToClipboard(activeKaspiCard, "cardNumberCopied");
   };
 
   const handleSubmitPurchase = async (e: React.FormEvent) => {
@@ -253,7 +266,7 @@ const ProductPurchasePage = () => {
 
     if (!user) {
       toast.error(t("loginRequiredCheckout"));
-      const next = `/checkout/${product?.id || productId || ""}`;
+      const next = location.pathname + location.search;
       rememberAuthNext(next);
       navigate(loginPath(next), { state: loginState(location) });
       setIsProcessing(false);
@@ -262,12 +275,13 @@ const ProductPurchasePage = () => {
 
     const token = sessionToken || localStorage.getItem("creator_token") || "";
     try {
-      const result = await invokeApi<{ purchase: { id: string; status: string } }>("checkout", {
+      const result = await invokeApi<{ purchase: { id: string; status: string; amount?: number } }>("checkout", {
         action: "create_purchase",
         sessionToken: token,
         productId: product?.id || productId,
         assignedTeacherId: teacherId,
         canChooseTeacher: canChoose,
+        optionId: activeOption?.id,
       });
       const purchase = result.purchase;
       if (purchase.status === "completed") {
@@ -277,9 +291,12 @@ const ProductPurchasePage = () => {
         return;
       }
       setPurchaseId(purchase.id);
+      setPendingPrice(purchase.amount == null ? null : Number(purchase.amount));
       setPurchaseStatus("pending");
-    } catch {
-      toast.error("Ошибка создания заказа");
+    } catch (err) {
+      const message = err instanceof Error && err.message ? err.message : "";
+      console.error("create_purchase failed", err);
+      toast.error(message ? `Ошибка создания заказа: ${message}` : "Ошибка создания заказа");
     }
     setIsProcessing(false);
   };
@@ -308,11 +325,24 @@ const ProductPurchasePage = () => {
 
   const hasKaspiLink = Boolean(activeKaspiLink);
   const hasKaspiPhone = Boolean(activeKaspiPhone);
-  const hasPaymentMethod = hasKaspiLink || hasKaspiPhone;
+  const hasKaspiCard = Boolean(activeKaspiCard);
+  const hasPaymentMethod = payment.hasAny;
+  const paymentMethodCount = [hasKaspiLink, hasKaspiPhone, hasKaspiCard].filter(Boolean).length;
+  const buyerReady = Boolean(firstName.trim() && lastName.trim());
   const checkoutPath = `/checkout/${product.id}`;
   const goToLogin = () => {
     rememberAuthNext(checkoutPath);
     navigate(loginPath(checkoutPath), { state: loginState(location) });
+  };
+
+  // Signed in as a seller: purchases belong to the buyer profile, so switch to it (or make one) right here.
+  const signedInAsSeller = status === "authenticated" && (profileType === "creator" || profileType === "school");
+  const switchToBuyer = async () => {
+    setSwitchingBuyer(true);
+    const buyer = profiles.find((p) => p.type === "buyer");
+    const result = buyer ? await switchProfile({ profileId: buyer.id }) : await switchProfile({ createType: "buyer" });
+    setSwitchingBuyer(false);
+    if ("error" in result) toast.error(t("switchProfileError"));
   };
 
   const handleBackToPayment = async () => {
@@ -411,17 +441,19 @@ const ProductPurchasePage = () => {
                 <p className="text-sm text-muted-foreground mt-1">{product.headline}</p>
               </div>
               <span className="text-lg font-bold text-foreground">
-                {formatPriceTenge(effectivePrice)}
+                {effectivePrice === 0 ? marketplaceText(language).free : formatPriceTenge(effectivePrice)}
               </span>
             </div>
 
-            {product.pricing_options && product.pricing_options.length > 1 && (
+            {!renewal && product.pricing_options && product.pricing_options.length > 1 && (
               <div className="pt-3 border-t border-border space-y-2">
                 <p className="text-xs font-semibold text-muted-foreground">Выберите вариант тарифа:</p>
                 <div className="space-y-2">
                   {product.pricing_options.map((opt: any) => {
                     const isSelected = activeOption?.id === opt.id;
-                    const summary = getOptionDisplay(opt);
+                    const summary = `${formatPriceTenge(Number(opt.price))} · ${productPricePeriod(
+                      language, opt.recurring_interval, opt.access_duration_days,
+                    )}`;
                     return (
                       <div
                         key={opt.id}
@@ -497,12 +529,28 @@ const ProductPurchasePage = () => {
         {!user ? (
           <Card className="animate-fade-in">
             <CardContent className="pt-6 pb-6 text-center space-y-4">
-              <p className="text-sm text-muted-foreground">{t("loginRequiredCheckout")}</p>
-              <Button type="button" variant="cta" className="w-full bg-[#FF6B00]" onClick={goToLogin}>
-                {t("loginToContinuePurchase")}
+              <p className="text-sm text-muted-foreground">
+                {signedInAsSeller ? t("switchToBuyerDescription") : t("loginRequiredCheckout")}
+              </p>
+              <Button
+                type="button"
+                variant="cta"
+                className="w-full bg-[#FF6B00]"
+                disabled={switchingBuyer}
+                onClick={signedInAsSeller ? () => void switchToBuyer() : goToLogin}
+              >
+                {switchingBuyer && <Loader2 className="w-4 h-4 animate-spin" />}
+                {signedInAsSeller ? t("switchToBuyerAction") : t("loginToContinuePurchase")}
               </Button>
             </CardContent>
           </Card>
+        ) : effectivePrice === 0 ? (
+          <form onSubmit={handleSubmitPurchase}>
+            <Button type="submit" variant="cta" className="w-full" disabled={isProcessing || teacherLoading}>
+              {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {marketplaceText(language).free}
+            </Button>
+          </form>
         ) : (
           <Card className="animate-fade-in" style={{ animationDelay: "100ms" }}>
             <CardHeader className="pb-4">
@@ -548,21 +596,27 @@ const ProductPurchasePage = () => {
 
                 {hasPaymentMethod ? (
                   <div className="space-y-4">
-                    {hasKaspiLink ? (
+                    {paymentMethodCount > 1 && (
+                      <p className="text-xs font-semibold text-muted-foreground">{t("paymentMethodsHint")}</p>
+                    )}
+                    {hasKaspiLink && (
                       <Button
                         type="button"
                         onClick={handleKaspiPayment}
                         className="w-full h-14 bg-[#F14635] hover:bg-[#d63d2e] text-white font-semibold text-lg"
-                        disabled={!firstName.trim() || !lastName.trim()}
+                        disabled={!buyerReady}
                       >
                         <span className="flex items-center gap-2">
                           {t("payWithKaspi")}
                           <ExternalLink className="w-5 h-5" />
                         </span>
                       </Button>
-                    ) : (
+                    )}
+                    {hasKaspiPhone && (
                       <div className="rounded-lg border border-[#F14635]/30 bg-[#F14635]/5 p-4 space-y-3">
-                        <p className="text-sm text-foreground">{t("kaspiPhoneInstruction")}</p>
+                        <p className="text-sm text-foreground">
+                          {t("transferPhoneInstruction", { bank: payment.bankLabel })}
+                        </p>
                         <p className="text-xl font-bold text-center tracking-wide">
                           {formatKaspiPhone(String(activeKaspiPhone))}
                         </p>
@@ -571,10 +625,30 @@ const ProductPurchasePage = () => {
                           variant="outline"
                           className="w-full"
                           onClick={handleCopyKaspiPhone}
-                          disabled={!firstName.trim() || !lastName.trim()}
+                          disabled={!buyerReady}
                         >
                           <Copy className="w-4 h-4 mr-2" />
                           {t("copyKaspiPhone")}
+                        </Button>
+                      </div>
+                    )}
+                    {hasKaspiCard && (
+                      <div className="rounded-lg border border-[#F14635]/30 bg-[#F14635]/5 p-4 space-y-3">
+                        <p className="text-sm text-foreground">
+                          {t("transferCardInstruction", { bank: payment.bankLabel })}
+                        </p>
+                        <p className="text-xl font-bold text-center tracking-widest tabular-nums">
+                          {formatCardNumber(activeKaspiCard)}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full"
+                          onClick={handleCopyKaspiCard}
+                          disabled={!buyerReady}
+                        >
+                          <Copy className="w-4 h-4 mr-2" />
+                          {t("copyCardNumber")}
                         </Button>
                       </div>
                     )}

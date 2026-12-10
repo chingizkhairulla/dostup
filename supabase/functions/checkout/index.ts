@@ -7,7 +7,8 @@ import {
 } from '../_shared/session.ts'
 import { latestSubmissionForPurchase } from '../_shared/purchase.ts'
 import {
-  isSubscriptionProduct,
+  getSubscription,
+  purchaseAccessOpen,
   subscriptionGrantsAccess,
   type SubscriptionRow,
 } from '../_shared/subscription.ts'
@@ -42,8 +43,15 @@ Deno.serve(async (req) => {
       }
 
       if (data?.is_paused) {
-        const { kaspi_link: _l, kaspi_phone: _p, ...rest } = data as Record<string, unknown>
-        return json({ product: { ...rest, kaspi_link: null, kaspi_phone: null } })
+        const { kaspi_link: _l, kaspi_phone: _p, pricing_options, ...rest } = data as Record<string, unknown>
+        const strippedOptions = Array.isArray(pricing_options)
+          ? pricing_options.map((opt) => {
+              const { kaspi_link: _ol, kaspi_phone: _op, kaspi_card: _oc, bank: _b, bank_name: _bn, ...optRest } =
+                (opt ?? {}) as Record<string, unknown>
+              return optRest
+            })
+          : pricing_options
+        return json({ product: { ...rest, kaspi_link: null, kaspi_phone: null, pricing_options: strippedOptions } })
       }
 
       return json({ product: data })
@@ -84,18 +92,22 @@ Deno.serve(async (req) => {
     if (action === 'list_my_purchases') {
       const { data, error } = await supabase
         .from('simple_purchases')
-        .select('id, product_id, status, amount, created_at, can_choose_teacher, assigned_teacher_id')
+        .select('id, product_id, status, amount, created_at, can_choose_teacher, assigned_teacher_id, access_expires_at')
         .eq('buyer_profile_id', user.userId)
         .eq('status', body.status || 'completed')
       if (error) return json({ error: error.message }, 500)
-      if (!data?.length) return json({ purchases: [] })
-      const productIds = data.map((p: { product_id: string }) => p.product_id)
+      // Access the seller ended is no longer "mine" on the buyer's side.
+      const rows = (body.status || 'completed') === 'completed'
+        ? (data ?? []).filter((p: { access_expires_at?: string | null }) => purchaseAccessOpen(p))
+        : data ?? []
+      if (!rows.length) return json({ purchases: [] })
+      const productIds = rows.map((p: { product_id: string }) => p.product_id)
       const { data: products } = await supabase
         .from('products')
         .select('id, title, headline, telegram_link, group_link_label')
         .in('id', productIds)
       return json({
-        purchases: data.map((purchase: { product_id: string }) => ({
+        purchases: rows.map((purchase: { product_id: string }) => ({
           ...purchase,
           product: products?.find((p: { id: string }) => p.id === purchase.product_id) || null,
         })),
@@ -105,24 +117,46 @@ Deno.serve(async (req) => {
     if (action === 'get_my_purchase') {
       const productId = String(body.productId || '').trim()
       if (!productId) return json({ error: 'Missing productId' }, 400)
-      let { data } = await supabase
-        .from('simple_purchases')
-        .select('*')
+      const purchaseId = typeof body.purchaseId === 'string' ? body.purchaseId : null
+      const product = await supabase.from('products')
+        .select('payment_type, billing_period').eq('id', productId).maybeSingle()
+      if (product.error) throw product.error
+
+      const { data: rows, error } = await supabase.from('simple_purchases')
+        .select('*').eq('product_id', productId)
+        .or(`buyer_profile_id.eq.${user.userId},simple_user_id.eq.${user.userId}`)
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      const purchase = purchaseId
+        ? rows?.find(row => row.id === purchaseId)
+        : rows?.find(row => row.status === 'pending')
+      const completed = rows?.find(row => row.status === 'completed' && !row.is_trial)
+      const subscription = await getSubscription(supabase, user.userId, productId)
+      const recurring = completed?.pricing_payment_type
+        ? completed.pricing_payment_type === 'recurring'
+        : product.data?.payment_type === 'recurring' || Boolean(product.data?.billing_period)
+      const renewal = subscription ? {
+        price: subscription.next_price ?? subscription.price,
+        optionId: completed?.pricing_option_id ?? null,
+      } : recurring && completed && Number(completed.amount) > 0 ? {
+        price: completed.renewal_price ?? completed.amount,
+        optionId: completed.pricing_option_id,
+      } : null
+
+      const current = purchase ?? (!purchaseId && !renewal ? completed : null)
+      if (!current) return json({ purchase: null, renewal })
+      const submission = await latestSubmissionForPurchase(supabase, current.id)
+      return json({ purchase: { ...current, latest_submission: submission }, renewal })
+    }
+
+    if (action === 'list_price_notifications') {
+      const { data, error } = await supabase.from('subscription_price_notifications')
+        .select('id, product_id, product_title, price, created_at')
         .eq('buyer_profile_id', user.userId)
-        .eq('product_id', productId)
-        .maybeSingle()
-      if (!data) {
-        const fallback = await supabase
-          .from('simple_purchases')
-          .select('*')
-          .eq('simple_user_id', user.userId)
-          .eq('product_id', productId)
-          .maybeSingle()
-        data = fallback.data
-      }
-      if (!data) return json({ purchase: null })
-      const submission = await latestSubmissionForPurchase(supabase, data.id)
-      return json({ purchase: { ...data, latest_submission: submission } })
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (error) throw error
+      return json({ notifications: data ?? [] })
     }
 
     if (action === 'list_my_subscriptions') {
@@ -171,39 +205,45 @@ Deno.serve(async (req) => {
 
       const { data: product } = await supabase
         .from('products')
-        .select('id, price, is_active, is_paused')
+        .select('id, price, is_active, is_paused, payment_type, billing_period, pricing_options')
         .eq('id', productId)
         .maybeSingle()
       if (!product || !product.is_active || product.is_paused) {
         return json({ error: 'Product unavailable' }, 400)
       }
 
-      const isSub = await isSubscriptionProduct(supabase, productId)
+      const { data: existing, error: existingError } = await supabase.from('simple_purchases')
+        .select('id, status, amount, renewal_price, pricing_option_id, pricing_payment_type, is_trial')
+        .eq('product_id', productId).eq('buyer_profile_id', user.userId)
+        .in('status', ['pending', 'completed'])
+        .order('created_at', { ascending: false })
+      if (existingError) throw existingError
+      const pending = existing?.find(row => row.status === 'pending')
+      if (pending) return json({ purchase: pending })
 
-      if (isSub) {
-        const { data: pending } = await supabase
-          .from('simple_purchases')
-          .select('id, status')
-          .eq('buyer_profile_id', user.userId)
-          .eq('product_id', productId)
-          .eq('status', 'pending')
-          .maybeSingle()
-        if (pending) return json({ purchase: pending })
-      } else {
-        const { data: existing } = await supabase
-          .from('simple_purchases')
-          .select('id, status')
-          .eq('buyer_profile_id', user.userId)
-          .eq('product_id', productId)
-          .maybeSingle()
-        if (existing) return json({ purchase: existing })
+      const paid = existing?.find(row => row.status === 'completed' && !row.is_trial)
+      const subscription = await getSubscription(supabase, user.userId, productId)
+      const recurring = paid?.pricing_payment_type
+        ? paid.pricing_payment_type === 'recurring'
+        : product.payment_type === 'recurring' || Boolean(product.billing_period)
+      // Free lifetime access is grandfathered when the seller starts charging.
+      if (paid && !subscription && (!recurring || Number(paid.amount) === 0)) {
+        return json({ purchase: paid })
       }
 
+      const options = Array.isArray(product.pricing_options) ? product.pricing_options : []
+      const option = options.find(opt => opt.id === (paid?.pricing_option_id ?? body.optionId)) ?? options[0]
+      const price = subscription ? subscription.next_price ?? subscription.price
+        : paid ? paid.renewal_price ?? paid.amount
+        : option?.price ?? product.price
       const insertData: Record<string, unknown> = {
         buyer_profile_id: user.userId,
         product_id: productId,
-        amount: product.price || 0,
-        status: 'pending',
+        amount: Number(price),
+        pricing_option_id: paid?.pricing_option_id ?? option?.id ?? null,
+        pricing_payment_type: paid?.pricing_payment_type ?? option?.payment_type ?? (recurring ? 'recurring' : 'one_time'),
+        status: Number(price) === 0 ? 'completed' : 'pending',
+        ...(Number(price) === 0 ? { confirmed_at: new Date().toISOString() } : {}),
       }
       if (typeof body.assignedTeacherId === 'string' && body.assignedTeacherId) {
         insertData.assigned_teacher_id = body.assignedTeacherId

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { uploadMaterialObject } from "./materialUpload";
 
 /**
  * Check if a file_url points to S3 storage
@@ -84,66 +85,14 @@ export async function uploadFileToS3(
     onProgress?: UploadProgressCallback;
   }
 ): Promise<string> {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-
-  // Step 1: Get presigned upload URL
-  const presignResponse = await fetch(`${supabaseUrl}/functions/v1/s3-presign-upload`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${supabaseKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      productId,
-      role,
-      fileName: file.name,
-      fileType: file.type || 'application/octet-stream',
-      creatorToken: options.creatorToken,
-      creatorName: options.creatorName,
+  return uploadMaterialObject(file, {
+    endpoint: `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/s3-presign-upload`,
+    publicKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    credentials: {
+      productId, role, creatorToken: options.creatorToken, creatorName: options.creatorName,
       teacherId: options.teacherId,
       sessionToken: options.sessionToken || localStorage.getItem("simple_session_token") || "",
-    }),
+    },
+    onProgress: options.onProgress,
   });
-
-  if (!presignResponse.ok) {
-    const errorData = await presignResponse.json().catch(() => ({}));
-    throw new Error(errorData.error || 'Failed to get upload URL');
-  }
-
-  const { uploadUrl, storagePath, contentType } = await presignResponse.json();
-
-  // Step 2: Upload file directly to S3 using XMLHttpRequest for progress
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    
-    xhr.upload.addEventListener('progress', (event) => {
-      if (event.lengthComputable && options.onProgress) {
-        const percent = Math.round((event.loaded / event.total) * 100);
-        options.onProgress(percent);
-      }
-    });
-    
-    xhr.addEventListener('load', () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-      } else {
-        reject(new Error(`S3 upload failed with status ${xhr.status}: ${xhr.responseText}`));
-      }
-    });
-    
-    xhr.addEventListener('error', () => {
-      reject(new Error('Network error during S3 upload'));
-    });
-    
-    xhr.addEventListener('abort', () => {
-      reject(new Error('Upload was aborted'));
-    });
-    
-    xhr.open('PUT', uploadUrl);
-    // Content-Type is already included in the presigned URL signature
-    xhr.send(file);
-  });
-
-  return storagePath;
 }

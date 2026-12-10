@@ -1,6 +1,9 @@
 import { Link, useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import ContactSellerButton from "@/components/marketplace/ContactSellerButton";
+import { productPricePeriod } from "@/lib/productPricePeriod";
+import { marketplaceText } from "@/lib/marketplaceText";
 import ShareProductButton from "@/components/share/ShareProductButton";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ReportProductDialog } from "@/components/marketplace/ReportProductDialog";
@@ -24,7 +27,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { useProduct, useProductProgram, type Product, type ProductProgramItem } from "@/hooks/useProducts";
+import { useProduct, useProductProgram, type Product, type ProductProgramItem, type ProductPricingOption } from "@/hooks/useProducts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { formatPriceTenge } from "@/lib/catalog";
@@ -81,21 +84,6 @@ function renderSafeFormattedContent(text: string | null | undefined) {
       })}
     </div>
   );
-}
-
-function getOptionDisplay(opt: any) {
-  const priceStr = formatPriceTenge(Number(opt.price));
-  if (opt.payment_type === "one_time") {
-    return `${priceStr} (разово)`;
-  }
-  let periodStr = "в месяц";
-  if (opt.recurring_interval === "7d") periodStr = "каждые 7 дней";
-  else if (opt.recurring_interval === "14d") periodStr = "каждые 14 дней";
-  else if (opt.recurring_interval === "1m") periodStr = "в месяц";
-  else if (opt.recurring_interval === "3m") periodStr = "каждые 3 месяца";
-  else if (opt.recurring_interval === "1y") periodStr = "в год";
-  else if (opt.recurring_interval === "custom") periodStr = `каждые ${opt.access_duration_days || 30} дн.`;
-  return `${priceStr} / ${periodStr}`;
 }
 
 const ProgramTree = ({ items, parentId }: { items: ProductProgramItem[]; parentId: string | null }) => {
@@ -179,12 +167,24 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
 
   const isSellerProfile = profileType === "creator" || profileType === "school";
 
+  const purchaseBarRef = useRef<HTMLDivElement | null>(null);
+  const [purchaseBarHeight, setPurchaseBarHeight] = useState(112);
+  useEffect(() => {
+    const bar = purchaseBarRef.current;
+    if (!bar) return;
+    const measure = () => setPurchaseBarHeight(bar.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [product?.id]);
+
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
   const activeOption = useMemo(() => {
     if (!product?.pricing_options || product.pricing_options.length === 0) return null;
     if (selectedOptionId) {
-      const found = product.pricing_options.find((o: any) => o.id === selectedOptionId);
+      const found = product.pricing_options.find((o) => o.id === selectedOptionId);
       if (found) return found;
     }
     return product.pricing_options[0];
@@ -280,8 +280,8 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
         queryClient.invalidateQueries({ queryKey: ["check-trial", product?.id] });
         navigate("/dashboard");
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Пробный период уже был использован");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Пробный период уже был использован");
     } finally {
       setActivatingTrial(false);
     }
@@ -293,7 +293,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
     if (isUuid(productId) && product.slug !== productId) {
       navigate(`/p/${encodeURIComponent(product.slug)}${window.location.search}`, { replace: true });
     }
-  }, [product?.slug, productId, navigate]);
+  }, [product?.slug, productId, navigate, isPreview]);
 
   useEffect(() => {
     if (isPreview) return;
@@ -302,8 +302,8 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   }, [user?.id, product?.id, isPreview]);
 
   const productMedia: Array<{ type: "image" | "video"; url: string }> = useMemo(() => {
-    if (Array.isArray((product as any)?.media) && (product as any).media.length > 0) {
-      return (product as any).media;
+    if (Array.isArray(product?.media) && product.media.length > 0) {
+      return product.media;
     }
     const list: Array<{ type: "image" | "video"; url: string }> = [];
     if (product?.image_url) list.push({ type: "image", url: product.image_url });
@@ -373,8 +373,8 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
       setReviewFormTouched(false);
       queryClient.invalidateQueries({ queryKey: ["product-reviews", product?.id] });
     },
-    onError: (err: any) => {
-      toast.error(err?.message || t("reviewsError"));
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t("reviewsError"));
     },
   });
 
@@ -427,26 +427,17 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const pausedMessage: string =
     (product.paused_message && String(product.paused_message).trim()) || t("productPausedDefault");
   const sellerName = product.author_name || t("author");
-  const freeLabel = language === "kk" ? "Тегін" : language === "ru" ? "Бесплатно" : "Free";
+  const actions = marketplaceText(language);
+  const freeLabel = actions.free;
   const isFree = effectivePrice === 0;
   const priceLabel = isFree ? freeLabel : formatPriceTenge(effectivePrice);
-  const paymentLabels = {
-    one_time: t("oneTime"),
-    "7d": language === "kk" ? "Әр 7 күн сайын" : language === "ru" ? "Каждые 7 дней" : "Every 7 days",
-    "14d": language === "kk" ? "Әр 14 күн сайын" : language === "ru" ? "Каждые 14 дней" : "Every 14 days",
-    "1m": t("billingPeriodMonth"),
-    "3m": t("billingPeriodQuarter"),
-    "1y": t("billingPeriodYear"),
-  };
-  const legacyIntervals: Record<string, string> = { month: "1m", quarter: "3m", year: "1y" };
-  const paymentInterval = activeOption?.recurring_interval ?? product.recurring_interval ??
-    legacyIntervals[product.billing_period ?? ""];
-  const customDays = activeOption?.access_duration_days ?? activeOption?.recurring_custom_days ?? product.access_duration_days ?? 30;
-  const periodLabel = activeOption?.payment_type === "one_time" || !paymentInterval
-    ? paymentLabels.one_time
-    : paymentInterval === "custom"
-      ? (language === "kk" ? `Әр ${customDays} күн сайын` : language === "ru" ? `Каждые ${customDays} дн.` : `Every ${customDays} days`)
-      : paymentLabels[paymentInterval as keyof typeof paymentLabels];
+  const periodLabel = productPricePeriod(
+    language,
+    activeOption?.payment_type === "one_time" || (!activeOption && product.payment_type === "one_time")
+      ? null
+      : activeOption?.recurring_interval ?? product.recurring_interval ?? product.billing_period,
+    activeOption?.access_duration_days ?? activeOption?.recurring_custom_days ?? product.access_duration_days ?? 30,
+  );
   // Editor preview of an unfilled product: placeholder labels are shown muted.
   const placeheld = new Set(isPreview ? product.preview_placeholders ?? [] : []);
   const placeholderClass = (field: "title" | "headline" | "description", normal: string) =>
@@ -472,100 +463,41 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
       {sellerIdentity}
     </Link>
   ) : (
-    <div className="flex items-center gap-3">{sellerIdentity}</div>
+    <div className="flex min-w-0 items-center gap-2">{sellerIdentity}</div>
   );
 
-  const purchaseBody = (
-    <>
-      {product.pricing_options && product.pricing_options.length > 1 && (
-        <div className="space-y-2 mb-4">
-          <p className="text-xs font-semibold text-muted-foreground">Вариант доступа:</p>
-          <div className="space-y-2">
-            {product.pricing_options.map((opt: any) => {
-              const isSelected = (activeOption?.id === opt.id);
-              const summary = getOptionDisplay(opt);
-              return (
-                <div
-                  key={opt.id}
-                  onClick={() => setSelectedOptionId(opt.id)}
-                  className={cn(
-                    "flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all",
-                    isSelected
-                      ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs"
-                      : "border-border bg-card/60 hover:bg-muted/30"
-                  )}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-semibold text-foreground truncate">{summary}</span>
-                    {opt.has_free_trial && (
-                      <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium shrink-0">
-                        {opt.trial_days} дн. триал
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className={cn(
-                      "w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ml-2 transition-colors",
-                      isSelected ? "border-primary bg-primary" : "border-muted-foreground/30"
-                    )}
-                  >
-                    {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      {!isFree && <p className="text-3xl font-bold tracking-tight text-foreground">{priceLabel}</p>}
-      {!isFree && <p className="mt-1 text-sm text-muted-foreground">{periodLabel}</p>}
-      <div className={cn(!isFree && "mt-6")}>
-        {effectiveHasTrial && effectiveTrialDays && (
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="w-full mb-3 rounded-2xl border-primary/40 text-primary hover:bg-primary/10 font-semibold h-12 text-sm"
-            disabled={isPaused || activatingTrial || trialInfo?.hasUsedTrial}
-            onClick={handleActivateTrial}
-          >
-            {activatingTrial ? (
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-            ) : trialInfo?.hasUsedTrial ? (
-              "Пробный период уже использован"
-            ) : (
-              `Попробовать бесплатно (${effectiveTrialDays} ${effectiveTrialDays === 3 ? "дня" : "дней"})`
-            )}
-          </Button>
-        )}
-        <BuyButton
-          disabled={isPaused}
-          pausedMessage={pausedMessage}
-          onClick={handleBuy}
-          label={isFree ? freeLabel : t("buy")}
-        />
-      </div>
-    </>
-  );
+  const hasMultipleOptions = (product.pricing_options?.length ?? 0) > 1;
+  const trialButton = effectiveHasTrial && effectiveTrialDays && !isPaused && !trialInfo?.hasUsedTrial ? (
+    <Button
+      type="button"
+      variant="outline"
+      className="w-full rounded-xl border-primary/40 text-primary"
+      disabled={activatingTrial}
+      onClick={handleActivateTrial}
+    >
+      {activatingTrial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+      {actions.trial(effectiveTrialDays)}
+    </Button>
+  ) : null;
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* The back button rides in the sticky header bar, so it stays in view. */}
       {!isPreview && (
         <MarketplaceHeader below={
-          <div className="flex items-center justify-between gap-4">
+          <div data-testid="product-navigation" className="flex items-center justify-between gap-4">
             {sellerBlock}
             <div className="shrink-0"><BackButton /></div>
           </div>
         } />
       )}
-      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-4 pb-8 pt-4" : "flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6"}>
+      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-8 pt-3" : cn("flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6", trialButton && "pb-36")}>
 
         <div className={cn("grid grid-cols-1 items-start gap-8", !isPreview && "lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10")}>
           <div>
             <div className="space-y-3">
               <div
-                className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-black/5"
+                className="relative aspect-[16/9] max-h-[360px] w-full overflow-hidden rounded-2xl bg-black/5"
                 onTouchStart={productMedia.length > 1 ? handleMediaTouchStart : undefined}
                 onTouchEnd={productMedia.length > 1 ? handleMediaTouchEnd : undefined}
               >
@@ -658,7 +590,9 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
               >
                 {renderSafeFormattedContent(product.title)}
               </h1>
-              {isPreview && isFree && <p className="mt-3 font-semibold text-foreground">{freeLabel}</p>}
+              {isPreview && isFree && product.preview_is_paid !== true && (
+                <p className="mt-3 font-semibold text-foreground">{freeLabel}</p>
+              )}
             </div>
             {product.headline && (
               <div className={cn("public-body mt-3 whitespace-pre-wrap break-words", placeholderClass("headline", "text-foreground"))}>
@@ -668,7 +602,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
             {product.description && (
               <div
                 data-placeholder={placeheld.has("description") || undefined}
-                className="prose prose-sm sm:prose-base max-w-none text-foreground/90 break-words mt-4 data-[placeholder]:text-muted-foreground
+                className="prose prose-base sm:prose-lg max-w-none text-foreground/90 break-words mt-4 data-[placeholder]:text-muted-foreground
                   [&_strong]:text-foreground [&_strong]:font-bold
                   [&_h1]:text-foreground [&_h1]:font-bold [&_h1]:text-2xl [&_h1]:mt-6 [&_h1]:mb-3
                   [&_h2]:text-foreground [&_h2]:font-bold [&_h2]:text-xl [&_h2]:mt-5 [&_h2]:mb-2.5
@@ -715,6 +649,21 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   ))}
                 </Accordion>
               </div>
+            )}
+
+            {!isPreview && hasMultipleOptions && (
+              <fieldset className="mt-8 flex flex-wrap gap-2">
+                <legend className="mb-2 text-sm font-medium">{actions.pricingOption}</legend>
+                {product.pricing_options?.map((option) => (
+                  <label key={option.id} className="flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm">
+                    <input type="radio" name="product-pricing-option" className="accent-primary"
+                      checked={activeOption?.id === option.id} onChange={() => setSelectedOptionId(option.id)} />
+                    {formatPriceTenge(Number(option.price))} · {productPricePeriod(
+                      language, option.recurring_interval, option.access_duration_days ?? option.recurring_custom_days ?? 30,
+                    )}
+                  </label>
+                ))}
+              </fieldset>
             )}
 
             <div className="mt-8">
@@ -783,7 +732,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                 <p className="mb-6 public-meta">{t("reviewsPurchaseRequired")}</p>
               )}
 
-              {reviewsQuery.data && reviewsQuery.data.reviews.length === 0 ? (
+              {(reviewsQuery.data?.reviews?.length ?? 0) === 0 ? (
                 <p className="public-meta">{t("reviewsEmpty")}</p>
               ) : (
                 <div className="space-y-4">
@@ -834,12 +783,13 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button type="button" variant="outline" size="icon" className="h-9 w-9"
-                      aria-label={language === "kk" ? "Қосымша әрекеттер" : language === "ru" ? "Другие действия" : "More actions"}>
+                      aria-label={actions.more}>
                       <MoreHorizontal className="h-4 w-4" />
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-max p-1">
                     <ReportProductDialog productId={product.id} productTitle={product.title} className="w-full justify-start" />
+                    {product.seller_handle && <ContactSellerButton handle={product.seller_handle} inMenu />}
                   </PopoverContent>
                 </Popover>
               </div>
@@ -850,20 +800,27 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
             data-testid="purchase-aside"
             className="hidden lg:sticky lg:top-[var(--public-sticky-offset,6rem)] lg:block"
           >
-            <div className={cn(
-              "rounded-2xl border border-border bg-card p-6 shadow-sm",
-              !isFree && !isPaused && !effectiveHasTrial && (product.pricing_options?.length ?? 0) <= 1 &&
-                "flex aspect-square flex-col justify-center",
-            )}>
-              {purchaseBody}
+            <div className={cn("rounded-2xl border border-border bg-card p-6 shadow-sm",
+              !isPaused && "flex aspect-square flex-col justify-center")}>
+              {!isFree && !isPaused && (
+                <>
+                  <p className="text-3xl font-bold tracking-tight text-foreground">{priceLabel}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{periodLabel}</p>
+                </>
+              )}
+              <div className={cn(!isFree && !isPaused && "mt-6")}>
+                <BuyButton disabled={isPaused} pausedMessage={pausedMessage} onClick={handleBuy}
+                  label={isFree ? freeLabel : t("buy")} />
+              </div>
             </div>
+            {trialButton && <div className="mt-3">{trialButton}</div>}
           </aside>}
         </div>
 
       </PublicContainer>
 
 
-      {!isPreview && <div className="fixed bottom-0 left-0 right-0 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
+      {!isPreview && <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
         <PublicContainer className="flex flex-col gap-2">
           {isPaused ? (
             <div className="w-full rounded-2xl border border-border bg-muted/60 px-4 py-3 text-center text-sm text-foreground whitespace-pre-wrap">
@@ -871,22 +828,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
             </div>
           ) : (
             <>
-              {product.has_free_trial && product.trial_days && !trialInfo?.hasUsedTrial && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full rounded-xl border-primary/40 text-primary font-medium"
-                  disabled={activatingTrial}
-                  onClick={handleActivateTrial}
-                >
-                  {activatingTrial ? (
-                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                  ) : (
-                    `Попробовать бесплатно (${product.trial_days} ${product.trial_days === 3 ? "дня" : "дней"})`
-                  )}
-                </Button>
-              )}
+              {trialButton}
               <div className="flex items-center gap-4">
                 {!isFree && <p className="shrink-0 text-lg font-bold tabular-nums text-foreground">{priceLabel}</p>}
                 <button

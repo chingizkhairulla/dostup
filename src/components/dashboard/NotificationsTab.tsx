@@ -1,3 +1,7 @@
+import { Link } from "react-router-dom";
+import { usePriceNotifications } from "@/hooks/usePriceNotifications";
+import { marketplaceText } from "@/lib/marketplaceText";
+import { formatPriceTenge } from "@/lib/catalog";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Calendar, Clock, CheckCircle, Unlock, XCircle, ArrowRightLeft } from "lucide-react";
@@ -71,6 +75,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
   const { t, language } = useLanguage();
   const { user } = useSimpleAuth();
   const queryClient = useQueryClient();
+  const { data: priceNotifications = [], isLoading: loadingPrices } = usePriceNotifications(user?.id);
+  const priceCopy = marketplaceText(language);
 
   // Получить отменённые записи
   const { data: cancellations = [], isLoading: loadingCancellations } = useQuery({
@@ -227,7 +233,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
 
   const locale = language === "ru" ? ru : kk;
 
-  const isLoading = loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
+  const isLoading = loadingPrices || loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
 
   if (isLoading) {
     return (
@@ -239,6 +245,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
 
   // Merge all notifications into a single timeline
   type NotificationItem = 
+    | { type: "price_change"; date: string; data: (typeof priceNotifications)[number] }
     | { type: "cancellation"; date: string; data: BookingCancellation }
     | { type: "purchase_confirmed"; date: string; data: ConfirmedPurchase }
     | { type: "material_unlock"; date: string; data: MaterialUnlock }
@@ -246,6 +253,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
     | { type: "incoming_reschedule"; date: string; data: IncomingReschedule };
 
   const allNotifications: NotificationItem[] = [
+    ...priceNotifications.map(n => ({ type: "price_change" as const, date: n.created_at, data: n })),
     ...cancellations.map(c => ({ type: "cancellation" as const, date: c.cancelled_at, data: c })),
     ...confirmedPurchases.map(p => ({ type: "purchase_confirmed" as const, date: p.confirmed_at, data: p })),
     ...materialUnlocks.map(u => ({ type: "material_unlock" as const, date: u.unlocked_at, data: u })),
@@ -257,8 +265,6 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-foreground">{t("notifications")}</h2>
-
       {!hasNotifications ? (
         <Card>
           <CardContent className="py-12 text-center">
@@ -272,6 +278,26 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
       ) : (
         <div className="space-y-3">
           {allNotifications.map((item) => {
+            if (item.type === "price_change") {
+              const notice = item.data;
+              return (
+                <Card key={notice.id}>
+                  <CardContent className="flex items-start gap-3 p-4">
+                    <Bell className="mt-1 h-5 w-5 shrink-0 text-primary" aria-hidden />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="font-medium">{priceCopy.priceChange}</p>
+                      <Link className="block break-words text-sm text-primary hover:underline"
+                        to={`/checkout/${encodeURIComponent(notice.product_id)}`}>
+                        {notice.product_title}
+                      </Link>
+                      <p className="text-sm text-muted-foreground">{priceCopy.renewalNotice(formatPriceTenge(notice.price))}</p>
+                      <p className="text-xs text-muted-foreground">{format(new Date(notice.created_at), "d MMM, HH:mm", { locale })}</p>
+                    </div>
+                    {isNew(notice.created_at) && <Badge>{t("new")}</Badge>}
+                  </CardContent>
+                </Card>
+              );
+            }
             if (item.type === "material_unlock") {
               const unlock = item.data as MaterialUnlock;
               return (

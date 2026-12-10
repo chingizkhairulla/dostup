@@ -46,7 +46,8 @@ const REPORT_REASONS = {
 };
 
 interface ReportProductDialogProps {
-  productId: string;
+  productId?: string;
+  sellerHandle?: string;
   productTitle: string;
   variant?: "outline" | "ghost" | "secondary";
   size?: "default" | "sm" | "icon";
@@ -55,12 +56,13 @@ interface ReportProductDialogProps {
 
 export const ReportProductDialog = ({
   productId,
+  sellerHandle,
   productTitle,
   variant = "ghost",
   size = "sm",
   className,
 }: ReportProductDialogProps) => {
-  const { user } = useSimpleAuth();
+  const { status } = useSimpleAuth();
   const { language } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
@@ -77,7 +79,8 @@ export const ReportProductDialog = ({
     setSubmitting(true);
     try {
       await invokeApi("support-api", {
-        action: "report_product",
+        action: sellerHandle ? "report_seller" : "report_product",
+        seller_handle: sellerHandle,
         product_id: productId,
         reason: REPORT_REASONS.ru[selectedReason],
         description: description.trim() || undefined,
@@ -97,7 +100,7 @@ export const ReportProductDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={(next) => {
-      if (next && !user) {
+      if (next && status !== "authenticated") {
         navigate(loginPath(location.pathname + location.search), { state: loginState(location) });
         return;
       }
@@ -112,7 +115,7 @@ export const ReportProductDialog = ({
           title={reportLabel}
         >
           <Flag className="w-3.5 h-3.5 text-muted-foreground mr-1.5" />
-          <span className="text-xs text-muted-foreground hover:text-foreground">
+          <span className="text-sm text-muted-foreground hover:text-foreground">
             {reportLabel}
           </span>
         </Button>

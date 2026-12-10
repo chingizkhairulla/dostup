@@ -15,6 +15,8 @@ export interface Product {
   media?: Array<{ type: "image" | "video"; url: string }> | null;
   has_schedule: boolean;
   is_active: boolean;
+  /** Seller-only: shown in the marketplace catalog. */
+  is_published?: boolean;
   slug: string | null;
   created_at: string;
   updated_at: string;
@@ -29,6 +31,7 @@ export interface Product {
   seller_handle?: string | null;
   seller_avatar_url?: string | null;
   /** Editor preview only: fields showing a placeholder label instead of real text. Never stored. */
+  preview_is_paid?: boolean;
   preview_placeholders?: Array<"title" | "headline" | "description">;
   seller_type?: string | null;
   category_id?: string;
@@ -58,6 +61,12 @@ export interface ProductPricingOption {
   trial_days?: number | null;
   kaspi_link?: string | null;
   kaspi_phone?: string | null;
+  /** Card number, digits grouped in fours. Lives only in pricing_options, no column. */
+  kaspi_card?: string | null;
+  bank?: string | null;
+  bank_name?: string | null;
+  last_payment_method?: "link" | "phone" | "card" | null;
+  billing_period?: string | null;
 }
 
 export interface ProductProgramItem {
