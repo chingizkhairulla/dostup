@@ -11,7 +11,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePurchases";
 import { buildPaymentReminders, type PaymentReminderItem } from "@/lib/paymentReminders";
 import { format, formatDistanceToNow } from "date-fns";
-import { ru, kk } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 
 interface BookingCancellation {
   id: string;
@@ -247,7 +247,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     return new Date(dateStr) > lastViewedAt;
   };
 
-  const locale = language === "ru" ? ru : kk;
+  const locale = { en: enUS, kk, ru }[language];
 
   const isLoading = loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
 

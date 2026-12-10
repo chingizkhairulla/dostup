@@ -7,7 +7,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { useCreatorSimpleBookings } from "@/hooks/useSimplePurchases";
 import { format, differenceInMinutes, differenceInHours } from "date-fns";
-import { ru, kk } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
@@ -96,7 +96,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
   // State for reject reschedule dialog
   const [rejectingRequestId, setRejectingRequestId] = useState<string | null>(null);
 
-  const dateLocale = language === "kk" ? kk : ru;
+  const dateLocale = { en: enUS, kk, ru }[language];
 
   // Получить ID расписаний автора (без teacher_id)
   const { data: authorScheduleIds = [] } = useQuery({
