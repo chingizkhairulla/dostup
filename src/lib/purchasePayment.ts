@@ -12,12 +12,13 @@ export type AccessTerm =
   | { kind: "period"; interval: string; days: number }
   /** An end date with no period behind it (set by the seller). */
   | { kind: "until"; end: Date }
-  | { kind: "trial" };
+  | { kind: "trial" }
+  | { kind: "trialEnded" };
 
 /** What the «Оплата» column says. */
 export type PaymentState =
   | { kind: "paid" }
-  | { kind: "trial"; end: Date }
+  | { kind: "trial"; end: Date | null }
   /** A paid period that can be paid again at any time; the urgency names the button. */
   | { kind: "renew"; end: Date; urgency: RenewUrgency };
 
@@ -109,8 +110,10 @@ export function buildPurchaseRows(
 
     const base = { productId, purchasedAt, amount: Number(latest?.amount) || 0 };
 
-    if (latest?.is_trial && latest.trial_ends_at) {
-      return { ...base, access: { kind: "trial" }, payment: { kind: "trial", end: new Date(latest.trial_ends_at) } };
+    if (latest?.is_trial) {
+      const end = latest.trial_ends_at ? new Date(latest.trial_ends_at) : null;
+      const ended = latest.has_access === false || (end !== null && end <= now);
+      return { ...base, access: { kind: ended ? "trialEnded" : "trial" }, payment: { kind: "trial", end } };
     }
 
     // A period product: the newest paid row carries the end of everything paid so far.

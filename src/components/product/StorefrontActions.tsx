@@ -12,7 +12,7 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { rememberAuthNext } from "@/lib/creatorAuth";
 import { loginPath, loginState } from "@/lib/loginModal";
 import { daysLabel, localizeServerMessage } from "@/lib/serverMessages";
-import { invokeApi } from "@/lib/sessionApi";
+import { invokeApi, studentCreds } from "@/lib/sessionApi";
 import type { TranslationKey } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 
@@ -57,13 +57,14 @@ export const productTrialMode = (p: StorefrontProduct): TrialMode | null =>
 
 /** The buyer's state for this product (trial, application, seats); only for a signed-in buyer. */
 export function useStorefrontState(productId: string | undefined, enabled: boolean) {
+  const { user } = useSimpleAuth();
   return useQuery({
-    queryKey: ["storefront-state", productId],
+    queryKey: ["storefront-state", productId, user?.id],
     queryFn: () =>
       invokeApi<StorefrontState>("checkout", {
         action: "storefront_state",
         productId,
-        sessionToken: localStorage.getItem("creator_token") || "",
+        ...studentCreds(),
       }),
     enabled: Boolean(productId) && enabled,
   });
@@ -86,9 +87,9 @@ export function storefrontButton(
   guest: boolean,
   t: (key: TranslationKey) => string,
 ): Kind {
-  const mode = productTrialMode(product);
+  const mode = state?.trialMode ?? productTrialMode(product);
   const trialText = mode ? product.trial_button_text?.trim() || t(DEFAULT_TRIAL_KEY[mode]) : "";
-  if (product.sales_closed) return { type: "no_seats" };
+  if (product.sales_closed || product.is_paused || state?.salesClosed) return { type: "no_seats" };
   if (guest || !state) {
     if (!guest) return { type: "loading" };
     if (product.seats_full) return { type: "no_seats" };
@@ -97,7 +98,7 @@ export function storefrontButton(
   const app = state.application?.status;
   if (app === "removed" || app === "left") return { type: "no_seats" };
   if (state.paidActive || state.paidBefore) return state.canBuy ? { type: "buy" } : { type: "no_seats" };
-  if (app === "allowed") return { type: "buy" };
+  if (app === "allowed") return state.canBuy ? { type: "buy" } : { type: "no_seats" };
   if (app === "pending") return { type: "waiting" };
   if (app === "closed") return { type: "in_waitlist" };
   if (!mode) return state.canBuy ? { type: "buy" } : { type: "no_seats" };
@@ -114,6 +115,7 @@ interface Props {
   buyLabel: string;
   noSeatsLabel: string;
   className?: string;
+  compact?: boolean;
 }
 
 // Long seller texts ("Записаться на пробный урок") fit the narrow phone bar on one or two tidy lines.
@@ -126,7 +128,7 @@ const GREY =
  * The one button of a product storefront: buy, take the trial, apply after the trial, wait for
  * the seller, or "no seats". Its windows (trial, application, leaving the waiting list) live here.
  */
-const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className }: Props) => {
+const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className, compact = false }: Props) => {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -143,6 +145,7 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className }
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["storefront-state", product.id] });
     void queryClient.invalidateQueries({ queryKey: ["simple-purchases"] });
+    void queryClient.invalidateQueries({ queryKey: ["purchase-history"] });
   };
 
   const needAccount = () => {
@@ -157,26 +160,29 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className }
     setTrialOpen(true);
   };
 
-  const mode = productTrialMode(product);
+  const mode = state?.trialMode ?? productTrialMode(product);
+  const compactButton = compact && "h-auto min-h-7 rounded-full px-2 py-1 text-xs sm:px-2 sm:text-xs";
+  const orange = cn(ORANGE, compactButton);
+  const grey = cn(GREY, compactButton);
   let button: JSX.Element;
   switch (kind.type) {
     case "buy":
       button = (
-        <button type="button" onClick={onBuy} className={ORANGE}>
+        <button type="button" onClick={onBuy} className={orange}>
           {buyLabel}
         </button>
       );
       break;
     case "trial":
       button = (
-        <button type="button" onClick={openTrial} className={ORANGE}>
+        <button type="button" onClick={openTrial} className={orange}>
           {kind.text}
         </button>
       );
       break;
     case "apply":
       button = (
-        <button type="button" onClick={() => setApplyOpen(true)} className={ORANGE}>
+        <button type="button" onClick={() => setApplyOpen(true)} className={orange}>
           {t("storefrontApply")}
         </button>
       );
@@ -190,7 +196,7 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className }
               type="button"
               aria-disabled
               onClick={() => toast.info(t("storefrontApplyAfterLesson"))}
-              className={cn(GREY, "cursor-not-allowed")}
+              className={cn(grey, "cursor-not-allowed")}
             >
               {t("storefrontApply")}
             </button>
@@ -201,28 +207,28 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className }
       break;
     case "waiting":
       button = (
-        <button type="button" disabled className={GREY}>
+        <button type="button" disabled className={grey}>
           {t("storefrontWaiting")}
         </button>
       );
       break;
     case "in_waitlist":
       button = (
-        <button type="button" onClick={() => setLeaveOpen(true)} className={GREY}>
+        <button type="button" onClick={() => setLeaveOpen(true)} className={grey}>
           {t("storefrontInWaitlist")}
         </button>
       );
       break;
     case "loading":
       button = (
-        <button type="button" disabled className={cn(GREY, "flex items-center justify-center")}>
+        <button type="button" disabled className={cn(grey, "flex items-center justify-center")}>
           <Loader2 className="h-5 w-5 animate-spin" />
         </button>
       );
       break;
     default:
       button = (
-        <div className="w-full rounded-2xl border border-border bg-muted/60 px-4 py-3 text-center text-sm text-foreground">
+        <div className={cn("w-full rounded-2xl border border-border bg-muted/60 px-4 py-3 text-center text-sm text-foreground", compactButton)}>
           {noSeatsLabel}
         </div>
       );
@@ -300,7 +306,7 @@ const TrialStartDialog = ({
         displayName: name.trim(),
         // The automatic "trial is open" message from the seller comes in this language.
         lang: language,
-        sessionToken: localStorage.getItem("creator_token") || "",
+        ...studentCreds(),
       });
       onOpenChange(false);
       onDone();
@@ -351,7 +357,7 @@ const ApplyDialog = ({
         action: "apply",
         productId,
         wantToPay: true,
-        sessionToken: localStorage.getItem("creator_token") || "",
+        ...studentCreds(),
       });
       onOpenChange(false);
       setWant(false);
@@ -410,7 +416,7 @@ const LeaveWaitlistDialog = ({
       await invokeApi("checkout", {
         action: "leave_waitlist",
         productId,
-        sessionToken: localStorage.getItem("creator_token") || "",
+        ...studentCreds(),
       });
       onOpenChange(false);
       onDone();

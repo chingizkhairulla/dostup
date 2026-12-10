@@ -35,6 +35,10 @@ const DeleteProductDialog = ({ product, onClose }: Props) => {
       invokeApi<DeleteStatus>("manage-products", { action: "delete_status", ...creatorCreds(), id: product!.id }),
     enabled: !!product,
     staleTime: 0,
+    refetchInterval: (query) => {
+      const current = query.state.data;
+      return current?.salesClosed && current.activeBuyers > 0 ? 8000 : false;
+    },
   });
 
   useEffect(() => {
@@ -49,6 +53,7 @@ const DeleteProductDialog = ({ product, onClose }: Props) => {
     setSavingSales(true);
     try {
       await invokeApi("manage-products", { action: "set_sales_closed", ...creatorCreds(), id: product.id, closed });
+      void queryClient.invalidateQueries({ queryKey: ["product-delete-status", product.id] });
       queryClient.invalidateQueries({ queryKey: ["creator-products"] });
       queryClient.invalidateQueries({ queryKey: ["product"] });
     } catch (e) {

@@ -152,12 +152,12 @@ Deno.serve(async (req) => {
         : all
       const rows: Array<Row & { has_access: boolean }> = open.map((p) => ({ ...p, has_access: true }))
 
-      // «Покупки» also lists a period product whose paid time ran out, so it can be paid again.
+      // The purchases table keeps expired periods and trials so the buyer can renew or apply.
       if (status === 'completed' && body.includeRenewable === true) {
         const openProducts = new Set(open.map((p) => p.product_id))
         const latestExpired = new Map<string, Row>()
         for (const p of all) {
-          if (openProducts.has(p.product_id) || !periodOf(p)) continue
+          if (openProducts.has(p.product_id) || (!p.is_trial && !periodOf(p))) continue
           const prev = latestExpired.get(p.product_id)
           if (!prev || new Date(p.created_at) > new Date(prev.created_at)) latestExpired.set(p.product_id, p)
         }
@@ -351,9 +351,10 @@ Deno.serve(async (req) => {
     if (action === 'storefront_state' || action === 'seat_status' || action === 'check_trial') {
       const productId = String(body.productId || '').trim()
       if (!productId) return json({ error: 'Missing productId' }, 400)
-      const { data: product } = await supabase.from('products').select(TRIAL_PRODUCT_COLUMNS).eq('id', productId).maybeSingle()
+      const { data: product } = await supabase.from('products').select(`is_active, is_paused, ${TRIAL_PRODUCT_COLUMNS}`).eq('id', productId).maybeSingle()
       if (!product) return json({ error: 'Not found' }, 404)
       const state = await buyerProductState(supabase, product, user.userId)
+      if (!product.is_active || product.is_paused) state.salesClosed = true
       const pay = paymentDecision(state)
       const trial = trialDecision(state)
       return json({

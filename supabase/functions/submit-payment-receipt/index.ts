@@ -75,17 +75,15 @@ Deno.serve(async (req) => {
       return fail('file_validation', 'FILE_TOO_LARGE', 'Файл слишком большой (макс. 4 МБ).', 413)
     }
 
-    const { data: product } = await supabase
+    const { data: product, error: productError } = await supabase
       .from('products')
       .select(TRIAL_PRODUCT_COLUMNS)
       .eq('id', purchase.product_id)
       .maybeSingle()
-    // The same payment rules as the storefront (ended sales, seats, the seller's permission),
-    // checked again in case they changed after this order was started.
-    if (product) {
-      const decision = paymentDecision(await buyerProductState(supabase, product, user.userId))
-      if (!decision.ok) return fail('product_status', decision.code.toUpperCase(), decision.error, 409)
-    }
+    if (productError) return fail('product_status', 'PRODUCT_LOOKUP_FAILED', 'Не удалось проверить доступ к оплате.', 500)
+    if (!product) return fail('product_status', 'PRODUCT_NOT_FOUND', 'Продукт недоступен.', 404)
+    const eligibility = paymentDecision(await buyerProductState(supabase, product, user.userId))
+    if (!eligibility.ok) return fail('product_status', eligibility.code.toUpperCase(), eligibility.error, 409)
 
     const fileSha = await sha256Hex(parsed.bytes)
     const fingerprint = `sha256:${fileSha}`
@@ -288,7 +286,7 @@ function dbMessage(raw: string): string {
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes))
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 

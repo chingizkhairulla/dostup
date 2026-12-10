@@ -19,18 +19,20 @@ export async function activeBuyerIds(
   productId: string,
   { includeTrials = true }: { includeTrials?: boolean } = {},
 ): Promise<string[]> {
-  const { data: purchases } = await supabase
+  const { data: purchases, error: purchasesError } = await supabase
     .from('simple_purchases')
     .select('buyer_profile_id, simple_user_id, is_trial, trial_ends_at, access_expires_at')
     .eq('product_id', productId)
     .eq('status', 'completed')
+  if (purchasesError) throw purchasesError
   const rows = (purchases ?? []) as PurchaseRow[]
   if (!rows.length) return []
 
-  const { data: subs } = await supabase
+  const { data: subs, error: subscriptionsError } = await supabase
     .from('subscriptions')
     .select('buyer_profile_id, status, current_period_end')
     .eq('product_id', productId)
+  if (subscriptionsError) throw subscriptionsError
   const subByBuyer = new Map(
     (subs ?? []).map((s: { buyer_profile_id: string; status: 'active' | 'past_due' | 'cancelled'; current_period_end: string }) => [s.buyer_profile_id, s]),
   )

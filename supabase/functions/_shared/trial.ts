@@ -60,18 +60,21 @@ export async function buyerProductState(
   product: TrialProduct,
   buyerId: string,
 ): Promise<BuyerProductState> {
-  const [{ data: purchases }, { data: sub }, { data: application }, { data: trialRow }, { data: held }, full] =
+  const [purchaseResult, subscriptionResult, applicationResult, trialResult, heldResult, full] =
     await Promise.all([
       supabase
         .from('simple_purchases')
         .select('id, status, is_trial, trial_ends_at, access_expires_at')
         .eq('product_id', product.id)
-        .eq('buyer_profile_id', buyerId),
+        .eq('buyer_profile_id', buyerId)
+        .order('created_at', { ascending: false }),
       supabase
         .from('subscriptions')
         .select('status, current_period_end')
         .eq('product_id', product.id)
         .eq('buyer_profile_id', buyerId)
+        .order('current_period_end', { ascending: false })
+        .limit(1)
         .maybeSingle(),
       supabase
         .from('product_applications')
@@ -95,7 +98,14 @@ export async function buyerProductState(
       seatsFull(supabase, product),
     ])
 
-  const rows = (purchases ?? []) as {
+  for (const result of [purchaseResult, subscriptionResult, applicationResult, trialResult, heldResult]) {
+    if (result.error) throw result.error
+  }
+  const { data: sub } = subscriptionResult
+  const { data: application } = applicationResult
+  const { data: trialRow } = trialResult
+
+  const rows = (purchaseResult.data ?? []) as {
     status: string
     is_trial: boolean | null
     trial_ends_at: string | null
@@ -103,7 +113,7 @@ export async function buyerProductState(
   }[]
   const trialPurchase = rows.find((r) => r.is_trial && r.status === 'completed')
   const paidRows = rows.filter((r) => !r.is_trial && (r.status === 'completed' || r.status === 'revoked'))
-  const revoked = paidRows.some((r) => r.status === 'revoked')
+  const revoked = paidRows[0]?.status === 'revoked'
   const paidActive = paidRows.some((r) => {
     if (r.status !== 'completed') return false
     if (sub) return subscriptionGrantsAccess(sub as never)
@@ -118,7 +128,7 @@ export async function buyerProductState(
     trialMode: trialModeOf(product),
     trial,
     trialEndsAt: trialPurchase?.trial_ends_at ?? (trialRow?.ends_at as string | undefined) ?? null,
-    lessonHeld: (held ?? []).length > 0,
+    lessonHeld: (heldResult.data ?? []).length > 0,
     paidActive,
     paidBefore: paidRows.some((r) => r.status === 'completed') && !paidActive,
     revoked,
