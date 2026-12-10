@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
-import { CalendarClock, ChevronDown, Download, FileText, Loader2, Package, Receipt, Users, Wallet, X } from "lucide-react";
+import { CalendarClock, ChevronDown, Download, FileText, Loader2, Package, Receipt, Timer, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -73,7 +73,7 @@ export const UrgencyBadge = ({ purchase, className }: { purchase: AccessSource; 
 /** Seller's card for one buyer: last payment, access status, receipts and a button to close or reopen access. */
 const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, teacherValue, onTeacherChange }: Props) => {
   const { t, language } = useLanguage();
-  const locale = { en: enUS, kk, ru }[language];
+  const locale = language === "en" ? enUS : language === "kk" ? kk : ru;
   const [saving, setSaving] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
@@ -221,7 +221,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
             {/* Row "Доступ:" / "Доступ на:" */}
             <Row icon={Timer} label={accessLabel}>
               <span className={cn("font-semibold", (isClosed || urgency === "expired") ? "text-destructive" : "text-foreground")}>
-                {getGrantedAccessPeriod(purchase, language)}
+                {getGrantedAccessPeriod(purchase, language, { includeExpiredPeriod: true })}
               </span>
             </Row>
 

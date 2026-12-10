@@ -191,6 +191,29 @@ export async function invokeForm<T = Record<string, unknown>>(
   return data as T;
 }
 
+function createDemoReceiptBlob(): Blob {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="580" viewBox="0 0 420 580">
+  <rect width="420" height="580" rx="16" fill="#ffffff" stroke="#e5e7eb" stroke-width="2"/>
+  <rect x="24" y="24" width="372" height="64" rx="12" fill="#f9fafb"/>
+  <text x="44" y="54" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#6b7280">ЧЕК ОПЛАТЫ</text>
+  <text x="44" y="76" font-family="system-ui, -apple-system, sans-serif" font-size="13" fill="#9ca3af">№ QR-492817403</text>
+  <text x="210" y="140" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="700" fill="#111827">15 000 ₸</text>
+  <text x="210" y="168" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500" fill="#16a34a">Перевод выполнен</text>
+  <line x1="28" y1="196" x2="392" y2="196" stroke="#e5e7eb" stroke-dasharray="4 4"/>
+  <text x="32" y="232" font-family="system-ui, -apple-system, sans-serif" font-size="13" fill="#6b7280">Отправитель</text>
+  <text x="388" y="232" text-anchor="end" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" fill="#111827">Асель Жумабаева</text>
+  <text x="32" y="272" font-family="system-ui, -apple-system, sans-serif" font-size="13" fill="#6b7280">Телефон</text>
+  <text x="388" y="272" text-anchor="end" font-family="system-ui, -apple-system, sans-serif" font-size="14" fill="#111827">+7 701 345 67 89</text>
+  <text x="32" y="312" font-family="system-ui, -apple-system, sans-serif" font-size="13" fill="#6b7280">Дата и время</text>
+  <text x="388" y="312" text-anchor="end" font-family="system-ui, -apple-system, sans-serif" font-size="14" fill="#111827">09.12.2026, 18:42</text>
+  <text x="32" y="352" font-family="system-ui, -apple-system, sans-serif" font-size="13" fill="#6b7280">Способ оплаты</text>
+  <text x="388" y="352" text-anchor="end" font-family="system-ui, -apple-system, sans-serif" font-size="14" fill="#111827">Kaspi Gold</text>
+  <line x1="28" y1="388" x2="392" y2="388" stroke="#e5e7eb" stroke-dasharray="4 4"/>
+  <text x="210" y="432" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#9ca3af">Тестовый чек для проверки открытия</text>
+</svg>`;
+  return new Blob([svg], { type: "image/svg+xml" });
+}
+
 export async function fetchCreatorReceiptBlob(submissionId: string): Promise<Blob> {
   if (submissionId.startsWith("demo-") || submissionId.includes("preview-receipt")) {
     try {
@@ -199,6 +222,7 @@ export async function fetchCreatorReceiptBlob(submissionId: string): Promise<Blo
     } catch {
       // fallback
     }
+    if (submissionId.startsWith("demo-")) return createDemoReceiptBlob();
   }
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey =
