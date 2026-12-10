@@ -98,11 +98,10 @@ export const useCreateMaterial = () => {
             !(error instanceof Error) || error.message !== "Bad input") {
           throw error;
         }
-        // Older Edge Functions reject an empty title before attempting the insert.
-        const title = Array.from(content.replace(/\s+/g, " ")).slice(0, 80).join("");
+        // Older Edge Functions require a truthy title but store whitespace unchanged.
         const data = await invokeApi<{ material: Material }>("manage-materials", {
           ...request,
-          material: { ...material, title },
+          material: { ...material, title: " " },
         }, 0);
         return data.material;
       }

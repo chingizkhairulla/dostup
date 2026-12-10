@@ -71,12 +71,11 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
 import { requestMaterialToken, buildProxyUrl } from "@/lib/materialToken";
-import { calculateMaterialFolderSizes, formatMaterialBytes } from "@/lib/materialStorage";
+import { calculateMaterialFolderSizes, formatMaterialBytes, isMaterialFile } from "@/lib/materialStorage";
 
 interface Props { creatorName: string; onGoToProducts?: () => void; }
 
@@ -465,7 +464,6 @@ interface Mat {
   file_url?: string | null;
   cover_url?: string | null;
   content?: string | null;
-  allow_download?: boolean;
   created_at?: string;
 }
 
@@ -573,9 +571,9 @@ const CreatorMaterialsReadOnlyList = ({
     let base: Mat[];
     if (isBookmarksSection) {
       base = list.filter((m) => myBookmarkedIds.has(m.id));
-      if (q) base = base.filter((m) => (m.title || m.content || "").toLowerCase().includes(q));
+      if (q) base = base.filter((m) => (m.title.trim() || m.content || "").toLowerCase().includes(q));
     } else if (q) {
-      base = list.filter((m) => (m.title || m.content || "").toLowerCase().includes(q));
+      base = list.filter((m) => (m.title.trim() || m.content || "").toLowerCase().includes(q));
     } else {
       base = list.filter((m) => (m.parent_id ?? null) === currentFolderId);
     }
@@ -791,7 +789,7 @@ const CreatorMaterialsReadOnlyList = ({
       window.open(m.file_url, "_blank");
       return;
     }
-    if (m.type === "file" && m.file_url) {
+    if (isMaterialFile(m.type) && m.file_url) {
       const vUrl = getFileUrl(m, 'view');
       if (vUrl) { window.open(vUrl, "_blank"); return; }
       if (isOfficeDocument(m.title) && isS3Path(m.file_url)) {
@@ -811,11 +809,14 @@ const CreatorMaterialsReadOnlyList = ({
 
   const downloadFolder = async (folderId: string) => {
     // Recursively gather every downloadable file under the folder.
-    const collectFiles = (parentId: string, acc: Mat[]): Mat[] => {
+    const collectFiles = (parentId: string, acc: { url: string; title: string }[]) => {
       for (const m of list) {
         if ((m.parent_id ?? null) !== parentId) continue;
         if (m.type === "folder") collectFiles(m.id, acc);
-        else if (m.type === "file" && m.file_url && m.allow_download !== false) acc.push(m);
+        else if (isMaterialFile(m.type)) {
+          const url = getFileUrl(m, 'download');
+          if (url) acc.push({ url, title: m.title });
+        }
       }
       return acc;
     };
@@ -829,14 +830,11 @@ const CreatorMaterialsReadOnlyList = ({
         ? `${files.length} файл жүктелуде...`
         : `Скачивание ${files.length} файлов...`
     );
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i];
-      const url = getFileUrl(f, 'download');
-      if (!url) continue;
+    for (const { url, title } of files) {
       const a = document.createElement("a");
       a.href = url;
       a.rel = "noopener";
-      a.download = f.title || "";
+      a.download = title;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -845,7 +843,7 @@ const CreatorMaterialsReadOnlyList = ({
     }
   };
 
-  const startRename = (m: Mat) => { setRenamingId(m.id); setRenameValue(m.title); };
+  const startRename = (m: Mat) => { setRenamingId(m.id); setRenameValue(m.title.trim()); };
   const cancelRename = () => { setRenamingId(null); setRenameValue(""); };
   const submitRename = async () => {
     if (!renamingId) return;
@@ -1135,8 +1133,9 @@ const MaterialNode = ({
   const clickTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
   const textLabel = language === "kk" ? "Мәтін" : language === "en" ? "Text" : "Текст";
-  const visibleTitle = material.title || (material.type === "text" ? textLabel : "");
-  const downloadUrl = material.type === "file" && material.file_url && material.allow_download !== false
+  const title = material.title.trim();
+  const visibleTitle = title || (material.type === "text" ? material.content?.trim() || textLabel : "");
+  const downloadUrl = isMaterialFile(material.type)
     ? getFileUrl(material, 'download') : null;
   const isActiveTarget = !!(dragOverId === material.id && draggingId && draggingId !== material.id);
   const positionIsNoop = isActiveTarget && dropPosition
@@ -1429,11 +1428,9 @@ const MaterialNode = ({
       </ContextMenu>
       {material.type === "text" && (
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent hideCloseButton className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle className="break-words">{visibleTitle}</DialogTitle>
-            </DialogHeader>
-            <div className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
+          <DialogContent hideCloseButton className="max-w-2xl" aria-describedby={undefined}>
+            <DialogTitle className={title ? "break-words" : "sr-only"}>{title || textLabel}</DialogTitle>
+            <div className="min-w-0 max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
               {material.content}
             </div>
             <div className="flex justify-end pt-2">
