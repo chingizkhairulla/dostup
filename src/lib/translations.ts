@@ -1,7 +1,22 @@
-export type Language = "ru" | "kk";
+import { englishTranslations } from "./translations.en";
+
+export const languageOptions = [
+  { code: "ru", label: "Русский" },
+  { code: "kk", label: "Қазақша" },
+  { code: "en", label: "English" },
+] as const;
+
+export type Language = (typeof languageOptions)[number]["code"];
+
+export function resolveLanguage(value: string | null): Language {
+  return languageOptions.find(({ code }) => code === value)?.code ?? "ru";
+}
 
 export const translations = {
   ru: {
+    interfaceLanguage: "Язык приложения",
+    interfaceLanguageDescription: "Выбор языка интерфейса",
+    buyerAccessSaved: "Доступ обновлён",
     // Common
     back: "Назад",
     loading: "Загрузка...",
@@ -44,10 +59,10 @@ export const translations = {
     products: "Продукты",
     courses: "Курсы",
     myCourses: "Мои курсы",
-    myProducts: "Мои продукты",
+    myProducts: "Покупки",
     catalog: "Каталог",
-    navSearch: "Поиск",
-    navHome: "Дом",
+    navSearch: "Каталог",
+    navHome: "Покупки",
     navProfiles: "Профили",
     headerChats: "Сообщения",
     headerSupport: "Поддержка",
@@ -172,8 +187,8 @@ export const translations = {
     creatorDashboard: "Панель создателя",
     
     // Materials Tab
-    myMaterials: "Мои материалы",
-    noMaterials: "Материалы пока недоступны",
+    myMaterials: "Материалы",
+    noMaterials: "Нет купленных продуктов с материалами",
     purchaseToAccess: "Купите продукт для доступа к материалам",
     
     // Schedule Tab
@@ -191,7 +206,7 @@ export const translations = {
     noSchedulesEnabled: "Для этого продукта запись не включена",
     bookingConfirmed: "Запись подтверждена!",
     bookingFailed: "Не удалось записаться",
-    myBookings: "Мои записи",
+    myBookings: "Записи",
     noBookingsStudent: "У вас пока нет записей",
     cancelBooking: "Отменить запись",
     bookingCancelled: "Запись отменена",
@@ -205,7 +220,7 @@ export const translations = {
     // Account Tab
     profile: "Профиль",
     memberSince: "Участник с",
-    myPurchases: "Мои покупки",
+    myPurchases: "Покупки",
     purchased: "Куплено",
     noPurchases: "Покупок пока нет",
     confirmLogout: "Выйти из аккаунта?",
@@ -567,13 +582,45 @@ export const translations = {
     reviewsSignInRequired: "Войдите как покупатель, чтобы оставить отзыв",
     reviewsThanks: "Спасибо за отзыв!",
     reviewsError: "Не удалось сохранить отзыв",
+    reviewsTop: "Лучшие отзывы",
+    reviewsSeeAll: "Смотреть все",
+    reviewsAll: "Все",
+    reviewsOverall: "Общий рейтинг",
+    reviewsRatingsCount: "Оценок: {count}",
+    reviewsNoMatch: "Нет отзывов с такой оценкой",
+    purchasesColProduct: "Продукт",
+    purchasesColPrice: "Цена",
+    purchasesColDate: "Куплено",
+    purchasesColPayment: "Оплата",
+    purchasesColReview: "Отзыв",
+    paymentPaid: "Оплачено",
+    purchasesColAccess: "Доступ",
+    purchasesEmpty: "Нет купленных продуктов — начните с каталога",
+    accessForever: "Навсегда",
+    accessMonth: "Месяц",
+    accessQuarter: "3 месяца",
+    accessYear: "Год",
+    accessDaysShort: "{days} дн.",
+    accessUntilDate: "До {date}",
+    accessTrial: "Пробный",
+    paymentFree: "Бесплатно",
+    paymentFar: "Далеко",
+    paymentSoon: "Скоро",
+    paymentOverdue: "Просрочено",
+    paymentPayNow: "Оплатить",
+    unsavedChangesHint: "Изменения не сохранятся",
+    reviewsLeave: "Оставить отзыв",
+    reviewsAdd: "Добавить отзыв",
+    reviewsUpdate: "Обновить отзыв",
+    accessLifetime: "Бессрочный доступ",
+    accessDays: "Доступ на {days} дн.",
+    subscriptionAccessNote: "Доступ продолжается, пока вы оплачиваете подписку.",
+    subscriptionFirstCharge: "Первый платёж",
     subscriptionRenewsOn: "Следующий платёж",
     subscriptionCancel: "Отменить подписку",
     subscriptionCancelConfirm: "Подписка останется активной до конца оплаченного периода.",
     subscriptionPastDue: "Оплатите следующий период, чтобы восстановить доступ.",
     subscriptionRenew: "Оплатить период",
-    activeSubscribers: "Активные подписчики",
-    nextRenewal: "Следующее продление",
     subscriptionResumed: "Подписка отменена",
     productScheduleNote: "После покупки станет доступно расписание занятий.",
     faqTitle: "Часто задаваемые вопросы",
@@ -651,7 +698,7 @@ export const translations = {
     announcementDeleteDescription: "Покупатели больше не увидят это сообщение.",
     announcementsCreatorEmpty: "Напишите первое сообщение — его увидят все покупатели этого продукта.",
     announcementsChannelEmpty: "Автор пока ничего не опубликовал",
-    announcementsNoProducts: "Здесь будут сообщения от авторов купленных курсов",
+    announcementsNoProducts: "Нет купленных продуктов с сообщениями",
     // Messages section (channels + direct chats)
     messages: "Сообщения",
     messagesSearchPlaceholder: "Поиск",
@@ -719,6 +766,9 @@ export const translations = {
     chatDeleteDescription: "Сообщение пропадёт у вас и у собеседника.",
   },
   kk: {
+    interfaceLanguage: "Қолданба тілі",
+    interfaceLanguageDescription: "Интерфейс тілін таңдау",
+    buyerAccessSaved: "Қолжетімділік жаңартылды",
     // Common
     back: "Артқа",
     loading: "Жүктелуде...",
@@ -761,10 +811,10 @@ export const translations = {
     products: "Өнімдер",
     courses: "Курстар",
     myCourses: "Менің курстарым",
-    myProducts: "Менің өнімдерім",
+    myProducts: "Сатып алулар",
     catalog: "Каталог",
-    navSearch: "Іздеу",
-    navHome: "Үй",
+    navSearch: "Каталог",
+    navHome: "Сатып алулар",
     navProfiles: "Профильдер",
     headerChats: "Хабарламалар",
     headerSupport: "Қолдау",
@@ -891,8 +941,8 @@ export const translations = {
     creatorDashboard: "Автор панелі",
     
     // Materials Tab
-    myMaterials: "Менің материалдарым",
-    noMaterials: "Материалдар әзірге жоқ",
+    myMaterials: "Материалдар",
+    noMaterials: "Материалдары бар сатып алынған өнім жоқ",
     purchaseToAccess: "Материалдарға қол жеткізу үшін өнім сатып алыңыз",
     
     // Schedule Tab
@@ -910,7 +960,7 @@ export const translations = {
     noSchedulesEnabled: "Бұл өнім үшін жазылу қосылмаған",
     bookingConfirmed: "Жазылу расталды!",
     bookingFailed: "Жазылу сәтсіз аяқталды",
-    myBookings: "Менің жазылуларым",
+    myBookings: "Жазылулар",
     noBookingsStudent: "Сізде әзірге жазылулар жоқ",
     cancelBooking: "Жазылуды болдырмау",
     bookingCancelled: "Жазылу болдырмалды",
@@ -924,7 +974,7 @@ export const translations = {
     // Account Tab
     profile: "Профиль",
     memberSince: "Мүше болған күн",
-    myPurchases: "Менің сатып алуларым",
+    myPurchases: "Сатып алулар",
     purchased: "Сатып алынды",
     noPurchases: "Сатып алулар әзірге жоқ",
     confirmLogout: "Аккаунттан шығу керек пе?",
@@ -1286,13 +1336,45 @@ export const translations = {
     reviewsSignInRequired: "Пікір қалдыру үшін сатып алушы ретінде кіріңіз",
     reviewsThanks: "Пікіріңіз үшін рахмет!",
     reviewsError: "Пікірді сақтау мүмкін болмады",
+    reviewsTop: "Үздік пікірлер",
+    reviewsSeeAll: "Барлығын қарау",
+    reviewsAll: "Барлығы",
+    reviewsOverall: "Жалпы рейтинг",
+    reviewsRatingsCount: "Бағалар: {count}",
+    reviewsNoMatch: "Мұндай бағамен пікір жоқ",
+    purchasesColProduct: "Өнім",
+    purchasesColPrice: "Бағасы",
+    purchasesColDate: "Сатып алынды",
+    purchasesColPayment: "Төлем",
+    purchasesColReview: "Пікір",
+    paymentPaid: "Төленді",
+    purchasesColAccess: "Қолжетімділік",
+    purchasesEmpty: "Сатып алынған өнім жоқ — каталогтан бастаңыз",
+    accessForever: "Мерзімсіз",
+    accessMonth: "Ай",
+    accessQuarter: "3 ай",
+    accessYear: "Жыл",
+    accessDaysShort: "{days} күн",
+    accessUntilDate: "{date} дейін",
+    accessTrial: "Сынақ",
+    paymentFree: "Тегін",
+    paymentFar: "Алыс",
+    paymentSoon: "Жақында",
+    paymentOverdue: "Мерзімі өтті",
+    paymentPayNow: "Төлеу",
+    unsavedChangesHint: "Өзгерістер сақталмайды",
+    reviewsLeave: "Пікір қалдыру",
+    reviewsAdd: "Пікір қосу",
+    reviewsUpdate: "Пікірді жаңарту",
+    accessLifetime: "Мерзімсіз қол жеткізу",
+    accessDays: "Қол жеткізу {days} күнге",
+    subscriptionAccessNote: "Төлемді жалғастырсаңыз, қол жеткізу сақталады.",
+    subscriptionFirstCharge: "Алғашқы төлем",
     subscriptionRenewsOn: "Келесі төлем",
     subscriptionCancel: "Жазылымды тоқтату",
     subscriptionCancelConfirm: "Жазылым төленген мерзім аяқталғанша белсенді болады.",
     subscriptionPastDue: "Қол жеткізуді қайтару үшін келесі кезеңді төлеңіз.",
     subscriptionRenew: "Кезеңді төлеу",
-    activeSubscribers: "Белсенді жазылушылар",
-    nextRenewal: "Келесі ұзарту",
     subscriptionResumed: "Жазылым тоқтатылды",
     productScheduleNote: "Сатып алғаннан кейін сабақ кестесі қолжетімді болады.",
     faqTitle: "Жиі қойылатын сұрақтар",
@@ -1370,7 +1452,7 @@ export const translations = {
     announcementDeleteDescription: "Сатып алушылар бұл хабарламаны енді көрмейді.",
     announcementsCreatorEmpty: "Алғашқы хабарламаны жазыңыз — оны осы өнімнің барлық сатып алушылары көреді.",
     announcementsChannelEmpty: "Автор әзірге ештеңе жарияламады",
-    announcementsNoProducts: "Мұнда сатып алған курстар авторларының хабарламалары болады",
+    announcementsNoProducts: "Хабарламалары бар сатып алынған өнім жоқ",
     // Messages section (channels + direct chats)
     messages: "Хабарламалар",
     messagesSearchPlaceholder: "Іздеу",
@@ -1440,3 +1522,9 @@ export const translations = {
 } as const;
 
 export type TranslationKey = keyof typeof translations.ru;
+
+const english: Record<TranslationKey, string> = englishTranslations;
+
+export function translate(language: Language, key: TranslationKey): string {
+  return (language === "en" ? english[key] : translations[language][key]) ?? translations.ru[key] ?? key;
+}
