@@ -15,14 +15,10 @@ import {
 import { invokeApi, sessionCreds } from "@/lib/sessionApi";
 import { toast } from "sonner";
 
-const OTHER_REASON = "Другая причина";
 const REASONS = [
-  ["Мошенничество или обман", "Fraud or deception", "Алаяқтық немесе алдау"],
-  ["Нарушение авторских прав", "Copyright infringement", "Авторлық құқықты бұзу"],
-  ["Несоответствие описанию / некачественный контент", "Misrepresented or low-quality content", "Сипаттамаға сай келмейтін немесе сапасыз мазмұн"],
-  ["Запрещенный или оскорбительный материал", "Prohibited or offensive material", "Тыйым салынған немесе қорлайтын материал"],
-  ["Спам или ввод в заблуждение", "Spam or misleading content", "Спам немесе жаңылыстыру"],
-  [OTHER_REASON, "Other reason", "Басқа себеп"],
+  ["Продукт не соответствует описанию", "Product does not match its description", "Өнім сипаттамасына сай емес"],
+  ["Неприемлемый контент", "Inappropriate content", "Орынсыз мазмұн"],
+  ["Выдаёт себя за другого человека", "Impersonation", "Өзін басқа адам ретінде көрсету"],
 ];
 interface Props {
   productId?: string;
@@ -51,10 +47,9 @@ export function ReportProductDialog(
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const other = reason === OTHER_REASON;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!reason || (other && !comment.trim())) return;
+    if (!reason) return;
     const credentials = sessionCreds();
     if (!credentials.sessionToken) {
       toast.error(tr("Войдите в аккаунт, чтобы подать жалобу", "Sign in to submit a report", "Шағым жіберу үшін аккаунтқа кіріңіз"));
@@ -164,22 +159,19 @@ export function ReportProductDialog(
           </fieldset>
           <div className="space-y-2">
             <label htmlFor={commentId} className="text-sm font-semibold">
-              {other
-                ? tr("Комментарий (обязательно)", "Comment (required)", "Пікір (міндетті)")
-                : tr("Комментарий (необязательно)", "Comment (optional)", "Пікір (міндетті емес)")}
+              {tr("Комментарий (необязательно)", "Comment (optional)", "Пікір (міндетті емес)")}
             </label>
             <Textarea
               id={commentId}
               value={comment}
               onChange={(e) => { setDiscardArmed(false); setComment(e.target.value); }}
-              required={other}
               maxLength={4000}
               rows={7}
               className="min-h-[180px] resize-y rounded-xl"
             />
           </div>
           <DialogFooter>
-            <Button disabled={busy || !reason || (other && !comment.trim())}>
+            <Button disabled={busy || !reason}>
               {busy &&
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {tr("Отправить жалобу", "Submit report", "Шағым жіберу")}
