@@ -15,11 +15,14 @@ import {
 import { invokeApi, sessionCreds } from "@/lib/sessionApi";
 import { toast } from "sonner";
 
+const OTHER_REASON = "Другая причина";
 const REASONS = [
-  ["Продукт не соответствует описанию", "Product does not match its description", "Өнім сипаттамасына сай емес"],
-  ["Неприемлемый контент", "Inappropriate content", "Орынсыз мазмұн"],
-  ["Выдаёт себя за другого человека", "Impersonation", "Өзін басқа адам ретінде көрсету"],
-  ["Другое", "Other", "Басқа"],
+  ["Мошенничество или обман", "Fraud or deception", "Алаяқтық немесе алдау"],
+  ["Нарушение авторских прав", "Copyright infringement", "Авторлық құқықты бұзу"],
+  ["Несоответствие описанию / некачественный контент", "Misrepresented or low-quality content", "Сипаттамаға сай келмейтін немесе сапасыз мазмұн"],
+  ["Запрещенный или оскорбительный материал", "Prohibited or offensive material", "Тыйым салынған немесе қорлайтын материал"],
+  ["Спам или ввод в заблуждение", "Spam or misleading content", "Спам немесе жаңылыстыру"],
+  [OTHER_REASON, "Other reason", "Басқа себеп"],
 ];
 interface Props {
   productId?: string;
@@ -48,7 +51,7 @@ export function ReportProductDialog(
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const other = reason === "Другое";
+  const other = reason === OTHER_REASON;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!reason || (other && !comment.trim())) return;
