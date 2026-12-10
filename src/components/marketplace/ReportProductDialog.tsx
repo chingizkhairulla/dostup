@@ -73,8 +73,17 @@ export function ReportProductDialog(
       setReason("");
       setComment("");
     } catch (e) {
+      const message = e instanceof Error ? e.message : "";
+      const schemaUnavailable = message === "REPORTS_UNAVAILABLE" ||
+        message.includes("Could not find the table 'public.product_reports' in the schema cache");
       toast.error(
-        e instanceof Error ? e.message : tr("Не удалось отправить жалобу", "Could not submit the report", "Шағым жіберілмеді"),
+        schemaUnavailable
+          ? tr(
+            "Отправка жалоб временно недоступна. Попробуйте позже.",
+            "Reporting is temporarily unavailable. Please try again later.",
+            "Шағым жіберу уақытша қолжетімсіз. Кейінірек қайталап көріңіз.",
+          )
+          : message || tr("Не удалось отправить жалобу", "Could not submit the report", "Шағым жіберілмеді"),
       );
     } finally {
       setBusy(false);

@@ -36,13 +36,14 @@ async function notifyModerators(title: string, bodyText: string, data?: Record<s
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  const body = await req.json().catch(() => ({}))
+  const action = body?.action
+  const isReport = action === 'report_product' || action === 'report_account'
   try {
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-    const body = await req.json().catch(() => ({}))
-    const { action } = body as any
 
     if (!(await checkSignals(supabase, req, body))) return json({ error: 'Аккаунт заблокирован' }, 403)
-    if (action === 'report_product' || action === 'report_account') {
+    if (isReport) {
       const who = await supportIdentity(supabase, body)
       if (!who) return json({ error: 'Войдите в аккаунт, чтобы подать жалобу' }, 401)
       const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
@@ -67,6 +68,7 @@ serve(async (req) => {
         reporter_name: who.displayName,
         reason, description: description || null,
       }).select('id').single()
+      if (error?.code === 'PGRST205' || error?.code === 'PGRST204') throw error
       if (error) return json({ error: error.message }, 400)
       await notifyModerators('Новая жалоба', `Причина: ${reason}`, { type: 'moderator_report', reportId: report.id })
       return json({ success: true, report_id: report.id })
@@ -151,6 +153,11 @@ serve(async (req) => {
 
     return json({ error: 'Unknown action' }, 400)
   } catch (e) {
+    if (isReport && e && typeof e === 'object' && 'code' in e &&
+        (e.code === 'PGRST205' || e.code === 'PGRST204' || e.code === 'PGRST202')) {
+      console.error('Report submission schema unavailable:', e.code)
+      return json({ error: 'REPORTS_UNAVAILABLE' }, 503)
+    }
     return json({ error: String(e) }, 500)
   }
 })
