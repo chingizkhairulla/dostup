@@ -1433,18 +1433,6 @@ const MaterialNode = ({
             <div className="min-w-0 max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
               {material.content}
             </div>
-            <div className="flex justify-end pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5 h-7 px-2 text-xs"
-                onClick={() => copyToClipboard(material.content || "")}
-              >
-                <Copy className="w-3 h-3" />
-                {language === "kk" ? "Көшіру" : "Скопировать"}
-              </Button>
-            </div>
           </DialogContent>
         </Dialog>
       )}
