@@ -39,6 +39,7 @@ export const englishTranslations = {
   courses: "Courses",
   myCourses: "My courses",
   myProducts: "Purchases",
+  goToMaterials: "Go to materials",
   catalog: "Catalog",
   navSearch: "Catalog",
   navHome: "Purchases",
