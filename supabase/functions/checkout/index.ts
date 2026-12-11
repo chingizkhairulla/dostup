@@ -9,9 +9,20 @@ import { latestSubmissionForPurchase } from '../_shared/purchase.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
 import { accessPeriodFor, PERIOD_PRODUCT_COLUMNS, type PeriodProduct } from '../_shared/accessPeriod.ts'
 import {
+  buyerProductState,
+  notify,
+  paymentDecision,
+  sendSellerMessage,
+  shutOut,
+  TRIAL_OPEN_MESSAGE,
+  TRIAL_PRODUCT_COLUMNS,
+  trialDecision,
+} from '../_shared/trial.ts'
+import {
   isSubscriptionProduct,
   purchaseAccessOpen,
   subscriptionGrantsAccess,
+  trialOpen,
   type SubscriptionRow,
 } from '../_shared/subscription.ts'
 
@@ -101,14 +112,22 @@ Deno.serve(async (req) => {
         .eq('buyer_profile_id', user.userId)
         .eq('status', status)
       if (error) return json({ error: error.message }, 500)
-      type Row = { id: string; product_id: string; amount: number; created_at: string; access_expires_at?: string | null }
+      type Row = {
+        id: string
+        product_id: string
+        amount: number
+        created_at: string
+        access_expires_at?: string | null
+        is_trial?: boolean | null
+        trial_ends_at?: string | null
+      }
       const all = (data ?? []) as Row[]
       if (!all.length) return json({ purchases: [] })
 
       const productIds = [...new Set(all.map((p) => p.product_id))]
       const { data: products } = await supabase
         .from('products')
-        .select(`id, title, headline, telegram_link, group_link_label, category_id, ${PERIOD_PRODUCT_COLUMNS}`)
+        .select(`id, title, headline, telegram_link, group_link_label, category_id, archived_at, ${PERIOD_PRODUCT_COLUMNS}`)
         .in('id', productIds)
       const { data: subCategory } = await supabase
         .from('categories')
@@ -122,24 +141,27 @@ Deno.serve(async (req) => {
         telegram_link: string | null
         group_link_label: string | null
         category_id: string | null
+        archived_at: string | null
       }
       const productById = new Map(((products ?? []) as ProductRow[]).map((p) => [p.id, p]))
       const periodOf = (row: Row) => {
         const product = productById.get(row.product_id)
-        if (!product || product.category_id === subCategory?.id) return null
+        if (!product || row.is_trial || product.category_id === subCategory?.id) return null
         return accessPeriodFor(product, row.amount)
       }
 
-      // Access the seller ended is no longer "mine" on the buyer's side.
-      const open = status === 'completed' ? all.filter((p) => purchaseAccessOpen(p)) : all
+      // Access the seller ended, or a trial that is over, is no longer "mine" on the buyer's side.
+      const open = status === 'completed'
+        ? all.filter((p) => !productById.get(p.product_id)?.archived_at && (p.is_trial ? trialOpen(p) : purchaseAccessOpen(p)))
+        : all
       const rows: Array<Row & { has_access: boolean }> = open.map((p) => ({ ...p, has_access: true }))
 
-      // «Покупки» also lists a period product whose paid time ran out, so it can be paid again.
+      // The purchases table keeps expired periods and trials so the buyer can renew or apply.
       if (status === 'completed' && body.includeRenewable === true) {
         const openProducts = new Set(open.map((p) => p.product_id))
         const latestExpired = new Map<string, Row>()
         for (const p of all) {
-          if (openProducts.has(p.product_id) || !periodOf(p)) continue
+          if (openProducts.has(p.product_id) || productById.get(p.product_id)?.archived_at || (!p.is_trial && !periodOf(p))) continue
           const prev = latestExpired.get(p.product_id)
           if (!prev || new Date(p.created_at) > new Date(prev.created_at)) latestExpired.set(p.product_id, p)
         }
@@ -159,7 +181,8 @@ Deno.serve(async (req) => {
                   id: product.id,
                   title: product.title,
                   headline: product.headline,
-                  telegram_link: product.telegram_link,
+                  // The group link goes out only after a purchase; a trial does not get it.
+                  telegram_link: purchase.is_trial || product.archived_at ? null : product.telegram_link,
                   group_link_label: product.group_link_label,
                 }
               : null,
@@ -172,11 +195,13 @@ Deno.serve(async (req) => {
       const productId = String(body.productId || '').trim()
       if (!productId) return json({ error: 'Missing productId' }, 400)
       // A subscription gets a new purchase row for every paid period, so take the newest one.
+      // A trial is a row of its own and is not the purchase being paid for.
       let { data } = await supabase
         .from('simple_purchases')
         .select('*')
         .eq('buyer_profile_id', user.userId)
         .eq('product_id', productId)
+        .or('is_trial.is.null,is_trial.eq.false')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -186,6 +211,7 @@ Deno.serve(async (req) => {
           .select('*')
           .eq('simple_user_id', user.userId)
           .eq('product_id', productId)
+          .or('is_trial.is.null,is_trial.eq.false')
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
@@ -242,12 +268,17 @@ Deno.serve(async (req) => {
 
       const { data: product } = await supabase
         .from('products')
-        .select('id, price, is_active, is_paused')
+        .select(`price, is_active, is_paused, ${TRIAL_PRODUCT_COLUMNS}`)
         .eq('id', productId)
         .maybeSingle()
       if (!product || !product.is_active || product.is_paused) {
         return json({ error: 'Product unavailable' }, 400)
       }
+      // The same rules as the storefront button, checked here so a direct call cannot skip them:
+      // ended sales, no seats, "only with permission" without the seller's permission, etc.
+      const state = await buyerProductState(supabase, product, user.userId)
+      const decision = paymentDecision(state)
+      if (!decision.ok) return json({ error: decision.error, code: decision.code }, 409)
 
       const isSub = await isSubscriptionProduct(supabase, productId)
 
@@ -261,11 +292,13 @@ Deno.serve(async (req) => {
           .maybeSingle()
         if (pending) return json({ purchase: pending })
       } else {
+        // The trial row stays until the payment is confirmed; the purchase is a row of its own.
         const { data: latest } = await supabase
           .from('simple_purchases')
           .select('id, status, amount')
           .eq('buyer_profile_id', user.userId)
           .eq('product_id', productId)
+          .or('is_trial.is.null,is_trial.eq.false')
           .order('created_at', { ascending: false })
           .limit(1)
         const existing = latest?.[0]
@@ -318,35 +351,99 @@ Deno.serve(async (req) => {
       return json({ ok: true })
     }
 
-    if (action === 'check_trial') {
+    // Everything the storefront button needs for this buyer: trial, application, seats, payment.
+    if (action === 'storefront_state' || action === 'seat_status' || action === 'check_trial') {
       const productId = String(body.productId || '').trim()
       if (!productId) return json({ error: 'Missing productId' }, 400)
+      const { data: product } = await supabase.from('products').select(`is_active, is_paused, ${TRIAL_PRODUCT_COLUMNS}`).eq('id', productId).maybeSingle()
+      if (!product) return json({ error: 'Not found' }, 404)
+      const state = await buyerProductState(supabase, product, user.userId)
+      if (!product.is_active || product.is_paused) state.salesClosed = true
+      const pay = paymentDecision(state)
+      const trial = trialDecision(state)
+      return json({
+        ...state,
+        canBuy: pay.ok,
+        payCode: pay.ok ? null : pay.code,
+        canStartTrial: trial.ok,
+        // Older clients read these.
+        hasFreeTrial: Boolean(state.trialMode),
+        hasUsedTrial: state.trial !== 'none',
+        canUseTrial: trial.ok,
+        trialDays: product.trial_days ?? null,
+      })
+    }
 
-      const { data: product } = await supabase
-        .from('products')
-        .select('id, has_free_trial, trial_days')
-        .eq('id', productId)
-        .maybeSingle()
+    // "Подать заявку": after the trial lesson ("lesson" kind) the request waits for the seller in
+    // Platform notifications for this buyer ("Пробный доступ окончен", "Вам открыли оплату…").
+    if (action === 'list_notifications') {
+      const { data, error } = await supabase
+        .from('app_notifications')
+        .select('id, product_id, kind, title, body, params, created_at')
+        .eq('buyer_profile_id', user.userId)
+        .order('created_at', { ascending: false })
+        .limit(100)
+      if (error) return json({ error: error.message }, 500)
+      return json({ notifications: data ?? [] })
+    }
 
-      if (!product || !product.has_free_trial || !product.trial_days) {
-        return json({ hasFreeTrial: false, hasUsedTrial: false, canUseTrial: false, trialDays: null })
+    // "Ожидающие"; when the seats ran out during a "period" trial it joins the waiting list.
+    if (action === 'apply') {
+      const productId = String(body.productId || '').trim()
+      if (!productId || body.wantToPay !== true) return json({ error: 'Bad input' }, 400)
+      const { data: product } = await supabase.from('products').select(TRIAL_PRODUCT_COLUMNS).eq('id', productId).maybeSingle()
+      if (!product) return json({ error: 'Not found' }, 404)
+      const state = await buyerProductState(supabase, product, user.userId)
+      if (state.salesClosed || shutOut(state)) return json({ error: 'Мест нет', code: 'no_seats' }, 409)
+      if (state.application) return json({ ok: true, status: state.application.status })
+      if (state.trial === 'none') return json({ error: 'Сначала получите пробный доступ', code: 'trial_first' }, 409)
+      let status: 'pending' | 'closed'
+      if (state.trialMode === 'lesson') {
+        if (!state.lessonHeld) return json({ error: 'Доступно после пробного урока', code: 'lesson_not_held' }, 409)
+        status = 'pending'
+      } else {
+        if (paymentDecision(state).ok) return json({ error: 'Оплата уже доступна', code: 'can_pay' }, 409)
+        status = 'closed'
       }
+      const { error } = await supabase.from('product_applications').insert({
+        product_id: productId,
+        buyer_profile_id: user.userId,
+        status,
+        applied_at: new Date().toISOString(),
+      })
+      if (error) return json({ error: error.message }, 500)
+      return json({ ok: true, status })
+    }
 
-      const { data: trial } = await supabase
-        .from('product_trials')
-        .select('id, starts_at, ends_at')
+    // "Выйти" from the waiting list: gone from the seller's lists for good, no new trial or purchase.
+    if (action === 'leave_waitlist') {
+      const productId = String(body.productId || '').trim()
+      if (!productId) return json({ error: 'Missing productId' }, 400)
+      const { data: application } = await supabase
+        .from('product_applications')
+        .select('id, status')
         .eq('product_id', productId)
         .eq('buyer_profile_id', user.userId)
         .maybeSingle()
-
-      const hasUsedTrial = Boolean(trial)
-      return json({
-        hasFreeTrial: true,
-        hasUsedTrial,
-        canUseTrial: !hasUsedTrial,
-        trialDays: product.trial_days,
-        trialEndsAt: trial?.ends_at ?? null,
-      })
+      if (!application || !['allowed', 'closed', 'pending'].includes(application.status)) {
+        return json({ error: 'Not in the waiting list' }, 409)
+      }
+      await supabase
+        .from('product_applications')
+        .update({ status: 'left', decided_at: new Date().toISOString(), pay_until: null })
+        .eq('id', application.id)
+      const { data: product } = await supabase.from('products').select('id, title, creator_account_id').eq('id', productId).maybeSingle()
+      const { data: me } = await supabase.from('profiles').select('display_name').eq('id', user.userId).maybeSingle()
+      if (product?.creator_account_id) {
+        await notify(supabase, { creatorAccountId: product.creator_account_id }, {
+          productId,
+          kind: 'waitlist_left',
+          title: `${me?.display_name || 'Покупатель'} вышел из листа ожидания`,
+          body: product.title ?? '',
+          params: { name: me?.display_name || 'Покупатель', product: product.title ?? '' },
+        })
+      }
+      return json({ ok: true })
     }
 
     if (action === 'activate_trial') {
@@ -355,83 +452,63 @@ Deno.serve(async (req) => {
 
       const { data: product } = await supabase
         .from('products')
-        .select('id, has_free_trial, trial_days, is_active, is_paused')
+        .select(`is_active, is_paused, ${TRIAL_PRODUCT_COLUMNS}`)
         .eq('id', productId)
         .maybeSingle()
-
       if (!product || !product.is_active || product.is_paused) {
         return json({ error: 'Product unavailable' }, 400)
       }
+      const { data: profile } = await supabase.from('profiles').select('type').eq('id', user.userId).maybeSingle()
+      if (profile?.type !== 'buyer') return json({ error: 'Переключитесь на профиль покупателя', code: 'not_buyer' }, 403)
 
-      if (!product.has_free_trial || !product.trial_days || product.trial_days <= 0) {
-        return json({ error: 'Free trial not available for this product' }, 400)
-      }
+      const state = await buyerProductState(supabase, product, user.userId)
+      const decision = trialDecision(state)
+      if (!decision.ok) return json({ error: decision.error, code: decision.code, message: decision.error }, 409)
 
-      // Check if user already used trial
-      const { data: existingTrial } = await supabase
-        .from('product_trials')
-        .select('id')
-        .eq('product_id', productId)
-        .eq('buyer_profile_id', user.userId)
-        .maybeSingle()
+      // The name the person gave in the trial window becomes their buyer profile name.
+      const displayName = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 100) : ''
+      if (displayName) await supabase.from('profiles').update({ display_name: displayName }).eq('id', user.userId)
 
-      if (existingTrial) {
-        return json({ error: 'trial_already_used', message: 'Пробный период уже был использован' }, 400)
-      }
-
-      const trialDays = Number(product.trial_days)
+      const mode = state.trialMode!
       const now = new Date()
-      const endsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000)
+      const days = mode === 'period' ? Math.max(1, Number(product.trial_days) || 7) : null
+      // "Lesson" has no end date: it closes when the seller confirms the trial lesson took place.
+      const endsAt = days ? new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString() : null
 
-      // 1. Record trial in product_trials (enforces uniqueness)
-      const { error: trialError } = await supabase
-        .from('product_trials')
-        .insert({
-          product_id: productId,
-          buyer_profile_id: user.userId,
-          trial_days: trialDays,
-          starts_at: now.toISOString(),
-          ends_at: endsAt.toISOString(),
-        })
-
+      const { error: trialError } = await supabase.from('product_trials').insert({
+        product_id: productId,
+        buyer_profile_id: user.userId,
+        trial_days: days,
+        starts_at: now.toISOString(),
+        ends_at: endsAt,
+      })
       if (trialError) {
-        return json({ error: 'trial_already_used', message: 'Пробный период уже был использован' }, 400)
+        return json({ error: 'trial_already_used', message: 'Пробный доступ уже был использован' }, 409)
       }
 
-      // 2. Grant access in simple_purchases
-      const { data: existingPurchase } = await supabase
-        .from('simple_purchases')
-        .select('id')
-        .eq('buyer_profile_id', user.userId)
-        .eq('product_id', productId)
-        .maybeSingle()
-
-      if (existingPurchase) {
-        await supabase
-          .from('simple_purchases')
-          .update({
-            status: 'completed',
-            amount: 0,
-            is_trial: true,
-            trial_ends_at: endsAt.toISOString(),
-            confirmed_at: now.toISOString(),
-          })
-          .eq('id', existingPurchase.id)
-      } else {
-        await supabase
-          .from('simple_purchases')
-          .insert({
-            buyer_profile_id: user.userId,
-            product_id: productId,
-            amount: 0,
-            status: 'completed',
-            is_trial: true,
-            trial_ends_at: endsAt.toISOString(),
-            confirmed_at: now.toISOString(),
-          })
+      const { error: purchaseError } = await supabase.from('simple_purchases').insert({
+        buyer_profile_id: user.userId,
+        product_id: productId,
+        amount: 0,
+        status: 'completed',
+        is_trial: true,
+        trial_ends_at: endsAt,
+        confirmed_at: now.toISOString(),
+      })
+      if (purchaseError) {
+        await supabase.from('product_trials').delete().eq('product_id', productId).eq('buyer_profile_id', user.userId)
+        return json({ error: purchaseError.message }, 500)
       }
 
-      return json({ ok: true, trialEndsAt: endsAt.toISOString(), trialDays })
+      if (product.creator_account_id) {
+        await sendSellerMessage(
+          supabase,
+          product.creator_account_id,
+          user.userId,
+          TRIAL_OPEN_MESSAGE[body.lang === 'kk' ? 'kk' : 'ru'],
+        )
+      }
+      return json({ ok: true, trialMode: mode, trialEndsAt: endsAt, trialDays: days })
     }
 
     return json({ error: 'Unknown action' }, 400)

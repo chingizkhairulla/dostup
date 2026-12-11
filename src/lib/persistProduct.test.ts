@@ -4,6 +4,7 @@ import type {
   ProductMediaItem,
 } from "@/components/creator/CreatorProductsTab";
 import type { CatalogCategory } from "@/lib/catalog";
+import { emptyTrial } from "@/components/creator/TrialSettings";
 import { isStagedMedia, persistProduct, type PersistDeps } from "@/lib/persistProduct";
 
 function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormData {
@@ -14,6 +15,8 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     lessonFormat: "",
     eventStartsAt: "",
     capacity: "",
+    maxBuyers: "inf",
+    trial: emptyTrial(),
     billingPeriod: "",
     title: "SAT Preparation",
     headline: "",

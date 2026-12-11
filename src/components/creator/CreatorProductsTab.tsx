@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
 import { AutoResizeTextarea } from "@/components/ui/AutoResizeTextarea";
 
-import { useCreatorProducts, useCreateProduct, useUpdateProduct, useDeleteProduct } from "@/hooks/useProducts";
+import { useCreatorProducts, useCreateProduct, useUpdateProduct } from "@/hooks/useProducts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
@@ -17,6 +17,9 @@ import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryP
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
 import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
 import ShareProductButton from "@/components/share/ShareProductButton";
+import DeleteProductDialog from "@/components/creator/DeleteProductDialog";
+import MaxBuyersField from "@/components/creator/MaxBuyersField";
+import TrialSettings, { emptyTrial, type TrialMode, type TrialValue } from "@/components/creator/TrialSettings";
 import ProductVisibilityDialog from "./ProductVisibilityDialog";
 import PaymentMethodFields from "./PaymentMethodFields";
 import {
@@ -26,17 +29,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import ProductMaterialsManager from "./ProductMaterialsManager";
 import CreatorPendingPayments from "./CreatorPendingPayments";
@@ -74,7 +66,7 @@ import ProductVisibilityMenu, { visibilityState, type VisibilityState } from "./
 import { draftToPreviewProduct } from "@/lib/productDraftPreview";
 import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
-import { saveKey, validateProductForm } from "@/lib/productPayload";
+import { parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
@@ -116,6 +108,11 @@ interface Product {
   access_duration_days?: number | null;
   is_paused?: boolean;
   paused_message?: string | null;
+  sales_closed?: boolean;
+  /** Paid buyers allowed at once; null means no limit. */
+  max_buyers?: number | null;
+  trial_mode?: "lesson" | "period" | null;
+  trial_button_text?: string | null;
   billing_period?: string | null;
   payment_type?: string | null;
   recurring_interval?: string | null;
@@ -147,6 +144,10 @@ interface FormData {
   lessonFormat: LessonFormat | "";
   eventStartsAt: string;
   capacity: string;
+  /** "Максимальное число покупателей": digits, "inf" for no limit, "" while not chosen. */
+  maxBuyers: string;
+  /** "Бесплатный пробный" for the whole product (no longer per payment option). */
+  trial: TrialValue;
   billingPeriod: "month" | "quarter" | "year" | "";
   title: string;
   headline: string;
@@ -174,6 +175,22 @@ interface FormData {
 }
 
 export type ProductDraftFormData = FormData;
+
+/** The form's trial block from a saved product (an old trial in days reads as "Период времени"). */
+function trialFromProduct(product: Product): TrialValue {
+  const base = emptyTrial();
+  const mode: TrialMode = product.trial_mode === "lesson" ? "lesson" : "period";
+  const enabled = Boolean(product.trial_mode || product.has_free_trial);
+  return {
+    enabled,
+    mode: enabled ? mode : base.mode,
+    days: product.trial_days || base.days,
+    texts: {
+      ...base.texts,
+      ...(enabled && product.trial_button_text ? { [mode]: product.trial_button_text } : {}),
+    },
+  };
+}
 
 /** The id tying the pinned Save button to the product form. */
 export const PRODUCT_FORM_ID = "product-editor-form";
@@ -1135,6 +1152,7 @@ const ProductForm = ({
 
   /** Первая незаполненная настройка оплаты: id поля, вариант тарифа и (если нужно) свой текст ошибки. */
   const findPaymentIssue = (): { id: string; optId?: string; message?: string } | null => {
+    if (parseMaxBuyers(formData.maxBuyers) === undefined) return { id: "field-max-buyers" };
     if (!formData.isPaid) return null;
     if (!formData.pricingOptions || formData.pricingOptions.length === 0) {
       return { id: "field-pricing-options" };
@@ -2014,12 +2032,23 @@ const ProductForm = ({
         </div>
     </FormSection>
 
-    {/* ============ ОПЛАТА ============ */}
-    <FormSection label="Оплата" open={paymentOpen} onOpenChange={setPaymentOpen}>
+    {/* ============ ДОСТУП ============ */}
+    <FormSection label="Доступ" open={paymentOpen} onOpenChange={setPaymentOpen}>
+        <div className="space-y-2">
+          <Label className="text-sm sm:text-base font-semibold text-foreground flex items-center">
+            Сколько людей его получат? <ReqStar />
+          </Label>
+          <MaxBuyersField
+            id="field-max-buyers"
+            value={formData.maxBuyers}
+            onChange={(maxBuyers) => setFormData((prev) => ({ ...prev, maxBuyers }))}
+          />
+        </div>
+
         {/* Choice between Free access and Paid access (Whop style) */}
         <div className="space-y-2">
           <Label className="text-sm sm:text-base font-semibold text-foreground flex items-center">
-            Как люди получат доступ? <ReqStar />
+            Как люди его получат? <ReqStar />
           </Label>
           <div className="grid grid-cols-2 gap-2 sm:gap-3 pt-1">
             {/* Карточка 1: Бесплатно */}
@@ -2131,11 +2160,6 @@ const ProductForm = ({
                             <span className="font-semibold text-sm sm:text-base text-foreground">
                               {summaryText}
                             </span>
-                            {opt.hasFreeTrial && (
-                              <span className="text-xs sm:text-sm font-medium text-primary bg-primary/10 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                                Пробный {opt.trialPreset === "custom" ? opt.trialCustomDays : opt.trialPreset} дн.
-                              </span>
-                            )}
                           </div>
                         </div>
 
@@ -2264,67 +2288,6 @@ const ProductForm = ({
                             </div>
                           )}
 
-                          {/* Бесплатный пробный период */}
-                          <div className="rounded-xl border border-border p-3 sm:p-4 space-y-3 bg-muted/20">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <Label className="text-sm sm:text-base font-medium cursor-pointer">
-                                  Бесплатный пробный период
-                                </Label>
-                                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                                  Дать покупателям доступ на несколько дней перед оплатой
-                                </p>
-                              </div>
-                              <Switch
-                                checked={opt.hasFreeTrial}
-                                onCheckedChange={(checked) =>
-                                  updateOption(opt.id, { hasFreeTrial: checked })
-                                }
-                              />
-                            </div>
-
-                            {opt.hasFreeTrial && (
-                              <div className="space-y-2 pt-2 border-t border-border/60">
-                                <Label className="text-xs sm:text-sm text-muted-foreground">Длительность пробного периода</Label>
-                                <div className="grid grid-cols-4 gap-2">
-                                  {(["3", "7", "30", "custom"] as const).map((preset) => (
-                                    <Button
-                                      key={preset}
-                                      type="button"
-                                      size="sm"
-                                      variant={opt.trialPreset === preset ? "default" : "toggle"}
-                                      onClick={() => updateOption(opt.id, { trialPreset: preset })}
-                                      className="text-xs sm:text-sm h-9"
-                                    >
-                                      {preset === "custom" ? "Выбрать" : `${preset} ${preset === "3" ? "дня" : "дней"}`}
-                                    </Button>
-                                  ))}
-                                </div>
-
-                                {opt.trialPreset === "custom" && (
-                                  <div className="flex items-center gap-2 pt-1">
-                                    <Label className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
-                                      Число дней:
-                                    </Label>
-                                    <Input
-                                      type="number"
-                                      min={1}
-                                      className="h-10 w-32 text-base"
-                                      placeholder="14"
-                                      value={opt.trialCustomDays || ""}
-                                      onChange={(e) =>
-                                        updateOption(opt.id, {
-                                          trialCustomDays: Number(e.target.value) || 0,
-                                        })
-                                      }
-                                    />
-                                    <span className="text-xs sm:text-sm text-muted-foreground">дн.</span>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
                           <PaymentMethodFields
                             value={opt}
                             onChange={(updates) => updateOption(opt.id, updates)}
@@ -2372,6 +2335,11 @@ const ProductForm = ({
                 <Plus className="w-4 h-4" />
                 Добавить вариант оплаты
               </Button>
+
+              <TrialSettings
+                value={formData.trial}
+                onChange={(trial) => setFormData((prev) => ({ ...prev, trial }))}
+              />
             </div>
           </div>
         )}
@@ -2416,7 +2384,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   );
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
-  const deleteProduct = useDeleteProduct();
   
   const [isCreating, setIsCreating] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -2437,6 +2404,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     lessonFormat: "",
     eventStartsAt: "",
     capacity: "",
+    maxBuyers: "",
+    trial: emptyTrial(),
     billingPeriod: "",
     title: "",
     headline: "",
@@ -2501,6 +2470,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       lessonFormat: "",
       eventStartsAt: "",
       capacity: "",
+      maxBuyers: "",
+      trial: emptyTrial(),
       billingPeriod: "",
       title: "",
       headline: "",
@@ -2802,6 +2773,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       lessonFormat: (product.lesson_format as LessonFormat) || "",
       eventStartsAt: eventLocal,
       capacity: product.capacity != null ? String(product.capacity) : "",
+      maxBuyers: product.max_buyers != null ? String(product.max_buyers) : "inf",
+      trial: trialFromProduct(product),
       billingPeriod: (product.billing_period as BillingPeriod) || "",
       title: product.title,
       headline: "",
@@ -2827,19 +2800,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trialCustomDays: firstOpt.trialCustomDays,
       pricingOptions: loadedOptions,
     });
-  };
-
-  const handleDelete = async () => {
-    if (!deletingProduct) return;
-
-    try {
-      await deleteProduct.mutateAsync(deletingProduct.id);
-      toast.success("Продукт удалён!");
-      setDeletingProduct(null);
-    } catch (error: any) {
-      console.error("Delete product error:", error);
-      toast.error(error?.message || "Ошибка при удалении продукта");
-    }
   };
 
   if (isLoading) {
@@ -2914,30 +2874,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation */}
-      <AlertDialog open={!!deletingProduct} onOpenChange={(open) => { if (!open) setDeletingProduct(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Удалить продукт?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Вы уверены, что хотите удалить "{deletingProduct?.title}"? Это действие нельзя отменить.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={handleDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {deleteProduct.isPending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                t("delete")
-              )}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteProductDialog product={deletingProduct} onClose={() => setDeletingProduct(null)} />
 
       {/* Products List */}
       <div className="space-y-3">
@@ -2989,6 +2926,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                         {visibilityState(product) === "private"
                           ? t("visibilityPrivate")
                           : t("visibilityPaused")}
+                      </span>
+                    )}
+                    {(product as Product).sales_closed && (
+                      <span className={`bg-muted text-muted-foreground px-2 py-0.5 rounded-full ${isMobile ? "text-[10px]" : "text-xs"}`}>
+                        {t("salesClosedBadge")}
                       </span>
                     )}
                     {product.has_schedule && (

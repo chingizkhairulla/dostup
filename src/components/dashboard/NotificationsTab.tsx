@@ -12,6 +12,7 @@ import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePur
 import { buildPaymentReminders, type PaymentReminderItem } from "@/lib/paymentReminders";
 import { format, formatDistanceToNow } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
+import { AppNotificationCard, useAppNotifications, type AppNotification } from "@/components/notifications/AppNotificationsList";
 
 interface BookingCancellation {
   id: string;
@@ -249,6 +250,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
 
   const locale = { en: enUS, kk, ru }[language];
 
+  const { data: appNotifications = [] } = useAppNotifications("buyer", !!user);
+
   const isLoading = loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
 
   if (isLoading) {
@@ -266,6 +269,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     | { type: "material_unlock"; date: string; data: MaterialUnlock }
     | { type: "reschedule_rejected"; date: string; data: RejectedReschedule }
     | { type: "incoming_reschedule"; date: string; data: IncomingReschedule }
+    | { type: "app"; date: string; data: AppNotification }
     | { type: "payment_reminder"; date: string; data: PaymentReminderItem };
 
   const allNotifications: NotificationItem[] = [
@@ -274,6 +278,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     ...materialUnlocks.map(u => ({ type: "material_unlock" as const, date: u.unlocked_at, data: u })),
     ...rejectedReschedules.map(r => ({ type: "reschedule_rejected" as const, date: r.responded_at, data: r })),
     ...incomingReschedules.map(r => ({ type: "incoming_reschedule" as const, date: r.created_at, data: r })),
+    ...appNotifications.map(n => ({ type: "app" as const, date: n.created_at, data: n })),
     ...paymentReminders.map(r => ({ type: "payment_reminder" as const, date: r.triggerDate, data: r })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
@@ -302,6 +307,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
       ) : (
         <div className="space-y-3">
           {allNotifications.map((item) => {
+            if (item.type === "app") return <AppNotificationCard key={`app-${item.data.id}`} item={item.data} />;
             if (item.type === "payment_reminder") {
               const reminder = item.data as PaymentReminderItem;
               const dueText =

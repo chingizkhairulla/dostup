@@ -6,6 +6,7 @@ import type { Product, ProductPricingOption } from "@/hooks/useProducts";
 import type { CatalogCategory } from "@/lib/catalog";
 
 import { serializeKaspiFields } from "./paymentMethods";
+import { trialPayload } from "./productPayload";
 
 const INTERVAL_DAYS: Record<string, number> = {
   "7d": 7,
@@ -146,8 +147,8 @@ export function draftToPreviewProduct(
     payment_type: paid ? primary.paymentType : "one_time",
     recurring_interval:
       paid && primary.paymentType === "recurring" ? primary.recurringInterval : null,
-    has_free_trial: paid ? primary.hasFreeTrial : false,
-    trial_days: paid ? trialDays(primary) : null,
+    // The trial is one for the whole product, so the preview shows the same button as the storefront.
+    ...trialPayload(form),
     pricing_options: paid ? options.map(toPricingOption) : [],
     preview_placeholders: placeheld,
   };

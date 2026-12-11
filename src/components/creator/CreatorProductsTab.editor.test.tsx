@@ -184,7 +184,8 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(document.getElementById("title") as HTMLElement, "SAT Preparation");
   // The category is filled in by the form itself shortly after a title appears.
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-  await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+  await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+  await user.click(screen.getByRole("button", { name: "Без ограничений" }));
   await user.click(screen.getByRole("button", { name: "Ссылка" }));
   const linkInput = (await waitFor(() => {
     const el = document.querySelector<HTMLInputElement>("input[id^='kaspi-link-']");
@@ -428,6 +429,7 @@ describe("a new product is created only by «Создать»", () => {
       category_id: CATEGORY_ID,
       subcategory_id: SUBCATEGORY_ID,
       is_active: true, is_published: false,
+      max_buyers: null,
     });
     expect(toastFn).toHaveBeenCalledWith(expect.stringMatching(/приватный/));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

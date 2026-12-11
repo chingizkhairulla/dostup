@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -77,9 +78,19 @@ interface CreatorPendingPaymentsProps {
   mode?: "actions" | "link";
   onOpenUsers?: () => void;
   selectedProductId?: string;
+  /** Requests to pay after a trial in the same pending list. */
+  extra?: ReactNode;
+  extraCount?: number;
 }
 
-export default function CreatorPendingPayments({ creatorName, mode = "actions", onOpenUsers, selectedProductId }: CreatorPendingPaymentsProps) {
+export default function CreatorPendingPayments({
+  creatorName,
+  mode = "actions",
+  onOpenUsers,
+  selectedProductId,
+  extra,
+  extraCount = 0,
+}: CreatorPendingPaymentsProps) {
   const { t, language } = useLanguage();
   const queryClient = useQueryClient();
   const { data: pendingPurchases = [], isLoading } = useCreatorPendingPurchases(creatorName);
@@ -167,12 +178,14 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
     onError: () => toast.error(language === "ru" ? "Ошибка при отклонении" : "Қабылдамау қатесі"),
   });
 
-  if (isLoading || displayedPurchases.length === 0) return null;
+  const displayedCount = displayedPurchases.length + extraCount;
+  if ((isLoading && extraCount === 0) || displayedCount === 0) return null;
 
   return (
     <div className="space-y-3">
       <button
         type="button"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
         className="flex items-center justify-between w-full py-1 text-left transition-colors cursor-pointer"
       >
@@ -183,7 +196,7 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
           </h2>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">{displayedPurchases.length} {t("total")}</span>
+          <span className="text-sm text-muted-foreground">{displayedCount} {t("total")}</span>
           <ChevronDown
             className={cn(
               "w-4 h-4 text-muted-foreground transition-transform duration-200",
@@ -328,6 +341,7 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
               </CardContent>
             </Card>
           ))}
+          {extra}
         </>
       )}
 

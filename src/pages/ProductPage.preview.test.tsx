@@ -162,14 +162,20 @@ describe("bottom purchase bar", () => {
     expect(screen.getAllByRole("button",{name:"Купить"})).toHaveLength(1);
     expect(container.querySelector("aside")).toBeNull();
   });
-  it("updates the price and trial when the payment option changes", () => {
+  it("updates the price when the payment option changes", () => {
     renderPage(<ProductPage isPreview previewProduct={{...product,pricing_options:options}} />);
     const bar=screen.getByTestId("purchase-bar");
     expect(within(bar).getByRole("option",{name:/навсегда/})).toBeInTheDocument();
     expect(bar.textContent).toContain("49");
     fireEvent.change(screen.getByRole("combobox",{name:"Вариант доступа"}),{target:{value:"month"}});
     expect(within(bar).getByText(/15\s*000/, { selector: "p" })).toBeInTheDocument();
-    expect(within(bar).getByRole("button",{name:/Попробовать бесплатно \(7/})).toBeInTheDocument();
+  });
+  it("shows the product's free trial in place of «Купить», whatever the payment option", () => {
+    renderPage(<ProductPage isPreview previewProduct={{...product,pricing_options:options,has_free_trial:true,trial_mode:"period",trial_days:7}} />);
+    const bar=screen.getByTestId("purchase-bar");
+    expect(within(bar).getByRole("button",{name:"Получить пробный доступ"})).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox",{name:"Вариант доступа"}),{target:{value:"month"}});
+    expect(within(bar).getByRole("button",{name:"Получить пробный доступ"})).toBeInTheDocument();
   });
   it("replaces purchase with the seller message for a paused product", () => {
     renderPage(<ProductPage isPreview previewProduct={{...product,is_paused:true,paused_message:"Новый поток скоро"}} />);

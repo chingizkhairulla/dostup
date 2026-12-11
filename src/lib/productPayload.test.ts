@@ -4,6 +4,7 @@ import type {
   ProductMediaItem,
 } from "@/components/creator/CreatorProductsTab";
 import type { CatalogCategory } from "@/lib/catalog";
+import { emptyTrial } from "@/components/creator/TrialSettings";
 import type { PricingOptionFormItem } from "@/lib/pricingOptions";
 import {
   buildCommonPayload,
@@ -38,6 +39,8 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     lessonFormat: "",
     eventStartsAt: "",
     capacity: "",
+    maxBuyers: "inf",
+    trial: emptyTrial(),
     billingPeriod: "",
     title: "SAT Preparation",
     headline: "Интенсив",
@@ -210,29 +213,25 @@ describe("buildCommonPayload matches what create and update used to send", () =>
     expect(custom(0)).toBe(30);
   });
 
-  it.each([
-    ["3", 3],
-    ["7", 7],
-    ["30", 30],
-  ] as const)("trial preset %s → %i days", (preset, days) => {
-    const p = buildCommonPayload(
-      form({ pricingOptions: [option({ hasFreeTrial: true, trialPreset: preset })] }),
-      categories,
-    );
-    expect(p.has_free_trial).toBe(true);
-    expect(p.trial_days).toBe(days);
+  it("trial is one for the whole product and keeps only a text of the seller's own", () => {
+    const p = (trial: Partial<ReturnType<typeof emptyTrial>>, isPaid = true) =>
+      buildCommonPayload(form({ isPaid, trial: { ...emptyTrial(), ...trial } }), categories);
+    expect(p({ enabled: true, mode: "period", days: 14 })).toMatchObject({
+      has_free_trial: true, trial_mode: "period", trial_days: 14, trial_button_text: null,
+    });
+    expect(p({ enabled: true, mode: "lesson", texts: { lesson: "Пробный урок", period: "" } })).toMatchObject({
+      has_free_trial: true, trial_mode: "lesson", trial_days: null, trial_button_text: "Пробный урок",
+    });
+    expect(p({ enabled: true, mode: "period" }, false)).toMatchObject({ has_free_trial: false, trial_mode: null });
   });
 
-  it("custom trial uses the custom length, falling back to 7", () => {
-    const trial = (days: number) =>
-      buildCommonPayload(
-        form({
-          pricingOptions: [option({ hasFreeTrial: true, trialPreset: "custom", trialCustomDays: days })],
-        }),
-        categories,
-      ).trial_days;
-    expect(trial(21)).toBe(21);
-    expect(trial(0)).toBe(7);
+  it("max buyers: a number, null for no limit; not chosen stops the save", () => {
+    expect(buildCommonPayload(form({ maxBuyers: "12" }), categories).max_buyers).toBe(12);
+    expect(buildCommonPayload(form({ maxBuyers: "inf" }), categories).max_buyers).toBeNull();
+    expect(validateProductForm(form({ maxBuyers: "" }))).toBe("Укажите максимальное число покупателей");
+    expect(validateProductForm(form({ trial: { ...emptyTrial(), enabled: true, mode: "period", days: 0 } }))).toBe(
+      "Укажите длительность пробного",
+    );
   });
 
   it("free product: zero price, one-time, no options, no trial", () => {

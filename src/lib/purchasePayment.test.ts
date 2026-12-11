@@ -56,6 +56,18 @@ test("one-time purchases: forever, seller end date, trial", () => {
   assert.equal(row("c").payment.kind, "trial");
 });
 
+test("a trial lesson without an end date stays distinct from a paid purchase", () => {
+  const rows = buildPurchaseRows([
+    { product_id: "active", created_at: inDays(-5), amount: 0, is_trial: true, trial_ends_at: null },
+    { product_id: "ended", created_at: inDays(-5), amount: 0, is_trial: true, trial_ends_at: inDays(-1), has_access: false },
+  ], [], now);
+
+  assert.deepEqual(rows[0].access, { kind: "trial" });
+  assert.deepEqual(rows[0].payment, { kind: "trial", end: null });
+  assert.deepEqual(rows[1].access, { kind: "trialEnded" });
+  assert.equal(rows[1].payment.kind, "trial");
+});
+
 test("a period product shows its days and can be paid again, the newest row decides", () => {
   const rows = buildPurchaseRows(
     [

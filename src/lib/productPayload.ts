@@ -12,6 +12,7 @@ import {
 } from "@/lib/pricingOptions";
 
 import { serializeKaspiFields, filledPaymentMethods, isValidCardNumber } from "./paymentMethods";
+import { isDefaultTrialText } from "@/components/creator/TrialSettings";
 
 // The fallback option needs a fixed id: a random one would make every call
 // produce a different payload, so saveKey() would never settle and the
@@ -45,6 +46,27 @@ export function buildTaxonomyPayload(form: ProductDraftFormData, categories: Cat
   };
 }
 
+/** null = no limit, a number = the limit, undefined = not chosen yet (the field is required). */
+export function parseMaxBuyers(value: string | undefined): number | null | undefined {
+  if (value === "inf") return null;
+  const n = Number(value);
+  return value && Number.isInteger(n) && n >= 1 ? n : undefined;
+}
+
+/** Product fields of "Бесплатный пробный" (one for the whole product); a free product has no trial. */
+export function trialPayload(form: ProductDraftFormData) {
+  const { trial } = form;
+  const on = Boolean(form.isPaid && trial?.enabled);
+  const text = on ? trial.texts[trial.mode] ?? "" : "";
+  return {
+    has_free_trial: on,
+    trial_mode: on ? trial.mode : null,
+    trial_days: on && trial.mode === "period" ? trial.days : null,
+    // The default text is not stored: each visitor then sees it in their own language.
+    trial_button_text: on && !isDefaultTrialText(text) ? text.trim() || null : null,
+  };
+}
+
 function paymentDetailsMissing(opt: PricingOptionFormItem): boolean {
   if (opt.paymentType === "recurring" && !opt.recurringInterval) return true;
   const filled = filledPaymentMethods(opt);
@@ -64,6 +86,7 @@ export function validateProductForm(form: ProductDraftFormData): string | null {
   if (!form.title?.trim() || taxonomyError) {
     return taxonomyError || "Заполните обязательные поля";
   }
+  if (parseMaxBuyers(form.maxBuyers) === undefined) return "Укажите максимальное число покупателей";
   if (form.isPaid) {
     const options = form.pricingOptions ?? [];
     if (options.length === 0) return "Заполните обязательные поля";
@@ -71,6 +94,9 @@ export function validateProductForm(form: ProductDraftFormData): string | null {
       return "Укажите цену для всех вариантов оплаты";
     }
     if (options.some(paymentDetailsMissing)) return "Заполните обязательные поля";
+    if (form.trial?.enabled && form.trial.mode === "period" && !(form.trial.days >= 1)) {
+      return "Укажите длительность пробного";
+    }
   }
   return null;
 }
@@ -105,9 +131,9 @@ export function buildCommonPayload(form: ProductDraftFormData, categories: Catal
     payment_type: paid ? primary.paymentType : "one_time",
     recurring_interval: paid && primary.paymentType === "recurring" ? primary.recurringInterval : null,
     access_duration_days: paid ? accessDaysFor(primary) : null,
-    has_free_trial: paid ? primary.hasFreeTrial : false,
-    trial_days: paid ? trialDaysFor(primary) : null,
+    ...trialPayload(form),
     pricing_options: paid ? options.map(serializeOption) : [],
+    max_buyers: parseMaxBuyers(form.maxBuyers) ?? null,
     faq: (form.faq || [])
       .filter((it) => (it?.question || "").trim() || (it?.answer || "").trim())
       .map((it) => ({ question: (it?.question || "").trim(), answer: (it?.answer || "").trim() })),
