@@ -6,15 +6,11 @@ export interface MaterialFileDraft {
   id: string;
   file: File;
   title: string;
-  allowDownload: boolean;
-  scheduled: boolean;
-  availableAt: string;
-  uploadedUrl?: string;
 }
 
 export interface MaterialAddDraft {
   files: MaterialFileDraft[];
-  link: { title: string; url: string; scheduled: boolean; availableAt: string };
+  link: { title: string; url: string };
   text: { title: string; content: string };
   folder: { title: string };
 }
@@ -22,7 +18,7 @@ export interface MaterialAddDraft {
 export function emptyMaterialAddDraft(): MaterialAddDraft {
   return {
     files: [],
-    link: { title: '', url: '', scheduled: false, availableAt: '' },
+    link: { title: '', url: '' },
     text: { title: '', content: '' },
     folder: { title: '' },
   };
@@ -40,12 +36,20 @@ interface MaterialAddition {
     allow_view?: boolean;
     allow_download?: boolean;
     teacher_allow_download?: boolean;
+    show_on_trial?: boolean;
     available_at?: string | null;
   };
 }
 
 /** Validate the whole draft before uploading anything, including hidden tabs. */
-export function planMaterialAdditions(draft: MaterialAddDraft): MaterialAddition[] {
+export interface MaterialAddSettings {
+  allowDownload: boolean;
+  trial: boolean;
+  scheduled: boolean;
+  date: string;
+}
+
+export function planMaterialAdditions(draft: MaterialAddDraft, settings: MaterialAddSettings): MaterialAddition[] {
   const additions: MaterialAddition[] = draft.files.map(file => ({
     draftId: file.id,
     file,
@@ -54,9 +58,8 @@ export function planMaterialAdditions(draft: MaterialAddDraft): MaterialAddition
       type: 'file',
       file_size: file.file.size,
       allow_view: true,
-      allow_download: file.allowDownload,
+      allow_download: settings.allowDownload,
       teacher_allow_download: false,
-      available_at: scheduledMaterialDate(file.scheduled, file.availableAt),
     },
   }));
   if (draft.link.title.trim() || draft.link.url.trim()) {
@@ -73,17 +76,23 @@ export function planMaterialAdditions(draft: MaterialAddDraft): MaterialAddition
       draftId: 'link',
       material: {
         title: draft.link.title.trim() || url, type: 'link', file_url: url,
-        available_at: scheduledMaterialDate(draft.link.scheduled, draft.link.availableAt),
       },
     });
   }
   if (draft.text.title.trim() || draft.text.content.trim()) {
     const content = draft.text.content.trim();
     if (!content) throw new Error('Введите текст');
-    additions.push({ draftId: 'text', material: { title: draft.text.title.trim() || content.slice(0, 80), type: 'text', content } });
+    additions.push({ draftId: 'text', material: { title: draft.text.title.trim(), type: 'text', content } });
   }
   if (draft.folder.title.trim()) {
     additions.push({ draftId: 'folder', material: { title: draft.folder.title.trim(), type: 'folder' } });
+  }
+  if (additions.length) {
+    const availableAt = scheduledMaterialDate(settings.scheduled, settings.date);
+    for (const { material } of additions) {
+      material.available_at = availableAt;
+      material.show_on_trial = settings.trial;
+    }
   }
   return additions;
 }

@@ -230,11 +230,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
               <Row
                 icon={CalendarClock}
                 label={t("buyerNextPayment")}
-                aside={
-                  urgency === "forever" || (!end && urgency !== "closed") ? null : (
-                    <UrgencyBadge purchase={purchase} />
-                  )
-                }
+                aside={end ? <UrgencyBadge purchase={purchase} /> : null}
               >
                 {end ? (
                   <span>{fmt(end)}</span>

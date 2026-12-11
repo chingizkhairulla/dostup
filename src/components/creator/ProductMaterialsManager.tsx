@@ -32,7 +32,7 @@ import { requestMaterialToken, buildProxyUrl } from "@/lib/materialToken";
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { localMaterialDateTime, scheduledMaterialDate } from "@/lib/materialDraft";
   import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
   import {
@@ -369,6 +369,7 @@ interface FormData {
      onClose();
    };
 
+   const [settingsTarget, setSettingsTarget] = useState<HTMLSpanElement | null>(null);
    const addingMode = mode === "add" || isAdding;
 
    return (
@@ -385,14 +386,17 @@ interface FormData {
             ? "flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl min-w-0 flex-col overflow-hidden rounded-lg p-4 sm:w-[95vw] sm:p-6"
             : "max-w-3xl sm:w-[95vw]"}
         >
-           <Tooltip><TooltipTrigger asChild>
-             <Button type="button" variant="ghost" size="icon" aria-label="Закрыть окно" disabled={isUploading} onClick={closeWindow} className="absolute right-3 top-3 h-8 w-8 min-h-0"><X className="h-4 w-4" /></Button>
-           </TooltipTrigger><TooltipContent side="left" align="start" sideOffset={8}>Изменения не сохранятся</TooltipContent></Tooltip>
+           <div className="group absolute right-3 top-3 z-10">
+             <Button type="button" variant="ghost" size="icon" aria-label="Закрыть окно" disabled={isUploading}
+               onClick={closeWindow} className="h-8 w-8 min-h-0 hover:bg-primary/15 hover:text-primary"><X className="h-4 w-4" /></Button>
+             {addingMode && !isUploading && <span className="pointer-events-none absolute right-full top-1/2 mr-2 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-popover px-2 py-1 text-xs shadow-md group-hover:block">Изменения не сохранятся</span>}
+           </div>
            <DialogHeader>
               <DialogTitle className="flex items-center gap-2 pr-8">
                 {addingMode
                   ? (language === "kk" ? "Материал қосу" : "Добавить материалы")
                   : (language === "kk" ? "Материалдарды өңдеу" : "Редактировать материалы")}
+                {addingMode && <span ref={setSettingsTarget} className="inline-flex" />}
               </DialogTitle>
            </DialogHeader>
  
@@ -501,7 +505,7 @@ interface FormData {
  
              {/* Add form */}
              {isAdding && (
-               <MaterialAddForm productId={productId} parentId={addTargetFolderId} materials={allMaterials}
+               <MaterialAddForm productId={productId} parentId={addTargetFolderId} materials={allMaterials} settingsTarget={settingsTarget}
                  onBusyChange={setIsUploading} onComplete={() => { setIsAdding(false); if (mode === "add") onClose(); }} />
              )}
  

@@ -7,28 +7,43 @@ interface UploadOptions {
   publicKey: string;
   credentials: Record<string, unknown>;
   onProgress?: (progress: number) => void;
+  signal?: AbortSignal;
   fetcher?: typeof fetch;
   putFile?: typeof putMaterialFile;
 }
 
-export function putMaterialFile(url: string, file: File, onProgress?: (progress: number) => void): Promise<void> {
+function sendMaterialBody(
+  url: string,
+  method: 'PUT' | 'POST',
+  body: File | FormData,
+  headers: Record<string, string>,
+  onProgress?: (progress: number) => void,
+  signal?: AbortSignal,
+): Promise<XMLHttpRequest> {
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const xhr = new XMLHttpRequest();
     xhr.upload.addEventListener('progress', event => {
-      if (event.lengthComputable) onProgress?.(Math.round(event.loaded / event.total * 100));
+      if (event.lengthComputable && event.total > 0) onProgress?.(Math.min(99, Math.floor(event.loaded * 100 / event.total)));
     });
-    xhr.addEventListener('load', () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error(`Хранилище отклонило загрузку (код ${xhr.status}). Попробуйте ещё раз.`));
-    });
-    xhr.addEventListener('error', () => reject(new MaterialNetworkError('Не удалось загрузить файл напрямую в хранилище')));
+    xhr.addEventListener('load', () => resolve(xhr));
+    xhr.addEventListener('error', () => reject(new MaterialNetworkError('Не удалось подключиться к хранилищу')));
     xhr.addEventListener('timeout', () => reject(new MaterialNetworkError('Хранилище не ответило вовремя')));
     xhr.addEventListener('abort', () => reject(new Error('Загрузка файла прервана')));
-    xhr.open('PUT', url);
-    // This is the MIME type supplied when requesting the upload address.
-    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-    xhr.send(file);
+    xhr.open(method, url);
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    const abort = () => xhr.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    xhr.addEventListener('loadend', () => signal?.removeEventListener('abort', abort));
+    xhr.send(body);
   });
+}
+
+export async function putMaterialFile(url: string, file: File, onProgress?: (progress: number) => void, signal?: AbortSignal): Promise<void> {
+  const xhr = await sendMaterialBody(url, 'PUT', file, { 'Content-Type': file.type || 'application/octet-stream' }, onProgress, signal);
+  if (xhr.status < 200 || xhr.status >= 300) {
+    throw new Error(`Хранилище отклонило загрузку (код ${xhr.status}). Попробуйте ещё раз.`);
+  }
 }
 
 async function readUploadResponse(response: Response): Promise<{ uploadUrl?: string; storagePath: string }> {
@@ -48,11 +63,11 @@ export async function uploadMaterialObject(file: File, options: UploadOptions): 
   const headers = { Authorization: `Bearer ${options.publicKey}`, apikey: options.publicKey };
   const body = { ...options.credentials, fileName: file.name, fileType: file.type || 'application/octet-stream' };
   const signed = await readUploadResponse(await fetcher(options.endpoint, {
-    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: options.signal,
   }));
   if (typeof signed.uploadUrl !== 'string' || !signed.uploadUrl.startsWith('https://')) throw new Error('Сервер не вернул адрес загрузки');
   try {
-    await (options.putFile ?? putMaterialFile)(signed.uploadUrl, file, options.onProgress);
+    await (options.putFile ?? putMaterialFile)(signed.uploadUrl, file, options.onProgress, options.signal);
     options.onProgress?.(100);
     return signed.storagePath;
   } catch (error) {
@@ -64,7 +79,15 @@ export async function uploadMaterialObject(file: File, options: UploadOptions): 
     for (const [key, value] of Object.entries(body)) if (value !== undefined && value !== null) form.append(key, String(value));
     form.append('storagePath', signed.storagePath);
     form.append('file', file);
-    const saved = await readUploadResponse(await fetcher(options.endpoint, { method: 'POST', headers, body: form }));
+    options.onProgress?.(0);
+    let response: Response;
+    if (options.onProgress && !options.fetcher) {
+      const xhr = await sendMaterialBody(options.endpoint, 'POST', form, headers, options.onProgress, options.signal);
+      response = new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status });
+    } else {
+      response = await fetcher(options.endpoint, { method: 'POST', headers, body: form, signal: options.signal });
+    }
+    const saved = await readUploadResponse(response);
     options.onProgress?.(100);
     return saved.storagePath;
   }
