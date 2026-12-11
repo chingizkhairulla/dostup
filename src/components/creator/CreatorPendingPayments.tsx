@@ -273,7 +273,7 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
                         <button
                           type="button"
                           disabled={loadingReceipt === purchase.latest_submission.id}
-                          className="shrink-0 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                          className="shrink-0 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer truncate"
                           onClick={() => void openReceipt(purchase.latest_submission!.id, purchase.user?.name)}
                         >
                           {loadingReceipt === purchase.latest_submission.id ? (
@@ -333,6 +333,7 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
 
       <MediaViewer
         align="center"
+        isReceipt
         light
         items={receiptView ? [{ kind: receiptView.kind, url: receiptView.url, name: receiptView.name }] : []}
         index={receiptView ? 0 : null}

@@ -26,6 +26,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useProduct, useProductProgram, type Product, type ProductProgramItem, type ProductPricingOption } from "@/hooks/useProducts";
+import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { formatPriceTenge, formatCatalogPrice, isBillingPeriod } from "@/lib/catalog";
@@ -175,10 +176,12 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const product = isPreview ? previewProduct : fetchedProduct;
   const isLoading = isPreview ? false : fetchedLoading;
   const { data: program = [] } = useProductProgram(isPreview ? undefined : product?.id);
+  const { productIds: accessibleProductIds } = useAccessibleProducts();
   const [switchBuyerOpen, setSwitchBuyerOpen] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
 
   const isSellerProfile = profileType === "creator" || profileType === "school";
+  const isOwned = !isSellerProfile && Boolean(user && product?.id && accessibleProductIds.includes(product.id));
 
   const purchaseBarRef = useRef<HTMLDivElement | null>(null);
   const [purchaseBarHeight, setPurchaseBarHeight] = useState(112);
@@ -602,32 +605,43 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
 
       {!isPreview && <PublicFooter />}
 
-
       <div ref={purchaseBarRef} data-testid="purchase-bar" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-0 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
         <PublicContainer>
           <div className="mx-auto w-full max-w-3xl space-y-3">
-            {product.pricing_options && product.pricing_options.length > 1 && (
-              <label className="flex min-w-0 items-center gap-3 text-sm">
-                <span className="sr-only sm:not-sr-only sm:shrink-0">Вариант доступа</span>
-                <select aria-label="Вариант доступа" value={activeOption?.id || ""} onChange={event => setSelectedOptionId(event.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-base focus-ring">
-                  {product.pricing_options.map(option => <option key={option.id} value={option.id}>{getOptionDisplay(option)}</option>)}
-                </select>
-              </label>
-            )}
-            {isPaused ? (
-              <BuyButton disabled pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} />
+            {isOwned ? (
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard/materials")}
+                className="h-12 w-full rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
+              >
+                {t("goToMaterials")}
+              </button>
             ) : (
               <>
-                {effectiveHasTrial && effectiveTrialDays && !trialInfo?.hasUsedTrial && (
-                  <Button type="button" variant="outline" className="min-h-11 w-full" disabled={activatingTrial} onClick={handleActivateTrial}>
-                    {activatingTrial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    {"Попробовать бесплатно (" + effectiveTrialDays + " дн.)"}
-                  </Button>
+                {product.pricing_options && product.pricing_options.length > 1 && (
+                  <label className="flex min-w-0 items-center gap-3 text-sm">
+                    <span className="sr-only sm:not-sr-only sm:shrink-0">Вариант доступа</span>
+                    <select aria-label="Вариант доступа" value={activeOption?.id || ""} onChange={event => setSelectedOptionId(event.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-base focus-ring">
+                      {product.pricing_options.map(option => <option key={option.id} value={option.id}>{getOptionDisplay(option)}</option>)}
+                    </select>
+                  </label>
                 )}
-                <div className="flex items-center gap-4">
-                  <p className="shrink-0 text-xl font-bold tabular-nums text-foreground sm:text-2xl">{priceLabel}</p>
-                  <div className="min-w-0 flex-1"><BuyButton disabled={false} pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} /></div>
-                </div>
+                {isPaused ? (
+                  <BuyButton disabled pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} />
+                ) : (
+                  <>
+                    {effectiveHasTrial && effectiveTrialDays && !trialInfo?.hasUsedTrial && (
+                      <Button type="button" variant="outline" className="min-h-11 w-full" disabled={activatingTrial} onClick={handleActivateTrial}>
+                        {activatingTrial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        {"Попробовать бесплатно (" + effectiveTrialDays + " дн.)"}
+                      </Button>
+                    )}
+                    <div className="flex items-center gap-4">
+                      <p className="shrink-0 text-xl font-bold tabular-nums text-foreground sm:text-2xl">{priceLabel}</p>
+                      <div className="min-w-0 flex-1"><BuyButton disabled={false} pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} /></div>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
