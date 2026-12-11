@@ -14,6 +14,7 @@ import { useCreatorPendingPurchases } from "@/components/creator/CreatorPendingP
 import { useLanguage } from "@/contexts/LanguageContext";
 import AppHeader from "@/components/layout/AppHeader";
 import AppShell from "@/components/layout/BuyerAppShell";
+import PublicFooter from "@/components/layout/PublicFooter";
 import {
   HeaderAccountControl,
   HeaderNotificationsButton,
@@ -267,7 +268,7 @@ const CreatorDashboard = () => {
     <div
       className={cn(
         "bg-background",
-        isMessages ? "flex h-[100dvh] flex-col overflow-hidden" : "min-h-screen",
+        isMessages ? "flex h-[100dvh] flex-col overflow-hidden" : "flex min-h-screen flex-col",
         isMobile && (isMessages ? "pb-[calc(4rem+env(safe-area-inset-bottom))]" : "pb-20"),
       )}
     >
@@ -285,7 +286,11 @@ const CreatorDashboard = () => {
       {/* The messenger runs edge to edge and owns its own scrolling. */}
       <main
         className={
-          isMessages ? "min-h-0 flex-1" : isMobile ? "px-4 py-6" : "mx-auto w-full max-w-5xl px-6 py-6"
+          isMessages
+            ? "min-h-0 flex-1"
+            : isMobile
+              ? "flex-1 px-4 py-6"
+              : "mx-auto w-full max-w-5xl flex-1 px-6 py-6"
         }
       >
           {activeTab === "products" && (
@@ -323,6 +328,8 @@ const CreatorDashboard = () => {
             </div>
           )}
         </main>
+
+      {!isMessages && <PublicFooter />}
 
       <NotificationsDialog
         open={notificationsOpen}
