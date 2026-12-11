@@ -48,8 +48,8 @@ interface Props {
 }
 
 /**
- * Author's messenger: one channel per product on the left, the support thread under
- * personal chats, and the open channel with its composer on the right.
+ * Author's messenger: one channel per product and the personal chats with buyers on the left,
+ * the open chat with its composer on the right. Support lives behind its own header button.
  */
 const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }: Props) => {
   const { t } = useLanguage();
@@ -118,7 +118,7 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
           ...products
             .filter((p) => contacts.some((c) => c.active && c.product_ids.includes(p.id)))
             .map((p) => ({ key: p.id, label: p.title })),
-          ...(contacts.some((c) => !c.active) ? [{ key: "inactive", label: t("messagesFilterInactive") }] : []),
+          ...(contacts.some((c) => !c.active) ? [{ key: "inactive", label: t("messagesFilterInactive"), full: true }] : []),
         ],
         items: [
           {
@@ -142,6 +142,7 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
               filterKeys: c.active ? ["all", ...c.product_ids] : ["inactive"],
             })),
         ],
+        emptyText: t("messagesNoDirect"),
       },
     ],
     [channels, supportUnread, t, contacts, products, productTitles],
@@ -251,6 +252,17 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
       <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground">
         {openContact?.avatar_url ? (
           <img src={openContact.avatar_url} alt="" className="h-full w-full object-cover" />
+        ) : isSupport ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <DostupMark className="h-9 w-9" />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-semibold text-foreground">{t("messagesSupport")}</span>
+                <BadgeCheck className="h-4 w-4 shrink-0 text-[#FF6B00]" strokeWidth={2} />
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">{t("messagesSupportSubtitle")}</span>
+            </span>
+          </div>
         ) : (
           (openContact?.name ?? "•").charAt(0).toUpperCase()
         )}
@@ -260,17 +272,6 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
         <span className="block truncate text-xs text-muted-foreground">
           {openContact && !openContact.active ? t("messagesFilterInactive") : productTitles(openContact?.product_ids ?? [])}
         </span>
-      </span>
-    </div>
-  ) : isSupport ? (
-    <div className="flex min-w-0 items-center gap-3">
-      <DostupMark className="h-9 w-9" />
-      <span className="min-w-0">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-semibold text-foreground">{t("messagesSupport")}</span>
-          <BadgeCheck className="h-4 w-4 shrink-0 text-[#FF6B00]" strokeWidth={2} />
-        </span>
-        <span className="block truncate text-xs text-muted-foreground">{t("messagesSupportSubtitle")}</span>
       </span>
     </div>
   ) : (

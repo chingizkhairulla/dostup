@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import MediaViewer from "@/components/media/MediaViewer";
 import { cn } from "@/lib/utils";
 
-import { getMockPendingPurchases, setDemoDecision } from "@/lib/mockBuyersData";
+import { getDemoAselPendingPurchase, getMockPendingPurchases, setDemoDecision } from "@/lib/mockBuyersData";
 
 export type CreatorPendingPurchase = {
   id: string;
@@ -60,7 +60,10 @@ export function useCreatorPendingPurchases(creatorName: string | null) {
           product: products.find((p) => p.id === purchase.product_id) || purchase.product || { title: "Unknown" },
         }));
 
-      if (realPending.length > 0) return realPending;
+      if (realPending.length > 0) {
+        const asel = getDemoAselPendingPurchase(products);
+        return asel ? [asel, ...realPending] : realPending;
+      }
       return getMockPendingPurchases(products);
     },
     enabled: !!creatorName,
@@ -214,10 +217,16 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
                       {purchase.user?.name || t("student")}
                     </h3>
                     <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground truncate">
+                      {!selectedProductId && purchase.product?.title && (
+                        <>
+                          <span className="truncate">{purchase.product.title}</span>
+                          <span className="shrink-0">·</span>
+                        </>
+                      )}
                       <span className="shrink-0 text-warning font-medium">{formatPriceTenge(Number(purchase.amount))}</span>
                       <span className="shrink-0">·</span>
                       {purchase.latest_submission?.id ? (
-                        <span className="text-xs text-muted-foreground">{t("viewReceipt")}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{t("viewReceipt")}</span>
                       ) : (
                         <span className="text-xs text-destructive font-medium whitespace-nowrap">
                           {language === "ru" ? "Чек ещё не прикреплён" : "Чек әлі тіркелмеген"}
@@ -252,13 +261,19 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
                       {purchase.user?.name || t("student")}
                     </h4>
                     <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground truncate">
+                      {!selectedProductId && purchase.product?.title && (
+                        <>
+                          <span className="truncate">{purchase.product.title}</span>
+                          <span className="shrink-0">·</span>
+                        </>
+                      )}
                       <span className="shrink-0 text-success font-medium">{formatPriceTenge(Number(purchase.amount))}</span>
                       <span className="shrink-0">·</span>
                       {purchase.latest_submission?.id ? (
                         <button
                           type="button"
                           disabled={loadingReceipt === purchase.latest_submission.id}
-                          className="text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer truncate"
+                          className="shrink-0 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer truncate"
                           onClick={() => void openReceipt(purchase.latest_submission!.id, purchase.user?.name)}
                         >
                           {loadingReceipt === purchase.latest_submission.id ? (

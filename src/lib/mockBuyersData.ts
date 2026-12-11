@@ -29,11 +29,32 @@ export function setDemoDecision(purchaseId: string, decision: "approved" | "reje
   }
 }
 
+export function getDemoAselPendingPurchase(products: MockProduct[]) {
+  const decisions = getDemoDecisions();
+  if (decisions["demo-pending-asel"]) return null;
+  const prod = products[0] || { id: "demo-p-1", title: "Курс по веб-разработке" };
+  return {
+    id: "demo-pending-asel",
+    amount: 15000,
+    status: "pending",
+    created_at: new Date(Date.now() - 3600 * 1000).toISOString(),
+    product_id: prod.id,
+    product: prod,
+    user: { id: "demo-user-asel", name: "Асель Жумабаева", phone: "+7 701 345 67 89" },
+    latest_submission: {
+      id: "demo-submission-asel",
+      verification_status: "manual_review",
+    },
+  };
+}
+
 export function getMockPendingPurchases(products: MockProduct[]) {
   const decisions = getDemoDecisions();
   const prods = products.length > 0 ? products : [{ id: "demo-p-1", title: "Курс по веб-разработке" }];
 
   const all: any[] = [];
+  const asel = getDemoAselPendingPurchase(prods);
+  if (asel) all.push(asel);
   prods.forEach((prod, pIdx) => {
     all.push(
       {

@@ -7,7 +7,7 @@ import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import AppHeader from "@/components/layout/AppHeader";
 import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
-import { HeaderAccountControl, HeaderNotificationsButton } from "@/components/layout/HeaderControls";
+import { HeaderAccountControl, HeaderNotificationsButton, HeaderSupportButton } from "@/components/layout/HeaderControls";
 import NotificationsTab from "@/components/dashboard/NotificationsTab";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import HomeTab from "@/components/dashboard/HomeTab";
@@ -17,6 +17,8 @@ import MaterialsTab from "@/components/dashboard/MaterialsTab";
 import ScheduleTab from "@/components/dashboard/ScheduleTab";
 import MaterialsProtectionNotice from "@/components/materials/MaterialsProtectionNotice";
 import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
+import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePurchases";
+import { buildPaymentReminders } from "@/lib/paymentReminders";
 import { useRealtimeStudentNotifications } from "@/hooks/useRealtimeStudentNotifications";
 import { useFCMRegistration } from "@/hooks/useFCMRegistration";
 import { setAppBadge, clearAppBadge } from "@/lib/appBadge";
@@ -71,8 +73,6 @@ const Dashboard = () => {
     },
     enabled: !!user?.id,
   });
-
-  const { productIds: accessibleProductIds } = useAccessibleProducts();
 
   const { data: cancellations = [] } = useQuery({
     queryKey: ["student-cancellations-count", user?.id],
@@ -157,6 +157,26 @@ const Dashboard = () => {
     enabled: !!user?.id,
   });
 
+  const { data: subscriptions = [] } = useSimpleSubscriptions();
+  const { data: myPurchases = [] } = useSimplePurchases();
+  const { data: pendingProductIds = [] } = useQuery({
+    queryKey: ["student-pending-product-ids", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [] as string[];
+      const data = await invokeApi<{ purchases: { product_id: string }[] }>("checkout", {
+        action: "list_my_purchases",
+        ...studentCreds(),
+        status: "pending",
+      });
+      return [...new Set((data.purchases ?? []).map((p) => p.product_id))];
+    },
+    enabled: !!user?.id,
+  });
+  const paymentReminders = useMemo(
+    () => buildPaymentReminders(subscriptions, myPurchases, pendingProductIds),
+    [subscriptions, myPurchases, pendingProductIds],
+  );
+
   const newNotificationsCount = useMemo(() => {
     const compareDate = lastViewedAt || new Date(Date.now() - 24 * 60 * 60 * 1000);
     const newCancellations = cancellations.filter((c) => new Date(c.cancelled_at) > compareDate).length;
@@ -164,8 +184,9 @@ const Dashboard = () => {
     const newUnlocks = materialUnlocks.filter((u) => new Date(u.unlocked_at) > compareDate).length;
     const newRejections = rejectedReschedules.filter((r) => r.responded_at && new Date(r.responded_at) > compareDate).length;
     const newIncoming = incomingReschedules.filter((r) => r.created_at && new Date(r.created_at) > compareDate).length;
-    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming;
-  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, lastViewedAt]);
+    const newPaymentReminders = paymentReminders.filter((r) => new Date(r.triggerDate) > compareDate).length;
+    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming + newPaymentReminders;
+  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, paymentReminders, lastViewedAt]);
 
   useRealtimeStudentNotifications(user?.id, !!user, newNotificationsCount, purchasedProductIds);
 
@@ -231,6 +252,7 @@ const Dashboard = () => {
         )}
       >
         <AppHeader>
+          <HeaderSupportButton mobileNav={(close) => <BuyerMobileNav onNavigate={close} />} />
           <HeaderNotificationsButton
             active={notificationsOpen}
             count={newNotificationsCount}
@@ -252,7 +274,7 @@ const Dashboard = () => {
           ) : buyerSection === "materials" ? (
             <MaterialsTab />
           ) : (
-            <HomeTab onBrowseCourses={() => navigate("/")} />
+            <HomeTab />
           )}
         </main>
       </div>
@@ -262,11 +284,20 @@ const Dashboard = () => {
         onOpenChange={setNotificationsOpen}
         mobileNav={<BuyerMobileNav onNavigate={closeOverlays} />}
       >
-        <NotificationsTab lastViewedAt={lastViewedAt} purchasedProductIds={purchasedProductIds} />
+        <NotificationsTab
+          lastViewedAt={lastViewedAt}
+          purchasedProductIds={purchasedProductIds}
+          onOpenPurchases={() => {
+            setNotificationsOpen(false);
+            navigate("/dashboard");
+          }}
+        />
       </NotificationsDialog>
 
-      {/* Shown once for each product the buyer gets access to. */}
-      <MaterialsProtectionNotice productIds={accessibleProductIds} />
+      {/* Shown once for each product the buyer gets access to, when they open «Материалы». */}
+      {!isAccountView && buyerSection === "materials" && (
+        <MaterialsProtectionNotice buyerId={user.id} />
+      )}
     </BuyerAppShell>
   );
 };

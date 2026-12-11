@@ -85,19 +85,23 @@ export function formatAccessDuration(days: number, language: string = "ru"): str
   }
 }
 
-export function getGrantedAccessPeriod(purchase: AccessSource, language: string = "ru"): string {
+export function getGrantedAccessPeriod(
+  purchase: AccessSource,
+  language: string = "ru",
+  options?: { includeExpiredPeriod?: boolean },
+): string {
   if (purchase.status === "revoked") {
-    return language === "ru" ? "Закрыт" : "Жабық";
+    return language === "ru" ? "Закрыт" : language === "en" ? "Closed" : "Жабық";
   }
   const { urgency } = accessUrgency(purchase);
   if (urgency === "closed") {
-    return language === "ru" ? "Закрыт" : "Жабық";
+    return language === "ru" ? "Закрыт" : language === "en" ? "Closed" : "Жабық";
   }
-  if (urgency === "expired") {
-    return language === "ru" ? "Не оплачено" : "Төленбеген";
+  if (urgency === "expired" && !options?.includeExpiredPeriod) {
+    return language === "ru" ? "Не оплачено" : language === "en" ? "Unpaid" : "Төленбеген";
   }
   if (urgency === "forever" || !accessEnd(purchase)) {
-    return language === "ru" ? "Навсегда" : "Мерзімсіз";
+    return language === "ru" ? "Навсегда" : language === "en" ? "Lifetime" : "Мерзімсіз";
   }
 
   const prod = (purchase as any).product;

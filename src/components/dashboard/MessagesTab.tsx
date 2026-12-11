@@ -19,8 +19,8 @@ interface Props {
 }
 
 /**
- * Buyer's messenger: purchased products are read-only channels on the left and the
- * support thread sits under personal chats. The open chat fills the right pane.
+ * Buyer's messenger: purchased products are read-only channels and the sellers are personal
+ * chats on the left; the open chat fills the right pane. Support has its own header button.
  */
 const MessagesTab = ({ onBrowseCourses }: Props) => {
   const { t } = useLanguage();
@@ -90,6 +90,7 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
               avatarUrl: seller.avatar_url,
             })),
         ],
+        emptyText: t("messagesNoDirect"),
       },
     ],
     [channels, supportUnread, t, sellers],
@@ -112,7 +113,7 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
 
   const directPeer = selectedId?.startsWith(DIRECT_PREFIX) ? selectedId.slice(DIRECT_PREFIX.length) : null;
   const openSeller = directPeer ? sellers.find((c) => c.peer_id === directPeer) : undefined;
-  // Personal chats behave like support: no channel feed, their own composer.
+  // A personal chat has no channel feed; it brings its own composer.
   const isSupport = selectedId === SUPPORT_CHAT_ID || !!directPeer;
   const channelPosts = useMemo(
     () => (isSupport ? [] : announcements.filter((a) => a.product_id === selectedId)),
@@ -128,6 +129,17 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
       <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground">
         {openSeller?.avatar_url ? (
           <img src={openSeller.avatar_url} alt="" className="h-full w-full object-cover" />
+        ) : isSupport ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <DostupMark className="h-9 w-9" />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-semibold text-foreground">{t("messagesSupport")}</span>
+                <BadgeCheck className="h-4 w-4 shrink-0 text-[#FF6B00]" strokeWidth={2} />
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">{t("messagesSupportSubtitle")}</span>
+            </span>
+          </div>
         ) : (
           (openSeller?.name ?? "•").charAt(0).toUpperCase()
         )}
@@ -135,17 +147,6 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-foreground">{openSeller?.name}</span>
         <span className="block truncate text-xs text-muted-foreground">{t("messagesSeller")}</span>
-      </span>
-    </div>
-  ) : isSupport ? (
-    <div className="flex min-w-0 items-center gap-3">
-      <DostupMark className="h-9 w-9" />
-      <span className="min-w-0">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-semibold text-foreground">{t("messagesSupport")}</span>
-          <BadgeCheck className="h-4 w-4 shrink-0 text-[#FF6B00]" strokeWidth={2} />
-        </span>
-        <span className="block truncate text-xs text-muted-foreground">{t("messagesSupportSubtitle")}</span>
       </span>
     </div>
   ) : (

@@ -12,16 +12,16 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Plus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, Check, Globe, Lock, DollarSign, PauseCircle, PlayCircle, Sparkles, Wand2, ArrowRight } from "lucide-react";
+import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, DollarSign, Sparkles, Wand2, ArrowRight } from "lucide-react";
 import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction, suggestCustomTopicWithEmoji } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
 import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
 import ShareProductButton from "@/components/share/ShareProductButton";
 import ProductVisibilityDialog from "./ProductVisibilityDialog";
+import PaymentMethodFields from "./PaymentMethodFields";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -57,106 +57,35 @@ import { supabase } from "@/integrations/supabase/client";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
-  KASPI_METHOD_ORDER,
-  KASPI_METHOD_LABELS,
-  BANK_OPTIONS,
   DEFAULT_BANK,
-  formatCardNumber,
-  cardDigits,
   isValidCardNumber,
-  isPaymentBank,
+  filledPaymentMethods,
+  serializeKaspiFields,
   type KaspiMethod,
   type PaymentBank,
 } from "@/lib/paymentMethods";
 import { useCoverCrop, type CoverCropResult } from "@/hooks/useCoverCrop";
 import CoverCropEditor from "./CoverCropEditor";
+import { EDITOR_HEADING_CLASS } from "./editorHeading";
+import EditorCloseButton, { useConfirmClose } from "./EditorCloseButton";
 import ProductVideoPlayer, { videoBlobCache } from "@/components/media/ProductVideoPlayer";
+import ProductEditorLayout from "./ProductEditorLayout";
+import ProductVisibilityMenu, { visibilityState, type VisibilityState } from "./ProductVisibilityMenu";
+import { draftToPreviewProduct } from "@/lib/productDraftPreview";
+import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
+import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
+import { saveKey, validateProductForm } from "@/lib/productPayload";
+import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
+import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
-export interface PricingOptionFormItem {
-  id: string;
-  paymentType: "one_time" | "recurring";
-  price: string;
-  recurringInterval: string;
-  recurringCustomDays: number;
-  hasFreeTrial: boolean;
-  trialPreset: "3" | "7" | "30" | "custom";
-  trialCustomDays: number;
-  kaspiMethods: KaspiMethod[];
-  kaspiLink: string;
-  kaspiPhone: string;
-  kaspiCard: string;
-  bank: PaymentBank;
-  bankName: string;
-}
-
-export interface DefaultKaspiSettings {
-  methods?: KaspiMethod[];
-  link?: string;
-  phone?: string;
-  card?: string;
-  bank?: PaymentBank;
-  bankName?: string;
-}
-
-export const createDefaultPricingOption = (
-  id?: string,
-  defaultKaspi?: DefaultKaspiSettings
-): PricingOptionFormItem => ({
-  id: id || Math.random().toString(36).slice(2, 10),
-  paymentType: "recurring",
-  price: "49000",
-  recurringInterval: "1m",
-  recurringCustomDays: 30,
-  hasFreeTrial: false,
-  trialPreset: "7",
-  trialCustomDays: 7,
-  kaspiMethods: defaultKaspi?.methods?.length ? [...defaultKaspi.methods] : ["link"],
-  kaspiLink: defaultKaspi?.link || "",
-  kaspiPhone: defaultKaspi?.phone || "",
-  kaspiCard: defaultKaspi?.card || "",
-  bank: defaultKaspi?.bank || DEFAULT_BANK,
-  bankName: defaultKaspi?.bankName || "",
-});
-
-/** Преобразует сохранённый вариант тарифа (JSON из pricing_options / поля продукта) в настройки формы. */
-export const kaspiSettingsFromStored = (
-  po: { kaspi_link?: string | null; kaspi_phone?: string | null; kaspi_card?: string | null; bank?: string | null; bank_name?: string | null } | null | undefined,
-  fallback?: { kaspi_link?: string | null; kaspi_phone?: string | null; kaspi_card?: string | null; bank?: string | null; bank_name?: string | null } | null,
-): Required<DefaultKaspiSettings> => {
-  const src = po && (po.kaspi_link || po.kaspi_phone || po.kaspi_card) ? po : (fallback || po || {});
-  const methods: KaspiMethod[] = [];
-  if (src.kaspi_link) methods.push("link");
-  if (src.kaspi_phone) methods.push("phone");
-  if (src.kaspi_card) methods.push("card");
-  return {
-    methods: methods.length ? methods : ["link"],
-    link: src.kaspi_link || "",
-    phone: src.kaspi_phone || "",
-    card: cardDigits(src.kaspi_card),
-    bank: isPaymentBank(src.bank) ? src.bank : DEFAULT_BANK,
-    bankName: src.bank_name || "",
-  };
-};
-
-/** Поля способа оплаты для сохранения в pricing_options. */
-export const serializeKaspiFields = (opt: PricingOptionFormItem) => {
-  const m = new Set(opt.kaspiMethods);
-  // Банк выбирается только вместе с картой; перевод по номеру без карты — Kaspi по умолчанию.
-  const usesCard = m.has("card");
-  return {
-    kaspi_link: m.has("link") ? (opt.kaspiLink.trim() || null) : null,
-    kaspi_phone: m.has("phone") ? (opt.kaspiPhone.trim() || null) : null,
-    kaspi_card: usesCard ? (cardDigits(opt.kaspiCard) || null) : null,
-    bank: usesCard ? opt.bank : m.has("phone") ? DEFAULT_BANK : null,
-    bank_name: usesCard && opt.bank === "other" ? (opt.bankName.trim() || null) : null,
-  };
-};
+export { createDefaultPricingOption, kaspiSettingsFromStored };
+export type { PricingOptionFormItem };
 
 export function getPricingOptionSummary(opt: PricingOptionFormItem) {
   const priceNum = Number(opt.price) || 0;
   const priceStr = formatPriceTenge(priceNum);
   if (opt.paymentType === "one_time") {
-    return `${priceStr} разово`;
+    return `${priceStr} навсегда`;
   }
   let periodStr = "в месяц";
   if (opt.recurringInterval === "7d") periodStr = "каждые 7 дней";
@@ -244,12 +173,26 @@ interface FormData {
   pricingOptions: PricingOptionFormItem[];
 }
 
+export type ProductDraftFormData = FormData;
+
+/** The id tying the pinned Save button to the product form. */
+export const PRODUCT_FORM_ID = "product-editor-form";
+
+/**
+ * The editor window fills the whole screen at every size, so there is no area
+ * outside it to click by accident. The panes inside get a definite height to
+ * divide between their scroll areas.
+ */
+export const EDITOR_DIALOG_CLASS =
+  "left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0";
+
 interface ProductFormProps {
   onSubmit: (e: React.FormEvent) => void;
+  /** Lets the pinned Save button submit this form from outside its scroll area. */
+  formId?: string;
   isEdit?: boolean;
   formData: FormData;
   setFormData: React.Dispatch<React.SetStateAction<FormData>>;
-  isPending: boolean;
   t: (key: string) => string;
   editingProductId?: string | null;
   pendingImageFile?: File | null;
@@ -257,37 +200,10 @@ interface ProductFormProps {
   setPendingImageFile?: (f: File | null) => void;
   setPendingVideoFile?: (f: File | null) => void;
   taxonomyCategories?: CatalogCategory[];
-  onCroppingChange?: (isCropping: boolean) => void;
 }
 
 function categorySlugById(categories: CatalogCategory[], categoryId: string) {
   return categories.find((category) => category.id === categoryId)?.slug ?? "";
-}
-
-function buildTaxonomyPayload(
-  formData: FormData,
-  categories: CatalogCategory[],
-) {
-  const currentCategory = categories.find((c) => c.id === formData.categoryId);
-  const currentSubcategory = currentCategory?.subcategories.find((s) => s.id === formData.subcategoryId);
-  const isLessons = currentCategory?.slug === "online-lessons";
-
-  return {
-    category_id: formData.categoryId,
-    subcategory_id: formData.subcategoryId,
-    lesson_format: isLessons ? (currentSubcategory?.slug === "group" ? "group" : "individual") : null,
-    event_starts_at: null,
-    capacity: null,
-    billing_period: null,
-    topic: formData.topic || null,
-  };
-}
-
-function validateTaxonomyFields(formData: FormData, _categories: CatalogCategory[]) {
-  if (!formData.categoryId || !formData.subcategoryId) {
-    return "Выберите категорию и подкатегорию";
-  }
-  return null;
 }
 
 function stripHtml(html: string): string {
@@ -377,10 +293,10 @@ const FormSection = ({
 
 const ProductForm = ({
   onSubmit,
+  formId,
   isEdit = false,
   formData,
   setFormData,
-  isPending,
   t,
   editingProductId,
   pendingImageFile,
@@ -388,13 +304,13 @@ const ProductForm = ({
   setPendingImageFile,
   setPendingVideoFile,
   taxonomyCategories = [],
-  onCroppingChange,
 }: ProductFormProps) => {
   const { language } = useLanguage();
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [removeImageOpen, setRemoveImageOpen] = useState(false);
   const [removeVideoOpen, setRemoveVideoOpen] = useState(false);
+  // A new product starts with its first section open, ready to fill in.
   const [detailsOpen, setDetailsOpen] = useState(!isEdit);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -822,9 +738,10 @@ const ProductForm = ({
   const [cropQueue, setCropQueue] = useState<File[]>([]);
   const [cropSaving, setCropSaving] = useState(false);
 
-  useEffect(() => {
-    onCroppingChange?.(Boolean(coverCrop.source));
-  }, [coverCrop.source, onCroppingChange]);
+  const cancelCrop = () => {
+    coverCrop.resetCrop();
+    setCropQueue([]);
+  };
 
   const startCoverCropProcess = async (files: File[]) => {
     const imagesToCrop: File[] = [];
@@ -1106,6 +1023,7 @@ const ProductForm = ({
       card: last?.kaspiCard || formData.kaspiCard,
       bank: last?.bank || formData.bank,
       bankName: last?.bankName || formData.bankName,
+      lastMethod: last?.lastPaymentMethod || "phone",
     });
     setFormData((prev) => ({
       ...prev,
@@ -1128,7 +1046,7 @@ const ProductForm = ({
         hasFreeTrial: fallback[0]?.hasFreeTrial || false,
         trialPreset: fallback[0]?.trialPreset || "7",
         trialCustomDays: fallback[0]?.trialCustomDays || 7,
-        kaspiMethods: fallback[0]?.kaspiMethods?.length ? fallback[0].kaspiMethods : ["link"],
+        kaspiMethods: fallback[0]?.kaspiMethods?.length ? fallback[0].kaspiMethods : ["phone"],
         kaspiLink: fallback[0]?.kaspiLink || "",
         kaspiPhone: fallback[0]?.kaspiPhone || "",
         kaspiCard: fallback[0]?.kaspiCard || "",
@@ -1228,9 +1146,9 @@ const ProductForm = ({
       if (opt.paymentType === "recurring" && !opt.recurringInterval) {
         return { id: `recurring-interval-${opt.id}`, optId: opt.id };
       }
-      const methods = new Set(opt.kaspiMethods);
+      const methods = new Set(filledPaymentMethods(opt));
       if (methods.size === 0) {
-        return { id: `price-${opt.id}`, optId: opt.id, message: "Выберите хотя бы один способ оплаты" };
+        return { id: `kaspi-${opt.paymentMethod}-${opt.id}`, optId: opt.id, message: "Укажите хотя бы один способ оплаты" };
       }
       if (methods.has("link") && !opt.kaspiLink?.trim()) {
         return { id: `kaspi-link-${opt.id}`, optId: opt.id };
@@ -1244,7 +1162,7 @@ const ProductForm = ({
       if (methods.has("card") && !isValidCardNumber(opt.kaspiCard)) {
         return { id: `kaspi-card-${opt.id}`, optId: opt.id, message: "Номер карты должен содержать 16 цифр" };
       }
-      if (methods.has("card") && opt.bank === "other" && !opt.bankName.trim()) {
+      if ((methods.has("phone") || methods.has("card")) && opt.bank === "other" && !opt.bankName.trim()) {
         return { id: `bank-name-${opt.id}`, optId: opt.id };
       }
     }
@@ -1268,7 +1186,12 @@ const ProductForm = ({
       if (categoryIssue) setCategoryOpen(true);
       if (paymentIssue) {
         setPaymentOpen(true);
-        if (paymentIssue.optId) setExpandedOptionId(paymentIssue.optId);
+        if (paymentIssue.optId) {
+          setExpandedOptionId(paymentIssue.optId);
+          const fieldMethod = paymentIssue.id.startsWith("kaspi-link-") ? "link"
+            : paymentIssue.id.startsWith("kaspi-card-") ? "card" : "phone";
+          updateOption(paymentIssue.optId, { paymentMethod: fieldMethod });
+        }
       }
       const firstId = detailsIssue ?? categoryIssue ?? paymentIssue!.id;
       if (!detailsIssue && !categoryIssue && paymentIssue?.message) {
@@ -1290,27 +1213,37 @@ const ProductForm = ({
   ];
 
   return (
-    <form onSubmit={handleFormSubmit} noValidate className="space-y-4 mt-4 w-full min-w-0 max-w-full overflow-x-clip">
-      {Boolean(coverCrop.source) ? (
-        <div className="space-y-4 py-1 animate-in fade-in-50 duration-200">
-          <CoverCropEditor
-            source={coverCrop.source!}
-            mediaType={coverCrop.mediaType}
-            previewStyle={coverCrop.previewStyle}
-            zoom={coverCrop.zoom}
-            onZoom={coverCrop.setZoom}
-            onPointerDown={coverCrop.onPointerDown}
-            onPointerMove={coverCrop.onPointerMove}
-            onPointerUp={coverCrop.onPointerUp}
-            saving={cropSaving}
-            onCancel={() => {
-              coverCrop.resetCrop();
-              setCropQueue([]);
-            }}
-            onSave={() => void handleSaveCrop()}
-          />
-        </div>
-      ) : (
+    <form id={formId} onSubmit={handleFormSubmit} noValidate className="space-y-4 w-full min-w-0 max-w-full overflow-x-hidden">
+      {/* The cover cropper is its own window on top of the editor. It is rendered
+          from inside the form so the picked photo and the form's state stay put;
+          a click outside it or Escape only drops the photo being cropped. */}
+      <Dialog
+        open={Boolean(coverCrop.source)}
+        onOpenChange={(open) => {
+          if (!open && !cropSaving) cancelCrop();
+        }}
+      >
+        <DialogContent hideCloseButton className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Настройка обложки</DialogTitle>
+          </DialogHeader>
+          {coverCrop.source ? (
+            <CoverCropEditor
+              source={coverCrop.source}
+              mediaType={coverCrop.mediaType}
+              previewStyle={coverCrop.previewStyle}
+              zoom={coverCrop.zoom}
+              onZoom={coverCrop.setZoom}
+              onPointerDown={coverCrop.onPointerDown}
+              onPointerMove={coverCrop.onPointerMove}
+              onPointerUp={coverCrop.onPointerUp}
+              saving={cropSaving}
+              onSave={() => void handleSaveCrop()}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
         <div className="space-y-4 w-full min-w-0 max-w-full">
           <div className="divide-y divide-border border-y border-border">
           {/* ============ ДЕТАЛИ ============ */}
@@ -2220,7 +2153,7 @@ const ProductForm = ({
                       {/* Настройки внутри варианта */}
                       {isExpanded && (
                         <div className="p-4 pt-2 space-y-4 border-t border-border/60">
-                          {/* Разово / Регулярно */}
+                          {/* Навсегда / Регулярно */}
                           <div className="space-y-2">
                             <div className="grid grid-cols-2 gap-2">
                               <Button
@@ -2229,7 +2162,7 @@ const ProductForm = ({
                                 className="text-sm sm:text-base h-11"
                                 onClick={() => updateOption(opt.id, { paymentType: "one_time" })}
                               >
-                                Разово
+                                Навсегда
                               </Button>
                               <Button
                                 type="button"
@@ -2392,125 +2325,12 @@ const ProductForm = ({
                             )}
                           </div>
 
-                          {/* Способы оплаты для этого варианта: можно включить несколько */}
-                          <div className="space-y-3 pt-2 border-t border-border/60">
-                            <div className="space-y-1">
-                              <Label className="text-sm sm:text-base font-medium text-foreground flex items-center">
-                                Способ оплаты <ReqStar />
-                              </Label>
-                              <p className="text-xs text-muted-foreground">
-                                Можно выбрать несколько — покупатель увидит все.
-                              </p>
-                            </div>
-                            <div className="grid grid-cols-3 gap-2">
-                              {KASPI_METHOD_ORDER.map((method) => {
-                                const active = opt.kaspiMethods.includes(method);
-                                return (
-                                  <Button
-                                    key={method}
-                                    type="button"
-                                    size="sm"
-                                    variant={active ? "default" : "toggle"}
-                                    aria-pressed={active}
-                                    onClick={() => {
-                                      const next = active
-                                        ? opt.kaspiMethods.filter((m) => m !== method)
-                                        : [...opt.kaspiMethods, method];
-                                      updateOption(opt.id, { kaspiMethods: next });
-                                    }}
-                                    className="text-xs sm:text-sm h-9 px-1"
-                                  >
-                                    {KASPI_METHOD_LABELS[method]}
-                                  </Button>
-                                );
-                              })}
-                            </div>
-                            {opt.kaspiMethods.includes("link") && (
-                              <div className="space-y-1">
-                                <Label htmlFor={`kaspi-link-${opt.id}`} className="text-xs text-muted-foreground">
-                                  Ссылка на оплату
-                                </Label>
-                                <Input
-                                  id={`kaspi-link-${opt.id}`}
-                                  type="url"
-                                  placeholder={t("kaspiLinkPlaceholder")}
-                                  className="h-11 text-base"
-                                  value={opt.kaspiLink}
-                                  onChange={(e) => updateOption(opt.id, { kaspiLink: e.target.value })}
-                                />
-                              </div>
-                            )}
-                            {opt.kaspiMethods.includes("phone") && (
-                              <div className="space-y-1">
-                                <Label htmlFor={`kaspi-phone-${opt.id}`} className="text-xs text-muted-foreground">
-                                  Номер телефона
-                                </Label>
-                                <Input
-                                  id={`kaspi-phone-${opt.id}`}
-                                  type="tel"
-                                  placeholder="+7 776 475 00-99"
-                                  className="h-11 text-base"
-                                  value={opt.kaspiPhone}
-                                  onChange={(e) => {
-                                    const formatted = formatPhone(e.target.value);
-                                    updateOption(opt.id, { kaspiPhone: formatted });
-                                  }}
-                                />
-                              </div>
-                            )}
-                            {opt.kaspiMethods.includes("card") && (
-                              <div className="space-y-1">
-                                <Label htmlFor={`kaspi-card-${opt.id}`} className="text-xs text-muted-foreground">
-                                  Номер карты
-                                </Label>
-                                <Input
-                                  id={`kaspi-card-${opt.id}`}
-                                  type="text"
-                                  inputMode="numeric"
-                                  autoComplete="off"
-                                  placeholder="0000 0000 0000 0000"
-                                  maxLength={19}
-                                  className="h-11 text-base tracking-wider"
-                                  value={formatCardNumber(opt.kaspiCard)}
-                                  onChange={(e) => updateOption(opt.id, { kaspiCard: cardDigits(e.target.value) })}
-                                />
-                              </div>
-                            )}
-                            {opt.kaspiMethods.includes("card") && (
-                              <div className="space-y-2">
-                                <Label className="text-xs text-muted-foreground">Банк для перевода</Label>
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                  {BANK_OPTIONS.map((b) => (
-                                    <Button
-                                      key={b.value}
-                                      type="button"
-                                      size="sm"
-                                      variant={opt.bank === b.value ? "default" : "toggle"}
-                                      aria-pressed={opt.bank === b.value}
-                                      onClick={() => updateOption(opt.id, { bank: b.value })}
-                                      className="text-xs sm:text-sm h-9 px-1 gap-1.5"
-                                    >
-                                      {b.logo && (
-                                        <img src={b.logo} alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain" />
-                                      )}
-                                      {b.label}
-                                    </Button>
-                                  ))}
-                                </div>
-                                {opt.bank === "other" && (
-                                  <Input
-                                    id={`bank-name-${opt.id}`}
-                                    type="text"
-                                    placeholder="Название банка"
-                                    className="h-11 text-base"
-                                    value={opt.bankName}
-                                    onChange={(e) => updateOption(opt.id, { bankName: e.target.value })}
-                                  />
-                                )}
-                              </div>
-                            )}
-                          </div>
-
+                          <PaymentMethodFields
+                            value={opt}
+                            onChange={(updates) => updateOption(opt.id, updates)}
+                            formatPhone={formatPhone}
+                            linkPlaceholder={t("kaspiLinkPlaceholder")}
+                          />
                           {/* Footer внутри карточки варианта */}
                           <div className="flex items-center justify-between pt-2 border-t border-border/50">
                             {(formData.pricingOptions || []).length > 1 ? (
@@ -2558,25 +2378,7 @@ const ProductForm = ({
     </FormSection>
           </div>
 
-    {!isEdit && (
-      <Button
-        type="submit" 
-        variant="cta" 
-        className="w-full"
-        disabled={isPending}
-      >
-        {isPending ? (
-          <span className="flex items-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Создание...
-          </span>
-        ) : (
-          "Создать продукт"
-        )}
-      </Button>
-    )}
         </div>
-      )}
   </form>
   );
 };
@@ -2590,28 +2392,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   const { t, language } = useLanguage();
   const isMobile = useIsMobile();
   const { data: products = [], isLoading } = useCreatorProducts(creatorName);
-  const { data: subsData } = useQuery({
-    queryKey: ["creator-subscriptions", creatorName],
-    queryFn: async () => {
-      return invokeApi<{
-        subscriptions: Array<{
-          id: string;
-          product_id: string;
-          buyer_name: string;
-          status: string;
-          current_period_end: string;
-          product_title: string;
-        }>;
-        counts: Record<string, number>;
-      }>("manage-products", {
-        action: "list_subscriptions",
-        ...creatorCreds(),
-      });
-    },
-    enabled: !!creatorName,
-  });
-  const subscriberCounts = subsData?.counts ?? {};
-  const subscriptionRows = subsData?.subscriptions ?? [];
   const { data: taxonomyRaw = [] } = useCatalogTaxonomy();
   const taxonomyCategories = useMemo(() => {
     const allowedSlugs = ["online-lessons", "materials", "subscriptions", "events"];
@@ -2629,85 +2409,23 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       });
   }, [taxonomyRaw]);
   const sellerHandle = typeof window !== "undefined" ? localStorage.getItem("profile_handle") : null;
+  const { profiles } = useSimpleAuth();
+  const activeProfile = profiles.find(
+    (profile) =>
+      profile.id === (typeof window !== "undefined" ? localStorage.getItem("profile_id") : null),
+  );
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
   const deleteProduct = useDeleteProduct();
   
   const [isCreating, setIsCreating] = useState(false);
-  const [isCroppingMedia, setIsCroppingMedia] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [initialFormSnapshot, setInitialFormSnapshot] = useState<string>("");
-  const [showConfirmSave, setShowConfirmSave] = useState(false);
-
-  const getFormSnapshot = (fd: FormData): string => {
-    return JSON.stringify({
-      categoryId: fd.categoryId || "",
-      subcategoryId: fd.subcategoryId || "",
-      topic: fd.topic || "",
-      lessonFormat: fd.lessonFormat || "",
-      eventStartsAt: fd.eventStartsAt || "",
-      capacity: fd.capacity || "",
-      billingPeriod: fd.billingPeriod || "",
-      title: (fd.title || "").trim(),
-      headline: (fd.headline || "").trim(),
-      description: (fd.description || "").trim(),
-      price: fd.price || "",
-      kaspiLink: fd.kaspiLink || "",
-      telegramLink: fd.telegramLink || "",
-      imageUrl: fd.imageUrl || "",
-      videoUrl: fd.videoUrl || "",
-      isPaid: Boolean(fd.isPaid),
-      kaspiMethods: fd.kaspiMethods || [],
-      kaspiPhone: fd.kaspiPhone || "",
-      kaspiCard: fd.kaspiCard || "",
-      bank: fd.bank || "",
-      bankName: fd.bankName || "",
-      paymentType: fd.paymentType || "",
-      recurringInterval: fd.recurringInterval || "",
-      recurringCustomDays: fd.recurringCustomDays || 0,
-      hasFreeTrial: Boolean(fd.hasFreeTrial),
-      trialPreset: fd.trialPreset || "",
-      trialCustomDays: fd.trialCustomDays || 0,
-      media: (fd.media || []).map((m) => ({
-        type: m.type,
-        url: m.url,
-        fileName: m.file?.name,
-        fileSize: m.file?.size,
-        objectPosition: m.objectPosition,
-      })),
-      faq: (fd.faq || [])
-        .map((f) => ({ question: (f?.question || "").trim(), answer: (f?.answer || "").trim() }))
-        .filter((f) => f.question || f.answer),
-      pricingOptions: (fd.pricingOptions || []).map((po) => ({
-        paymentType: po.paymentType,
-        price: po.price,
-        recurringInterval: po.recurringInterval,
-        recurringCustomDays: po.recurringCustomDays,
-        hasFreeTrial: po.hasFreeTrial,
-        trialPreset: po.trialPreset,
-        trialCustomDays: po.trialCustomDays,
-        kaspiMethods: po.kaspiMethods,
-        kaspiLink: po.kaspiLink,
-        kaspiPhone: po.kaspiPhone,
-        kaspiCard: po.kaspiCard,
-        bank: po.bank,
-        bankName: po.bankName,
-      })),
-    });
-  };
-
-  const isFormDirty = () => {
-    if (!editingProduct) return false;
-    return getFormSnapshot(formData) !== initialFormSnapshot;
-  };
+  const initialPaymentOptions = useRef<PricingOptionFormItem[]>([]);
+  const closingEdit = useRef(false);
+  const [savingPaymentDetails, setSavingPaymentDetails] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [materialsProduct, setMaterialsProduct] = useState<{ id: string; title: string } | null>(null);
-  const [visibilityProductId, setVisibilityProductId] = useState<string | null>(null);
   const [pausingProduct, setPausingProduct] = useState<Product | null>(null);
-  // Read from the live list so the dialog reflects the saved value after refetch.
-  const visibilityProduct = visibilityProductId
-    ? (products.find((p) => p.id === visibilityProductId) as Product | undefined) ?? null
-    : null;
   const [pauseMessage, setPauseMessage] = useState<string>("");
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
   const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
@@ -2731,7 +2449,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     media: [],
     faq: [{ question: "", answer: "" }],
     isPaid: true,
-    kaspiMethods: ["link"],
+    kaspiMethods: ["phone"],
     kaspiPhone: "",
     kaspiCard: "",
     bank: DEFAULT_BANK,
@@ -2745,9 +2463,36 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     pricingOptions: [createDefaultPricingOption()],
   });
 
+  const [debouncedForm, setDebouncedForm] = useState(formData);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedForm(formData), 200);
+    return () => clearTimeout(timer);
+  }, [formData]);
+
+  const draftPreview = useMemo(
+    () =>
+      draftToPreviewProduct(
+        debouncedForm,
+        taxonomyCategories,
+        {
+          displayName:
+            activeProfile?.displayName ||
+            (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
+            creatorName,
+          handle: sellerHandle,
+          avatarUrl: activeProfile?.avatarUrl ?? null,
+        },
+        editingProduct,
+        {
+          title: t("previewPlaceholderTitle"),
+          headline: "",
+          description: t("previewPlaceholderDescription"),
+        },
+      ),
+    [debouncedForm, taxonomyCategories, creatorName, sellerHandle, activeProfile?.avatarUrl, activeProfile?.displayName, editingProduct, t],
+  );
+
   const resetForm = () => {
-    setInitialFormSnapshot("");
-    setShowConfirmSave(false);
     const defaultOpt = createDefaultPricingOption();
     setFormData({
       categoryId: "",
@@ -2768,7 +2513,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       media: [],
       faq: [{ question: "", answer: "" }],
       isPaid: true,
-      kaspiMethods: ["link"],
+      kaspiMethods: ["phone"],
       kaspiPhone: "",
       kaspiCard: "",
       bank: DEFAULT_BANK,
@@ -2787,173 +2532,174 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
   // copyLink function removed - now using ShareLinkDialog for all link copying
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // ---- Editor window: nothing is written until «Создать» / «Сохранить» ----------------
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const sessionRef = useRef(0);
+  // Set once a new product exists, so retrying after a failed media upload
+  // updates that product instead of creating a second one.
+  const createdProductRef = useRef<Product | null>(null);
 
-    const taxonomyError = validateTaxonomyFields(formData, taxonomyCategories);
-    if (!formData.title || taxonomyError) {
-      toast.error(taxonomyError || "Заполните обязательные поля");
-      return;
-    }
-
-    const options = formData.pricingOptions && formData.pricingOptions.length > 0
-      ? formData.pricingOptions
-      : [createDefaultPricingOption()];
-
-    if (formData.isPaid && options.some(o => !o.price || Number(o.price) <= 0)) {
-      toast.error("Укажите цену для всех вариантов оплаты");
-      return;
-    }
-
-    const primaryOpt = options[0];
-    let primaryAccessDays: number | null = null;
-    let primaryBillingPeriod: string | null = null;
-    if (formData.isPaid && primaryOpt.paymentType === "recurring") {
-      primaryBillingPeriod =
-        primaryOpt.recurringInterval === "1m"
-          ? "month"
-          : primaryOpt.recurringInterval === "3m"
-          ? "quarter"
-          : primaryOpt.recurringInterval === "1y"
-          ? "year"
-          : primaryOpt.recurringInterval;
-
-      if (primaryOpt.recurringInterval === "7d") primaryAccessDays = 7;
-      else if (primaryOpt.recurringInterval === "14d") primaryAccessDays = 14;
-      else if (primaryOpt.recurringInterval === "1m") primaryAccessDays = 30;
-      else if (primaryOpt.recurringInterval === "3m") primaryAccessDays = 90;
-      else if (primaryOpt.recurringInterval === "1y") primaryAccessDays = 365;
-      else if (primaryOpt.recurringInterval === "custom") primaryAccessDays = primaryOpt.recurringCustomDays || 30;
-    }
-
-    let primaryTrialDays: number | null = null;
-    if (formData.isPaid && primaryOpt.hasFreeTrial) {
-      if (primaryOpt.trialPreset === "3") primaryTrialDays = 3;
-      else if (primaryOpt.trialPreset === "7") primaryTrialDays = 7;
-      else if (primaryOpt.trialPreset === "30") primaryTrialDays = 30;
-      else if (primaryOpt.trialPreset === "custom") primaryTrialDays = primaryOpt.trialCustomDays || 7;
-    }
-
-    const serializedOptions = formData.isPaid
-      ? options.map(opt => {
-          let accessDays: number | null = null;
-          let bp: string | null = null;
-          if (opt.paymentType === "recurring") {
-            bp =
-              opt.recurringInterval === "1m"
-                ? "month"
-                : opt.recurringInterval === "3m"
-                ? "quarter"
-                : opt.recurringInterval === "1y"
-                ? "year"
-                : opt.recurringInterval;
-            if (opt.recurringInterval === "7d") accessDays = 7;
-            else if (opt.recurringInterval === "14d") accessDays = 14;
-            else if (opt.recurringInterval === "1m") accessDays = 30;
-            else if (opt.recurringInterval === "3m") accessDays = 90;
-            else if (opt.recurringInterval === "1y") accessDays = 365;
-            else if (opt.recurringInterval === "custom") accessDays = opt.recurringCustomDays || 30;
-          }
-          let tDays: number | null = null;
-          if (opt.hasFreeTrial) {
-            if (opt.trialPreset === "3") tDays = 3;
-            else if (opt.trialPreset === "7") tDays = 7;
-            else if (opt.trialPreset === "30") tDays = 30;
-            else if (opt.trialPreset === "custom") tDays = opt.trialCustomDays || 7;
-          }
-          return {
-            id: opt.id,
-            payment_type: opt.paymentType,
-            price: Number(opt.price) || 0,
-            recurring_interval: opt.paymentType === "recurring" ? opt.recurringInterval : null,
-            access_duration_days: accessDays,
-            billing_period: bp,
-            has_free_trial: opt.hasFreeTrial,
-            trial_days: tDays,
-            ...serializeKaspiFields(opt),
-          };
-        })
-      : [];
-
-    try {
-      const created = await createProduct.mutateAsync({
-        title: formData.title,
-        headline: formData.headline || null,
-        description: formData.description || null,
-        price: formData.isPaid ? Number(primaryOpt.price) : 0,
-        kaspi_link: formData.isPaid ? serializeKaspiFields(primaryOpt).kaspi_link : null,
-        kaspi_phone: formData.isPaid ? serializeKaspiFields(primaryOpt).kaspi_phone : null,
-        telegram_link: null,
-        payment_type: formData.isPaid ? primaryOpt.paymentType : "one_time",
-        recurring_interval: formData.isPaid && primaryOpt.paymentType === "recurring" ? primaryOpt.recurringInterval : null,
-        access_duration_days: primaryAccessDays,
-        has_free_trial: formData.isPaid ? primaryOpt.hasFreeTrial : false,
-        trial_days: primaryTrialDays,
-        pricing_options: serializedOptions,
-        has_schedule: false,
-        is_active: true,
-        faq: (formData.faq || [])
-          .filter(it => (it?.question || "").trim() || (it?.answer || "").trim())
-          .map(it => ({ question: (it?.question || "").trim(), answer: (it?.answer || "").trim() })),
-        ...buildTaxonomyPayload(formData, taxonomyCategories),
-      });
-
-      // Upload pending media (if any)
-      const finalMedia: Array<{ type: "image" | "video"; url: string; objectPosition?: string }> = [];
-      for (const item of (formData.media || [])) {
-        if (item.file && created?.id) {
-          const toastId = toast.loading(`Загрузка ${item.type === "video" ? "видео (0%)..." : "фото..."}`);
-          try {
-            let fileToUpload = item.file;
-            if (item.type === "video" && item.file.size > COMPRESSION_THRESHOLD) {
-              toast.loading("Оптимизация видео...", { id: toastId });
-              fileToUpload = await compressVideoIfNeeded(item.file, (pct) => {
-                toast.loading(`Оптимизация видео (${pct}%)...`, { id: toastId });
-              });
-            }
-            const uploadedUrl = await uploadProductMedia(fileToUpload, created.id, item.type, (pct) => {
-              if (item.type === "video") {
-                toast.loading(`Загрузка видео (${pct}%)...`, { id: toastId });
-              }
-            });
-            toast.dismiss(toastId);
-            finalMedia.push({ type: item.type, url: uploadedUrl, objectPosition: item.objectPosition });
-          } catch (err: any) {
-            toast.dismiss(toastId);
-            toast.error(err?.message || `Ошибка загрузки ${item.type === "video" ? "видео" : "фото"}`);
-          }
-        } else if (item.url && !item.url.startsWith("blob:")) {
-          finalMedia.push({ type: item.type, url: item.url, objectPosition: item.objectPosition });
-        }
-      }
-
-      if (created?.id && finalMedia.length > 0) {
-        const firstImg = finalMedia.find((m) => m.type === "image");
-        const firstVid = finalMedia.find((m) => m.type === "video");
-        try {
-          await updateProduct.mutateAsync({
-            id: created.id,
-            media: finalMedia,
-            image_url: firstImg?.url || null,
-            video_url: firstVid?.url || null,
+  const persistDeps: PersistDeps = {
+    createProduct: async (payload) => {
+      const created = await createProduct.mutateAsync(
+        payload as Parameters<typeof createProduct.mutateAsync>[0],
+      );
+      // Remembered right away: a save that runs before React re-renders must
+      // update this product, not create a second one.
+      createdProductRef.current = created as unknown as Product;
+      return created;
+    },
+    updateProduct: (payload) =>
+      updateProduct.mutateAsync(payload as Parameters<typeof updateProduct.mutateAsync>[0]),
+    uploadMedia: async (item, productId) => {
+      const toastId = toast.loading(`Загрузка ${item.type === "video" ? "видео (0%)..." : "фото..."}`);
+      try {
+        let fileToUpload = item.file as File;
+        if (item.type === "video" && fileToUpload.size > COMPRESSION_THRESHOLD) {
+          toast.loading("Оптимизация видео...", { id: toastId });
+          fileToUpload = await compressVideoIfNeeded(fileToUpload, (pct) => {
+            toast.loading(`Оптимизация видео (${pct}%)...`, { id: toastId });
           });
-        } catch {
-          // already toasted above
+        }
+        const url = await uploadProductMedia(fileToUpload, productId, item.type, (pct) => {
+          if (item.type === "video") {
+            toast.loading(`Загрузка видео (${pct}%)...`, { id: toastId });
+          }
+        });
+        toast.dismiss(toastId);
+        return url;
+      } catch (err: any) {
+        toast.dismiss(toastId);
+        toast.error(err?.message || `Ошибка загрузки ${item.type === "video" ? "видео" : "фото"}`);
+        throw err;
+      }
+    },
+  };
+
+  // "Unsaved" means the form differs from what the window opened with.
+  const formSaveKey = useMemo(() => saveKey(formData, taxonomyCategories), [formData, taxonomyCategories]);
+  const [baselineKey, setBaselineKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (dialogOpen && baselineKey === null) setBaselineKey(formSaveKey);
+  }, [dialogOpen, baselineKey, formSaveKey]);
+  const dirty = dialogOpen && baselineKey !== null && formSaveKey !== baselineKey;
+
+  const closeEditor = async (savePaymentDetails = true) => {
+    if (closingEdit.current) return;
+    closingEdit.current = true;
+    try {
+      if (savePaymentDetails && editingProduct) {
+        const updates = buildPaymentDetailsUpdate(editingProduct, initialPaymentOptions.current, formData.pricingOptions);
+        if (updates) {
+          setSavingPaymentDetails(true);
+          await updateProduct.mutateAsync({ id: editingProduct.id, ...updates });
         }
       }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Не удалось сохранить реквизиты");
+      return;
+    } finally {
+      closingEdit.current = false;
+      setSavingPaymentDetails(false);
+    }
+    sessionRef.current += 1;
+    setDialogOpen(false);
+    setIsCreating(false);
+    setEditingProduct(null);
+    resetForm();
+    createdProductRef.current = null;
+    setBaselineKey(null);
+  };
 
-      toast.success("Продукт создан!", {
-        description: "Добавьте материалы и расписание, а затем поделитесь ссылкой или выставьте продукт.",
-      });
-      setIsCreating(false);
-      resetForm();
+  const exit = useConfirmClose({ dirty, onClose: () => void closeEditor() });
+  const { disarm: disarmExit } = exit;
+  // Going back to editing means the seller decided to stay.
+  useEffect(() => {
+    disarmExit();
+  }, [formSaveKey, disarmExit]);
+
+  const openCreate = () => {
+    sessionRef.current += 1;
+    createdProductRef.current = null;
+    resetForm();
+    setEditingProduct(null);
+    setBaselineKey(null);
+    setIsCreating(true);
+    setDialogOpen(true);
+  };
+
+  // Runs after the form's own check, which opens and highlights the first
+  // missing field. A failed save keeps the window open with everything typed.
+  const submitEditor = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    const session = sessionRef.current;
+    try {
+      const result = await persistProduct(
+        {
+          form: formData,
+          categories: taxonomyCategories,
+          productId: editingProduct?.id ?? createdProductRef.current?.id ?? null,
+        },
+        persistDeps,
+      );
+      if (result.status !== "saved" || sessionRef.current !== session) return;
+
+      if (Object.keys(result.uploaded).length > 0) {
+        setFormData((prev) => ({
+          ...prev,
+          media: (prev.media || []).map((m) =>
+            result.uploaded[m.id]
+              ? { ...m, url: result.uploaded[m.id], previewUrl: m.previewUrl ?? m.url, file: undefined }
+              : m,
+          ),
+        }));
+      }
+      // A media upload failed and was reported; stay open so it can be retried.
+      if (result.failedMediaIds.length > 0) return;
+
+      if (result.created) toast(t("productCreatedPrivate"));
+      else toast.success(t("productSaved"));
+      await closeEditor(false);
     } catch (error: any) {
-      console.error("Create product error:", error);
-      toast.error(error?.message || "Ошибка при создании продукта");
+      console.error("Save product error:", error);
+      toast.error(error?.message || t("productSaveError"));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
+  const handleVisibilityChange = (product: Product, next: VisibilityState) => {
+    if (next === "paused") {
+      setPauseMessage(
+        (product as any).paused_message ||
+          (language === "ru"
+            ? "Автор отключил ссылку. Мы набрали достаточное количество учеников — ждите новый поток."
+            : "Автор сілтемені өшірді. Жаңа ағымды күтіңіз.")
+      );
+      setPausingProduct(product);
+      return;
+    }
+    const payload =
+      next === "private"
+        ? { id: product.id, is_published: false }
+        : { id: product.id, is_active: true, is_published: true, is_paused: false };
+    updateProduct.mutate(payload as any, {
+      onSuccess: () => toast.success(t("visibilityChanged")),
+      onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
+    });
+  };
+
   const handleEdit = (product: Product) => {
+    sessionRef.current += 1;
+    createdProductRef.current = null;
+    setBaselineKey(null);
+    setIsCreating(false);
+    setDialogOpen(true);
     setEditingProduct(product);
     const eventLocal =
       product.event_starts_at && !Number.isNaN(Date.parse(product.event_starts_at))
@@ -2981,6 +2727,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
           trialPreset: tPreset,
           trialCustomDays: po.trial_days || 7,
           kaspiMethods: kaspi.methods,
+          paymentMethod: kaspi.lastMethod,
+          lastPaymentMethod: kaspi.lastMethod,
           kaspiLink: kaspi.link,
           kaspiPhone: kaspi.phone,
           kaspiCard: kaspi.card,
@@ -3015,6 +2763,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
           const kaspi = kaspiSettingsFromStored(product);
           return {
             kaspiMethods: kaspi.methods,
+            paymentMethod: kaspi.lastMethod,
+            lastPaymentMethod: kaspi.lastMethod,
             kaspiLink: kaspi.link,
             kaspiPhone: kaspi.phone,
             kaspiCard: kaspi.card,
@@ -3026,6 +2776,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     }
 
     const firstOpt = loadedOptions[0];
+    initialPaymentOptions.current = loadedOptions;
 
     let loadedMedia: ProductMediaItem[] = [];
     if (Array.isArray(product.media) && product.media.length > 0) {
@@ -3044,7 +2795,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       }
     }
 
-    const initialData: FormData = {
+    setFormData({
       categoryId: product.category_id || "",
       subcategoryId: product.subcategory_id || "",
       topic: (product as any).topic || "",
@@ -3053,8 +2804,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       capacity: product.capacity != null ? String(product.capacity) : "",
       billingPeriod: (product.billing_period as BillingPeriod) || "",
       title: product.title,
-      headline: product.headline || "",
-      description: product.description || "",
+      headline: "",
+      description: product.description || product.headline || "",
       price: String(product.price ?? firstOpt.price),
       kaspiLink: firstOpt.kaspiLink,
       telegramLink: product.telegram_link || "",
@@ -3075,133 +2826,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trialPreset: firstOpt.trialPreset,
       trialCustomDays: firstOpt.trialCustomDays,
       pricingOptions: loadedOptions,
-    };
-    setFormData(initialData);
-    setInitialFormSnapshot(getFormSnapshot(initialData));
-  };
-
-  const handleUpdate = async (e?: React.FormEvent): Promise<boolean> => {
-    if (e) e.preventDefault();
-
-    const taxonomyError = validateTaxonomyFields(formData, taxonomyCategories);
-    if (!editingProduct || !formData.title || taxonomyError) {
-      toast.error(taxonomyError || "Заполните обязательные поля");
-      return false;
-    }
-
-    const options = formData.pricingOptions && formData.pricingOptions.length > 0
-      ? formData.pricingOptions
-      : [createDefaultPricingOption()];
-
-    if (formData.isPaid && options.some(o => !o.price || Number(o.price) <= 0)) {
-      toast.error("Укажите цену для всех вариантов оплаты");
-      return false;
-    }
-
-    const primaryOpt = options[0];
-    let primaryAccessDays: number | null = null;
-    let primaryBillingPeriod: string | null = null;
-    if (formData.isPaid && primaryOpt.paymentType === "recurring") {
-      primaryBillingPeriod =
-        primaryOpt.recurringInterval === "1m"
-          ? "month"
-          : primaryOpt.recurringInterval === "3m"
-          ? "quarter"
-          : primaryOpt.recurringInterval === "1y"
-          ? "year"
-          : primaryOpt.recurringInterval;
-
-      if (primaryOpt.recurringInterval === "7d") primaryAccessDays = 7;
-      else if (primaryOpt.recurringInterval === "14d") primaryAccessDays = 14;
-      else if (primaryOpt.recurringInterval === "1m") primaryAccessDays = 30;
-      else if (primaryOpt.recurringInterval === "3m") primaryAccessDays = 90;
-      else if (primaryOpt.recurringInterval === "1y") primaryAccessDays = 365;
-      else if (primaryOpt.recurringInterval === "custom") primaryAccessDays = primaryOpt.recurringCustomDays || 30;
-    }
-
-    let primaryTrialDays: number | null = null;
-    if (formData.isPaid && primaryOpt.hasFreeTrial) {
-      if (primaryOpt.trialPreset === "3") primaryTrialDays = 3;
-      else if (primaryOpt.trialPreset === "7") primaryTrialDays = 7;
-      else if (primaryOpt.trialPreset === "30") primaryTrialDays = 30;
-      else if (primaryOpt.trialPreset === "custom") primaryTrialDays = primaryOpt.trialCustomDays || 7;
-    }
-
-    const serializedOptions = formData.isPaid
-      ? options.map(opt => {
-          let accessDays: number | null = null;
-          let bp: string | null = null;
-          if (opt.paymentType === "recurring") {
-            bp =
-              opt.recurringInterval === "1m"
-                ? "month"
-                : opt.recurringInterval === "3m"
-                ? "quarter"
-                : opt.recurringInterval === "1y"
-                ? "year"
-                : opt.recurringInterval;
-            if (opt.recurringInterval === "7d") accessDays = 7;
-            else if (opt.recurringInterval === "14d") accessDays = 14;
-            else if (opt.recurringInterval === "1m") accessDays = 30;
-            else if (opt.recurringInterval === "3m") accessDays = 90;
-            else if (opt.recurringInterval === "1y") accessDays = 365;
-            else if (opt.recurringInterval === "custom") accessDays = opt.recurringCustomDays || 30;
-          }
-          let tDays: number | null = null;
-          if (opt.hasFreeTrial) {
-            if (opt.trialPreset === "3") tDays = 3;
-            else if (opt.trialPreset === "7") tDays = 7;
-            else if (opt.trialPreset === "30") tDays = 30;
-            else if (opt.trialPreset === "custom") tDays = opt.trialCustomDays || 7;
-          }
-          return {
-            id: opt.id,
-            payment_type: opt.paymentType,
-            price: Number(opt.price) || 0,
-            recurring_interval: opt.paymentType === "recurring" ? opt.recurringInterval : null,
-            access_duration_days: accessDays,
-            billing_period: bp,
-            has_free_trial: opt.hasFreeTrial,
-            trial_days: tDays,
-            ...serializeKaspiFields(opt),
-          };
-        })
-      : [];
-
-    try {
-      await updateProduct.mutateAsync({
-        id: editingProduct.id,
-        title: formData.title,
-        headline: formData.headline || null,
-        description: formData.description || null,
-        price: formData.isPaid ? Number(primaryOpt.price) : 0,
-        kaspi_link: formData.isPaid ? serializeKaspiFields(primaryOpt).kaspi_link : null,
-        kaspi_phone: formData.isPaid ? serializeKaspiFields(primaryOpt).kaspi_phone : null,
-        payment_type: formData.isPaid ? primaryOpt.paymentType : "one_time",
-        recurring_interval: formData.isPaid && primaryOpt.paymentType === "recurring" ? primaryOpt.recurringInterval : null,
-        access_duration_days: primaryAccessDays,
-        has_free_trial: formData.isPaid ? primaryOpt.hasFreeTrial : false,
-        trial_days: primaryTrialDays,
-        pricing_options: serializedOptions,
-        image_url: (formData.media || []).find((m) => m.type === "image")?.url || null,
-        video_url: (formData.media || []).find((m) => m.type === "video")?.url || null,
-        media: (formData.media || []).map((m) => ({ type: m.type, url: m.url, objectPosition: m.objectPosition })),
-        faq: (formData.faq || [])
-          .filter(it => (it?.question || "").trim() || (it?.answer || "").trim())
-          .map(it => ({ question: (it?.question || "").trim(), answer: (it?.answer || "").trim() })),
-        ...buildTaxonomyPayload(formData, taxonomyCategories),
-      });
-      
-      toast.success("Продукт обновлён!");
-      setEditingProduct(null);
-      resetForm();
-      setShowConfirmSave(false);
-      return true;
-    } catch (error: any) {
-      console.error("Failed to update product:", error);
-      toast.error(error?.message || "Ошибка при обновлении продукта");
-      return false;
-    }
+    });
   };
 
   const handleDelete = async () => {
@@ -3228,198 +2853,91 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
   return (
     <div className="space-y-6">
-      {subscriptionRows.length > 0 && (
-        <Card>
-          <CardContent className="p-4 space-y-3">
-            <h3 className="font-semibold text-foreground">{t("activeSubscribers")}</h3>
-            <div className="space-y-2">
-              {subscriptionRows
-                .filter(
-                  (row) =>
-                    row.status !== "past_due" && new Date(row.current_period_end) > new Date(),
-                )
-                .map((row) => (
-                  <div
-                    key={row.id}
-                    className="flex flex-wrap items-center justify-between gap-2 text-sm border-b border-border pb-2 last:border-0 last:pb-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium text-foreground truncate">{row.buyer_name}</p>
-                      <p className="text-muted-foreground truncate">{row.product_title}</p>
-                    </div>
-                    <p className="text-muted-foreground whitespace-nowrap">
-                      {t("nextRenewal")}:{" "}
-                      {new Intl.DateTimeFormat(language === "kk" ? "kk-KZ" : "ru-RU", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      }).format(new Date(row.current_period_end))}
-                    </p>
-                  </div>
-                ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">{t("products")}</h2>
-        <Dialog open={isCreating} onOpenChange={(open) => { setIsCreating(open); if (!open) { resetForm(); setIsCroppingMedia(false); } }}>
-          <DialogTrigger asChild>
-            <Button variant="default" size="sm">
-              <Plus className="w-4 h-4 mr-2" />
-              {t("create")}
-            </Button>
-          </DialogTrigger>
-          <DialogContent
-          className="dialog-static w-[calc(100vw-2rem)] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden min-w-0"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onInteractOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
+        <Button variant="default" size="sm" onClick={openCreate}>
+          <Plus className="w-4 h-4 mr-2" />
+          {t("create")}
+        </Button>
+      </div>
+
+      {/* Create / edit window: sections on the left, live preview on the right. */}
+      <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) exit.request(); }}>
+        <DialogContent
+          hideCloseButton
+          className={EDITOR_DIALOG_CLASS}
+          // Escape goes through the same two-step close as the cross.
+          onEscapeKeyDown={(event) => {
+            event.preventDefault();
+            exit.request();
+          }}
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
+          onPointerDownCapture={(event) => {
+            if (!(event.target as HTMLElement).closest("[data-editor-close]")) exit.disarm();
+          }}
         >
-            <DialogHeader>
-              <DialogTitle>{isCroppingMedia ? "Настройка обложки" : "Создать продукт"}</DialogTitle>
-            </DialogHeader>
-            <ProductForm 
-              onSubmit={handleCreate} 
+          {/* Pinned to the window's corner, so it is reachable in every mode,
+              including the phone's editor tab where the preview bar is hidden. */}
+          <div className="absolute right-3 top-2.5 z-30">
+            <EditorCloseButton armed={exit.armed} onClick={exit.request} />
+          </div>
+          <ProductEditorLayout
+            previewProduct={draftPreview}
+            title={
+              <DialogTitle className={EDITOR_HEADING_CLASS}>
+                {isCreating ? t("editorTitleCreate") : t("editorTitleEdit")}
+              </DialogTitle>
+            }
+            footer={
+              <Button type="submit" form={PRODUCT_FORM_ID} disabled={saving}>
+                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {isCreating ? t("create") : t("save")}
+              </Button>
+            }
+          >
+            <ProductForm
+              formId={PRODUCT_FORM_ID}
+              onSubmit={() => void submitEditor()}
+              isEdit={!!editingProduct}
               formData={formData}
               setFormData={setFormData}
-              isPending={createProduct.isPending}
               t={t}
               taxonomyCategories={taxonomyCategories}
               pendingImageFile={pendingImageFile}
               pendingVideoFile={pendingVideoFile}
               setPendingImageFile={setPendingImageFile}
               setPendingVideoFile={setPendingVideoFile}
-              onCroppingChange={setIsCroppingMedia}
+              editingProductId={editingProduct?.id || null}
             />
-          </DialogContent>
-        </Dialog>
-      </div>
-
-      {/* Edit Dialog */}
-      <Dialog
-        open={!!editingProduct}
-        onOpenChange={(open) => {
-          if (!open) {
-            if (isCroppingMedia) return;
-            if (isFormDirty()) {
-              setShowConfirmSave(true);
-              return;
-            }
-            setEditingProduct(null);
-            resetForm();
-            setIsCroppingMedia(false);
-          }
-        }}
-      >
-        <DialogContent
-          hideCloseButton
-          className="dialog-static w-[calc(100vw-2rem)] sm:w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden min-w-0"
-          onPointerDownOutside={(e) => {
-            if (isCroppingMedia || showConfirmSave) {
-              e.preventDefault();
-            }
-          }}
-          onInteractOutside={(e) => {
-            if (isCroppingMedia || showConfirmSave) {
-              e.preventDefault();
-            }
-          }}
-          onEscapeKeyDown={(e) => {
-            if (isCroppingMedia || showConfirmSave) {
-              e.preventDefault();
-            }
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{isCroppingMedia ? "Настройка обложки" : `${t("edit")} продукт`}</DialogTitle>
-          </DialogHeader>
-          <ProductForm 
-            onSubmit={handleUpdate} 
-            isEdit 
-            formData={formData}
-            setFormData={setFormData}
-            isPending={updateProduct.isPending}
-            t={t}
-            taxonomyCategories={taxonomyCategories}
-            editingProductId={editingProduct?.id || null}
-            onCroppingChange={setIsCroppingMedia}
-          />
-        </DialogContent>
-      </Dialog>
-
-      {/* Confirm Save Changes Dialog */}
-      <Dialog open={showConfirmSave} onOpenChange={setShowConfirmSave}>
-        <DialogContent hideCloseButton className="w-[calc(100vw-2rem)] sm:w-full max-w-sm p-6 text-center">
-          <DialogHeader>
-            <DialogTitle className="text-center text-lg font-semibold">
-              Сохранить изменения?
-            </DialogTitle>
-          </DialogHeader>
-          <div className="flex items-center justify-end gap-2 pt-4">
-            <Button
-              type="button"
-              variant="ghost"
-              className="text-destructive hover:text-destructive hover:bg-destructive/10 min-h-[40px] h-10 px-4"
-              disabled={updateProduct.isPending}
-              onClick={() => {
-                setShowConfirmSave(false);
-                setEditingProduct(null);
-                resetForm();
-                setIsCroppingMedia(false);
-              }}
-            >
-              Не сохранять
-            </Button>
-            <Button
-              type="button"
-              className="bg-[#FF6B00] text-white hover:bg-[#FF6B00]/90 min-h-[40px] h-10 px-4"
-              disabled={updateProduct.isPending}
-              onClick={async () => {
-                const ok = await handleUpdate();
-                if (ok) {
-                  setShowConfirmSave(false);
-                }
-              }}
-            >
-              {updateProduct.isPending ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Сохранение...
-                </span>
-              ) : (
-                "Сохранить"
-              )}
-            </Button>
-          </div>
+          </ProductEditorLayout>
         </DialogContent>
       </Dialog>
 
       {/* Delete Confirmation */}
-      <Dialog open={!!deletingProduct} onOpenChange={(open) => { if (!open) setDeletingProduct(null); }}>
-        <DialogContent className="w-[calc(100vw-2rem)] sm:w-full max-w-md gap-2.5 p-5" hideCloseButton>
-          <DialogHeader className="text-center sm:text-center items-center space-y-1">
-            <DialogTitle className="text-center text-lg font-semibold">Удалить продукт?</DialogTitle>
-            <DialogDescription className="text-sm sm:text-base text-foreground font-normal text-center">
-              Расписание, материалы, объявления и пользователи будут удалены вместе с этим продуктом.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end pt-1">
-            <Button 
-              variant="destructive"
+      <AlertDialog open={!!deletingProduct} onOpenChange={(open) => { if (!open) setDeletingProduct(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить продукт?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Вы уверены, что хотите удалить "{deletingProduct?.title}"? Это действие нельзя отменить.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction 
               onClick={handleDelete}
-              disabled={deleteProduct.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deleteProduct.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 t("delete")
               )}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Products List */}
       <div className="space-y-3">
@@ -3466,20 +2984,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
                   {/* Badges */}
                   <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                    {(product as Product).is_published ? (
-                      <span className={`inline-flex items-center gap-1 bg-success/10 text-success px-2 py-0.5 rounded-full ${isMobile ? "text-[10px]" : "text-xs"}`}>
-                        <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        {language === "ru" ? "Опубликован" : "Жарияланған"}
-                      </span>
-                    ) : (
-                      <span className={`inline-flex items-center gap-1 bg-muted text-muted-foreground px-2 py-0.5 rounded-full ${isMobile ? "text-[10px]" : "text-xs"}`}>
-                        <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        {language === "ru" ? "Приватный" : "Жабық"}
-                      </span>
-                    )}
-                    {product.billing_period && (
-                      <span className={`bg-primary/10 text-primary px-2 py-0.5 rounded-full ${isMobile ? "text-[10px]" : "text-xs"}`}>
-                        {t("activeSubscribers")}: {subscriberCounts[product.id] ?? 0}
+                    {visibilityState(product) !== "published" && (
+                      <span className={`bg-muted text-muted-foreground px-2 py-0.5 rounded-full ${isMobile ? "text-[10px]" : "text-xs"}`}>
+                        {visibilityState(product) === "private"
+                          ? t("visibilityPrivate")
+                          : t("visibilityPaused")}
                       </span>
                     )}
                     {product.has_schedule && (
@@ -3499,10 +3008,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                   id={product.id}
                   slug={product.slug}
                   sellerHandle={sellerHandle}
-                  className={cn(
-                    isMobile ? "h-8 px-2 text-xs" : "h-9",
-                    "hover:bg-[#FF6B00]/10 hover:border-[#FF6B00]/40 hover:text-[#FF6B00] active:bg-[#FF6B00] active:text-white active:border-[#FF6B00] transition-colors [&:active_*]:text-white",
-                  )}
+                  className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
                   warning={
                     language === "ru"
                       ? "Перед отправкой добавьте необходимые материалы и/или расписание. Иначе после оплаты покупатель может получить доступ к продукту, в котором пока нет содержимого."
@@ -3512,65 +3018,17 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setVisibilityProductId(product.id)}
-                  className={cn(
-                    isMobile ? "h-8 px-2 text-xs" : "h-9",
-                    "hover:bg-[#FF6B00]/10 hover:border-[#FF6B00]/40 hover:text-[#FF6B00] active:bg-[#FF6B00] active:text-white active:border-[#FF6B00] transition-colors [&:active_*]:text-white",
-                  )}
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  <span className="ml-1">
-                    {(product as any).is_published
-                      ? (language === "ru" ? "Скрыть" : "Жасыру")
-                      : (language === "ru" ? "Выставить" : "Жариялау")}
-                  </span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
                   onClick={() => handleEdit(product)}
-                  className={cn(
-                    isMobile ? "h-8 px-2 text-xs" : "h-9",
-                    "hover:bg-[#FF6B00]/10 hover:border-[#FF6B00]/40 hover:text-[#FF6B00] active:bg-[#FF6B00] active:text-white active:border-[#FF6B00] transition-colors [&:active_*]:text-white",
-                  )}
+                  className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
                 >
                   <Edit className="w-3.5 h-3.5" />
                   <span className="ml-1">{t("edit")}</span>
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if ((product as any).is_paused) {
-                      updateProduct.mutate(
-                        { id: product.id, is_paused: false } as any,
-                        {
-                          onSuccess: () => toast.success(language === "ru" ? "Продукт возобновлён" : "Өнім қайта іске қосылды"),
-                          onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
-                        }
-                      );
-                    } else {
-                      setPauseMessage(
-                        (product as any).paused_message ||
-                          (language === "ru"
-                            ? "Мы набрали достаточное количество учеников — ждите новый поток."
-                            : "Біз оқушылардың жеткілікті санын жинадық — жаңа лекті күтіңіз.")
-                      );
-                      setPausingProduct(product as Product);
-                    }
-                  }}
-                  className={cn(
-                    isMobile ? "h-8 px-2 text-xs" : "h-9",
-                    "hover:bg-[#FF6B00]/10 hover:border-[#FF6B00]/40 hover:text-[#FF6B00] active:bg-[#FF6B00] active:text-white active:border-[#FF6B00] transition-colors [&:active_*]:text-white",
-                  )}
-                >
-                  {(product as any).is_paused ? <PlayCircle className="w-3.5 h-3.5" /> : <PauseCircle className="w-3.5 h-3.5" />}
-                  <span className="ml-1">
-                    {(product as any).is_paused
-                      ? (language === "ru" ? "Возобновить" : "Қайта қосу")
-                      : (language === "ru" ? "Приостановить" : "Тоқтату")}
-                  </span>
-                </Button>
+                <ProductVisibilityMenu
+                  state={visibilityState(product)}
+                  isMobile={isMobile}
+                  onSelect={(next) => handleVisibilityChange(product as Product, next)}
+                />
                 <Button
                   variant="outline"
                   size="sm"
@@ -3603,45 +3061,42 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       />
     )}
 
-    {/* Visibility Dialog */}
-    <ProductVisibilityDialog
-      product={visibilityProduct}
-      onOpenChange={(open) => { if (!open) setVisibilityProductId(null); }}
-    />
-
     {/* Pause Dialog */}
     <Dialog open={!!pausingProduct} onOpenChange={(open) => { if (!open) setPausingProduct(null); }}>
-      <DialogContent className="w-[calc(100vw-2rem)] sm:w-full max-w-lg p-5" hideCloseButton>
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {language === "ru" ? "Приостановить продукт" : "Өнімді тоқтату"}
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-3">
-          <p className="text-sm sm:text-base leading-relaxed text-foreground font-medium">
+        <div className="space-y-3 text-sm text-muted-foreground">
+          <p>
             {language === "ru"
-              ? "Вместо кнопки покупки люди увидят сообщение ниже:"
-              : "Сатып алу батырмасының орнына адамдар төмендегі хабарламаны көреді:"}
+              ? "По ссылке на продукт можно будет перейти, но вместо кнопки покупки посетители увидят сообщение ниже."
+              : "Сілтеме ашылады, бірақ сатып алу батырмасының орнына төмендегі хабарлама көрсетіледі."}
           </p>
-          <Textarea
-            id="pause-message"
-            rows={2}
-            value={pauseMessage}
-            onChange={(e) => setPauseMessage(e.target.value)}
-            className="min-h-[56px] text-sm leading-snug py-2 px-3 resize-y"
-            placeholder={
-              language === "ru"
-                ? "Мы набрали достаточное количество учеников — ждите новый поток."
-                : "Біз оқушылардың жеткілікті санын жинадық — жаңа лекті күтіңіз."
-            }
-          />
-          <p className="text-sm sm:text-base leading-relaxed text-foreground font-medium">
-            {language === "ru"
-              ? "Никто не сможет купить и получить доступ к продукту, пока вы не возобновите его."
-              : "Сіз оны қайта іске қосқанға дейін ешкім сатып ала алмайды және өнімге қол жеткізе алмайды."}
-          </p>
+          <div className="space-y-2">
+            <Label htmlFor="pause-message">
+              {language === "ru" ? "Сообщение для посетителей" : "Хабарлама"}
+            </Label>
+            <Textarea
+              id="pause-message"
+              rows={4}
+              value={pauseMessage}
+              onChange={(e) => setPauseMessage(e.target.value)}
+              placeholder={language === "ru" ? "Автор отключил ссылку." : "Автор сілтемені өшірді."}
+            />
+            <p className="text-xs text-muted-foreground">
+              {language === "ru"
+                ? "Никто не сможет купить и получить доступ к продукту, пока вы не возобновите его."
+                : "Сіз оны қайта іске қосқанға дейін ешкім сатып ала алмайды және өнімге қол жеткізе алмайды."}
+            </p>
+          </div>
         </div>
-        <div className="flex justify-end pt-2">
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="outline" onClick={() => setPausingProduct(null)}>
+            {t("cancel")}
+          </Button>
           <Button
             onClick={() => {
               if (!pausingProduct) return;

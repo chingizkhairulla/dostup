@@ -5,9 +5,10 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { useSimpleMaterials, useSimplePurchases } from "@/hooks/useSimplePurchases";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { FileText, Video, Type, Download, ExternalLink, Link as LinkIcon, Loader2, Play, X, Folder, User, Lock, ChevronDown, ChevronRight } from "lucide-react";
+import { FileText, Video, Type, Download, ExternalLink, Link as LinkIcon, Loader2, Play, X, Folder, User, Lock, ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import BookmarkStars from "@/components/materials/BookmarkStars";
@@ -178,7 +179,7 @@ const MaterialsTab = () => {
   const { t, language } = useLanguage();
   const { user } = useSimpleAuth();
   const [expandedVideos, setExpandedVideos] = useState<Set<string>>(new Set());
-  const [expandedTexts, setExpandedTexts] = useState<Set<string>>(new Set());
+  const [openedText, setOpenedText] = useState<{title:string;content:string} | null>(null);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [fullscreenVideo, setFullscreenVideo] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -345,6 +346,14 @@ const MaterialsTab = () => {
     const isFolder = material.type === "folder";
     const isFolderExpanded = expandedFolders.has(material.id);
     const children = isFolder ? getChildren(material.id) : [];
+    const coverUrl = material.cover_url
+      ? isS3Path(material.cover_url)
+        ? buildS3RedirectUrl(material.cover_url, "student", user?.id)
+        : (() => {
+            const path = parseStoragePath(material.cover_url || "");
+            return path ? buildStorageRedirectUrl(path) : null;
+          })()
+      : null;
 
     // Format available_at date for display
     const formatAvailableDate = (dateStr: string) => {
@@ -370,7 +379,7 @@ const MaterialsTab = () => {
       return (
         <div key={material.id} className="animate-fade-in" style={{ animationDelay: `${index * 50}ms` }}>
           <Card
-            className={`cursor-pointer transition-colors hover:bg-accent/50 ${isChild ? 'ml-6' : ''}`}
+            className={`cursor-pointer transition-colors hover:bg-muted/70 ${isChild ? 'ml-6' : ''}`}
             onClick={() => toggleFolder(material.id)}
           >
             <CardContent className="p-4">
@@ -402,13 +411,18 @@ const MaterialsTab = () => {
     return (
       <Card 
         key={material.id} 
-        className={`animate-fade-in ${isChild ? 'ml-2' : ''}`}
+        className={`animate-fade-in transition-colors hover:bg-muted/70 ${material.type === "text" && !isLocked ? "cursor-pointer" : ""} ${isChild ? 'ml-2' : ''}`}
+        onClick={() => { if (material.type === "text" && !isLocked) { trackMaterialOpen(material); setOpenedText({title:material.title,content:material.content || ""}); } }}
         style={{ animationDelay: `${index * 50}ms` }}
       >
         <CardContent className="p-4">
           <div className="flex items-start gap-4">
-            <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-              {getIcon(material.type)}
+            <div className="flex-shrink-0 w-10 h-10 overflow-hidden rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+              {coverUrl ? (
+                <img src={coverUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                getIcon(material.type)
+              )}
             </div>
             <div className="flex-1 min-w-0 overflow-hidden">
               <h3 className="font-medium text-foreground truncate" title={material.title}>{material.title}</h3>
@@ -421,6 +435,18 @@ const MaterialsTab = () => {
               )}
             </div>
             
+            {material.type === "text" && !isLocked && (
+              <Button type="button" variant="ghost" size="icon" className="shrink-0"
+                aria-label={language === "kk" ? "Мәтінді көшіру" : "Скопировать текст"}
+                title={language === "kk" ? "Мәтінді көшіру" : "Скопировать текст"}
+                onClick={async event => {
+                  event.stopPropagation();
+                  try {
+                    await navigator.clipboard.writeText(material.content || "");
+                    toast.success(language === "kk" ? "Көшірілді" : "Скопировано");
+                  } catch { toast.error(language === "kk" ? "Қате" : "Не удалось скопировать текст"); }
+                }}><Copy className="h-4 w-4" /></Button>
+            )}
             {material.type === "file" && material.file_url && !isLocked && (
              <div className="flex gap-1 flex-shrink-0">
                {material.allow_download !== false && downloadUrl && (
@@ -500,24 +526,6 @@ const MaterialsTab = () => {
               </Button>
             )}
 
-            {material.type === "text" && material.content && !isLocked && (
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="flex-shrink-0"
-                onClick={() => {
-                  setExpandedTexts(prev => {
-                    const next = new Set(prev);
-                    if (next.has(material.id)) next.delete(material.id);
-                    else next.add(material.id);
-                    return next;
-                  });
-                }}
-              >
-                {expandedTexts.has(material.id) ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
-              </Button>
-            )}
-
             {isLocked && (
               <div className="flex items-center gap-1.5 text-muted-foreground flex-shrink-0">
                 <Lock className="w-4 h-4" />
@@ -528,11 +536,6 @@ const MaterialsTab = () => {
             )}
           </div>
 
-          {material.type === "text" && material.content && expandedTexts.has(material.id) && (
-            <p className="text-sm text-muted-foreground mt-3 whitespace-pre-line">
-              {material.content}
-            </p>
-          )}
         </CardContent>
       </Card>
     );
@@ -553,9 +556,6 @@ const MaterialsTab = () => {
         <div className="text-center py-12">
           <FileText className="w-12 h-12 text-muted-foreground/50 mx-auto mb-3" />
           <p className="text-muted-foreground">{t("noMaterials")}</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            {t("purchaseToAccess")}
-          </p>
         </div>
       ) : (() => {
         const q = searchQuery.trim().toLowerCase();
@@ -640,6 +640,11 @@ const MaterialsTab = () => {
         );
       })()}
 
+      <Dialog open={!!openedText} onOpenChange={open => {if(!open)setOpenedText(null);}}>
+        <DialogContent hideCloseButton className="max-w-2xl"><DialogHeader><DialogTitle>{openedText?.title}</DialogTitle></DialogHeader>
+          <div className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">{openedText?.content}</div>
+        </DialogContent>
+      </Dialog>
       {/* Fullscreen Video Modal */}
       {fullscreenVideo && (
         <VideoPlayer url={fullscreenVideo} onClose={() => setFullscreenVideo(null)} />
