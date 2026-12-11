@@ -33,9 +33,6 @@ END $$;
 -- ---------------------------------------------------------------------------
 -- 3. Indexes supporting the storefront aggregates
 -- ---------------------------------------------------------------------------
-CREATE INDEX IF NOT EXISTS purchases_product_idx
-  ON public.purchases (product_id);
-
 CREATE INDEX IF NOT EXISTS products_creator_account_idx
   ON public.products (creator_account_id);
 
@@ -124,7 +121,7 @@ BEGIN
   ) rat ON true
   LEFT JOIN LATERAL (
     SELECT count(*)::int AS sales_count
-    FROM public.purchases pu
+    FROM public.simple_purchases pu
     JOIN public.products p ON p.id = pu.product_id
     JOIN public.creator_accounts ca ON ca.id = p.creator_account_id
     WHERE ca.profile_id = pr.id

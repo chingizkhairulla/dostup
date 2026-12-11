@@ -14,6 +14,7 @@ import { latestSubmissionsForPurchases, recordVerificationEvent } from '../_shar
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
+import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -34,7 +35,7 @@ Deno.serve(async (req) => {
           .is('archived_at', null)
           .order('created_at', { ascending: false })
         if (error) return json({ error: error.message }, 500)
-        return json({ products: data ?? [] })
+        return json({ products: await fillLinkedPaymentDetails(supabase, data ?? []) })
       }
       if (caller.role === 'teacher') {
         const { data: rows } = await supabase
@@ -53,7 +54,8 @@ Deno.serve(async (req) => {
       const { data } = await supabase.from('products').select(CHECKOUT_COLUMNS).eq('id', id).is('archived_at', null).maybeSingle()
       if (!data) return json({ error: 'Not found' }, 404)
       if (caller.kind === 'creator' && data.creator_account_id !== caller.accountId) return forbidden()
-      return json({ product: data })
+      const [product] = await fillLinkedPaymentDetails(supabase, [data])
+      return json({ product })
     }
 
     if (action === 'create') {

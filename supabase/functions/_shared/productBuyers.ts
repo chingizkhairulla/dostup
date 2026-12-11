@@ -63,4 +63,3 @@ export async function seatsFull(supabase: SupabaseClient, product: SeatProduct):
   const paid = await activeBuyerIds(supabase, product.id, { includeTrials: false })
   return paid.length >= product.max_buyers
 }
-
