@@ -1,3 +1,5 @@
+import { sessionCreds } from './sessionApi';
+
 /**
  * Build synchronous redirect URLs for file download/view.
  * These URLs point to edge functions that return 302 redirects,
@@ -36,6 +38,7 @@ export function buildS3RedirectUrl(
   params.set('role', role);
   if (userId) params.set('userId', userId);
   if (downloadFileName) params.set('download', downloadFileName);
+  for (const [key, value] of Object.entries(sessionCreds())) if (value) params.set(key, value);
   // Add apikey for edge function auth
   params.set('apikey', SUPABASE_KEY);
   return `${SUPABASE_URL}/functions/v1/s3-redirect?${params.toString()}`;
@@ -52,6 +55,7 @@ export function buildStorageRedirectUrl(
   const params = new URLSearchParams();
   params.set('path', path);
   if (downloadFileName) params.set('download', downloadFileName);
+  for (const [key, value] of Object.entries(sessionCreds())) if (value) params.set(key, value);
   params.set('apikey', SUPABASE_KEY);
   return `${SUPABASE_URL}/functions/v1/storage-redirect?${params.toString()}`;
 }

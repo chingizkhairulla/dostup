@@ -1,3 +1,4 @@
+import { buyerCanOpenMaterial, materialForStoragePath } from './material-access.ts'
 import { S3RequestPresigner } from 'https://esm.sh/@aws-sdk/s3-request-presigner@3.620.0?target=deno'
 import { HttpRequest } from 'https://esm.sh/@smithy/protocol-http@4.1.7?target=deno'
 import { Sha256 } from 'https://esm.sh/@aws-crypto/sha256-browser@5.2.0?target=deno'
@@ -10,7 +11,6 @@ import {
   serviceClient,
   teacherAssignedToProduct,
 } from './session.ts'
-import { buyerCanOpenMaterial } from './subscription.ts'
 
 export function parseS3Path(path: string): { bucket: string; key: string } | null {
   if (!path.startsWith('s3://')) return null
@@ -52,7 +52,7 @@ function buildPresignedUrl(request: Pick<HttpRequest, 'protocol' | 'hostname' | 
   return url.toString()
 }
 
-export async function presignPut(s3Key: string, expiresIn = 3600): Promise<{ uploadUrl: string; storagePath: string } | null> {
+async function presignWrite(s3Key: string, method: 'PUT' | 'DELETE', expiresIn: number): Promise<{ uploadUrl: string; storagePath: string } | null> {
   const cfg = awsConfig()
   if (!cfg) return null
   const hostname = `${cfg.bucket}.s3.${cfg.region}.amazonaws.com`
@@ -65,7 +65,7 @@ export async function presignPut(s3Key: string, expiresIn = 3600): Promise<{ upl
   const signedRequest = await presigner.presign(
     new HttpRequest({
       protocol: 'https:',
-      method: 'PUT',
+      method,
       hostname,
       path: `/${encodedKey}`,
       headers: { host: hostname },
@@ -76,6 +76,17 @@ export async function presignPut(s3Key: string, expiresIn = 3600): Promise<{ upl
     uploadUrl: buildPresignedUrl(signedRequest),
     storagePath: `s3://${cfg.bucket}/${s3Key}`,
   }
+}
+
+export function presignPut(s3Key: string, expiresIn = 3600) {
+  return presignWrite(s3Key, 'PUT', expiresIn)
+}
+
+export async function deleteDraftUpload(path: string, key: string): Promise<boolean> {
+  const signed = await presignWrite(key, 'DELETE', 60)
+  if (signed?.storagePath !== path) return false
+  const result = await fetch(signed.uploadUrl, { method: 'DELETE' })
+  return result.ok || result.status === 404
 }
 
 /**
@@ -206,6 +217,7 @@ export async function authorizeDownload(opts: {
   creatorToken?: string
   creatorName?: string
   sessionToken?: string
+  download?: boolean
 }): Promise<boolean> {
   const productId = extractProductId(opts.path)
   if (!productId) return false
@@ -220,8 +232,9 @@ export async function authorizeDownload(opts: {
     const user = await resolveUser(supabase, opts.sessionToken)
     if (!user) return false
     if (user.role === 'teacher' && (await teacherAssignedToProduct(supabase, user.name, productId))) return true
-    // On a trial only the materials marked for it open.
-    if (await buyerCanOpenMaterial(supabase, user.userId, productId, { path: opts.path })) return true
+    const material = await materialForStoragePath(supabase, opts.path)
+    return !!material && material.product_id === productId &&
+      await buyerCanOpenMaterial(supabase, user.userId, material, opts.download)
   }
   return false
 }

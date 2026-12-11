@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buyerCanOpenMaterial } from "../_shared/subscription.ts";
+import { buyerCanOpenMaterial, materialForStoragePath } from "../_shared/material-access.ts";
+import { resolveUser } from "../_shared/session.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -81,25 +82,10 @@ Deno.serve(async (req) => {
         }
       }
     } else if (sessionToken) {
-      const { data: session } = await supabase
-        .from('creator_sessions')
-        .select('profile_id')
-        .eq('token', sessionToken)
-        .gt('expires_at', new Date().toISOString())
-        .maybeSingle();
-
-      if (session?.profile_id) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('id, type, display_name')
-          .eq('id', session.profile_id)
-          .maybeSingle();
-
-        if (profile?.type === 'buyer') {
-          if (await buyerCanOpenMaterial(supabase, profile.id, productId, { path })) {
-            authorized = true;
-          }
-        }
+      const user = await resolveUser(supabase, sessionToken);
+      const material = user ? await materialForStoragePath(supabase, path) : null;
+      if (user && material && material.product_id === productId) {
+        authorized = await buyerCanOpenMaterial(supabase, user.userId, material);
       }
     }
 

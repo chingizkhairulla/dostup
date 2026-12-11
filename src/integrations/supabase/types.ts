@@ -514,6 +514,7 @@ export type Database = {
           original_parent_id: string | null
           parent_id: string | null
           product_id: string
+          show_on_trial: boolean
           teacher_allow_download: boolean
           teacher_id: string | null
           title: string
@@ -534,6 +535,7 @@ export type Database = {
           original_parent_id?: string | null
           parent_id?: string | null
           product_id: string
+          show_on_trial?: boolean
           teacher_allow_download?: boolean
           teacher_id?: string | null
           title: string
@@ -554,6 +556,7 @@ export type Database = {
           original_parent_id?: string | null
           parent_id?: string | null
           product_id?: string
+          show_on_trial?: boolean
           teacher_allow_download?: boolean
           teacher_id?: string | null
           title?: string

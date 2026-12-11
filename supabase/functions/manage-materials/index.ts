@@ -8,13 +8,8 @@ import {
   unauthorized,
   forbidden,
 } from '../_shared/session.ts'
-import { buyerAccessibleProductIds, buyerHasProductAccess, buyerTrialOnly } from '../_shared/subscription.ts'
-
-/** A material the trial does not open: still listed (dimmed, with a lock), its content withheld. */
-function lockForTrial<T extends { trial_open?: boolean }>(m: T): T {
-  if (m.trial_open) return m
-  return { ...m, locked: true, file_url: null, content: null, cover_url: (m as { cover_url?: string | null }).cover_url ?? null }
-}
+import { buyerHasProductAccess, buyerProductAccess } from '../_shared/subscription.ts'
+import { filterBuyerMaterials, type MaterialAccessRow } from '../_shared/material-access.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -26,16 +21,16 @@ Deno.serve(async (req) => {
     const caller = await resolveCaller(supabase, body)
     if (!caller) return unauthorized()
 
-    const canReadProduct = async (productId: string) => {
-      if (await assertCanManageProduct(supabase, caller, productId)) return true
-      if (caller.kind === 'user') return buyerHasProductAccess(supabase, caller.userId, productId)
-      return false
-    }
+    const canReadProduct = async (productId: string) =>
+      await assertCanManageProduct(supabase, caller, productId) ||
+      (caller.kind === 'user' && await buyerHasProductAccess(supabase, caller.userId, productId))
 
     if (action === 'list') {
       const productId = String(body.productId || '')
       if (!productId) return json({ materials: [] })
-      if (!(await canReadProduct(productId))) return forbidden()
+      const canManage = await assertCanManageProduct(supabase, caller, productId)
+      const access = !canManage && caller.kind === 'user' ? await buyerProductAccess(supabase, caller.userId, productId) : null
+      if (!canManage && (!access?.has(productId) || body.includeDeleted)) return forbidden()
       let q = supabase.from('materials').select('*').eq('product_id', productId)
       if (body.includeDeleted) {
         q = q.not('deleted_at', 'is', null)
@@ -46,14 +41,13 @@ Deno.serve(async (req) => {
       if (body.teacherId) q = q.eq('teacher_id', body.teacherId)
       const { data, error } = await q.order('order_index', { ascending: true })
       if (error) return json({ error: error.message }, 500)
-      const onTrial = caller.kind === 'user' && !(await assertCanManageProduct(supabase, caller, productId)) &&
-        (await buyerTrialOnly(supabase, caller.userId, productId))
-      return json({ materials: onTrial ? (data ?? []).map(lockForTrial) : data ?? [] })
+      return json({ materials: access ? filterBuyerMaterials(data ?? [], access) : data ?? [] })
     }
 
     if (action === 'list_student') {
       if (caller.kind !== 'user') return forbidden()
-      const productIds = await buyerAccessibleProductIds(supabase, caller.userId)
+      const access = await buyerProductAccess(supabase, caller.userId)
+      const productIds = [...access.keys()]
       if (!productIds.length) return json({ materials: [], purchases: [] })
 
       const { data: purchases } = await supabase
@@ -72,7 +66,7 @@ Deno.serve(async (req) => {
         .order('order_index')
       const canChoose = purchasesList.filter((p: { can_choose_teacher: boolean | null }) => p.can_choose_teacher).map((p: { product_id: string }) => p.product_id)
       const specific = purchasesList.filter((p: { can_choose_teacher: boolean | null; assigned_teacher_id: string | null }) => !p.can_choose_teacher && p.assigned_teacher_id)
-      let teacherMaterials: unknown[] = []
+      let teacherMaterials: Array<MaterialAccessRow & { title: string; content?: string | null; file_url?: string | null; cover_url?: string | null }> = []
       if (canChoose.length) {
         const { data } = await supabase
           .from('materials')
@@ -91,14 +85,7 @@ Deno.serve(async (req) => {
           .is('deleted_at', null)
         teacherMaterials = teacherMaterials.concat(data ?? [])
       }
-      // On a trial the materials not marked for it are listed locked, without their content.
-      const trialOnly = new Set<string>()
-      for (const id of productIds) if (await buyerTrialOnly(supabase, caller.userId, id)) trialOnly.add(id)
-      const all = [...(creatorMaterials ?? []), ...teacherMaterials] as { product_id: string; trial_open?: boolean }[]
-      return json({
-        materials: all.map((m) => (trialOnly.has(m.product_id) ? lockForTrial(m) : m)),
-        purchases: purchasesList,
-      })
+      return json({ materials: filterBuyerMaterials([...(creatorMaterials ?? []), ...teacherMaterials], access), purchases: purchasesList })
     }
 
     if (action === 'list_all_creator') {
@@ -126,12 +113,16 @@ Deno.serve(async (req) => {
 
     if (action === 'create') {
       const material = body.material && typeof body.material === 'object' ? body.material as Record<string, unknown> : null
-      if (!material?.product_id || !material.title) return json({ error: 'Bad input' }, 400)
+      if (!material?.product_id || typeof material.title !== 'string') return json({ error: 'Bad input' }, 400)
+      const title = material.title.trim()
+      if (material.type === 'text' ? typeof material.content !== 'string' || !material.content.trim() : !title) {
+        return json({ error: 'Bad input' }, 400)
+      }
       const productId = String(material.product_id)
       if (!(await assertCanManageProduct(supabase, caller, productId))) return forbidden()
       const row: Record<string, unknown> = {
         product_id: productId,
-        title: material.title,
+        title,
         type: material.type || 'file',
         content: material.content || null,
         file_url: material.file_url || null,
@@ -140,6 +131,7 @@ Deno.serve(async (req) => {
         allow_view: material.allow_view !== false,
         allow_download: material.allow_download !== false,
         available_at: material.available_at || null,
+        show_on_trial: material.show_on_trial === true,
         teacher_allow_download: material.teacher_allow_download !== false,
         file_size: material.file_size ?? null,
       }

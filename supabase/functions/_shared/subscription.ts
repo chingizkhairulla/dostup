@@ -1,4 +1,4 @@
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'cancelled'
 export type BillingPeriod = 'month' | 'quarter' | 'year'
@@ -91,22 +91,8 @@ export async function buyerHasProductAccess(
   buyerProfileId: string,
   productId: string,
 ): Promise<boolean> {
-  // A product paid by period has one row per paid period; any open row gives access.
-  const { data } = await supabase
-    .from('simple_purchases')
-    .select('id, is_trial, trial_ends_at, access_expires_at')
-    .eq('buyer_profile_id', buyerProfileId)
-    .eq('product_id', productId)
-    .eq('status', 'completed')
-
-  const rows = data ?? []
-  const now = new Date()
-  // A trial opens the product whatever its payment options are (one-time or recurring).
-  if (rows.some((row) => row.is_trial && trialOpen(row, now))) return true
-  if (await isSubscriptionProduct(supabase, productId)) {
-    return buyerHasActiveSubscription(supabase, buyerProfileId, productId)
-  }
-  return rows.some((row) => !row.is_trial && purchaseAccessOpen(row, now))
+  const access = await buyerProductAccess(supabase, buyerProfileId, productId)
+  return access.has(productId)
 }
 
 /**
@@ -133,10 +119,7 @@ export async function buyerCanReviewProduct(
   return Boolean(sub)
 }
 
-/**
- * A trial is open until trial_ends_at. A "lesson" trial has no end date: it stays open until the
- * seller answers that the trial lesson took place (then trial_ends_at is set to that moment).
- */
+// A lesson trial stays open until the seller confirms that the lesson took place.
 export function trialOpen(row: { trial_ends_at?: string | null }, now = new Date()): boolean {
   return !row.trial_ends_at || new Date(row.trial_ends_at) > now
 }
@@ -146,41 +129,47 @@ export function purchaseAccessOpen(row: { access_expires_at?: string | null }, n
   return !row.access_expires_at || new Date(row.access_expires_at) > now
 }
 
-export async function buyerAccessibleProductIds(
+export type BuyerProductAccess = 'full' | 'trial'
+
+export async function buyerProductAccess(
   supabase: SupabaseClient,
   buyerProfileId: string,
-): Promise<string[]> {
-  const ids = new Set<string>()
+  productId?: string,
+): Promise<Map<string, BuyerProductAccess>> {
+  const access = new Map<string, BuyerProductAccess>()
   const now = new Date()
 
-  const { data: purchases } = await supabase
-    .from('simple_purchases')
+  const purchasesQuery = supabase.from('simple_purchases')
     .select('product_id, is_trial, trial_ends_at, access_expires_at')
     .eq('buyer_profile_id', buyerProfileId)
     .eq('status', 'completed')
-
-  for (const row of purchases ?? []) {
-    const productId = row.product_id as string
-    if (row.is_trial) {
-      if (trialOpen(row, now)) ids.add(productId)
-      continue
-    }
-    if (!purchaseAccessOpen(row, now)) continue
-    if (!(await isSubscriptionProduct(supabase, productId))) {
-      ids.add(productId)
-    }
-  }
-
-  const { data: subs } = await supabase
-    .from('subscriptions')
+  const subsQuery = supabase.from('subscriptions')
     .select('product_id, status, current_period_end')
     .eq('buyer_profile_id', buyerProfileId)
+  const [{ data: purchases }, { data: subscriptions }] = await Promise.all([
+    productId ? purchasesQuery.eq('product_id', productId) : purchasesQuery,
+    productId ? subsQuery.eq('product_id', productId) : subsQuery,
+  ])
 
-  for (const sub of (subs ?? []) as Pick<SubscriptionRow, 'product_id' | 'status' | 'current_period_end'>[]) {
-    if (subscriptionGrantsAccess(sub)) ids.add(sub.product_id)
+  const openPurchases = new Set<string>()
+  for (const row of purchases ?? []) {
+    if (row.is_trial) {
+      if (trialOpen(row, now)) access.set(row.product_id, 'trial')
+    } else if (purchaseAccessOpen(row, now)) {
+      openPurchases.add(row.product_id)
+    }
   }
+  await Promise.all([...openPurchases].map(async id => {
+    if (!(await isSubscriptionProduct(supabase, id))) access.set(id, 'full')
+  }))
+  for (const sub of subscriptions ?? []) {
+    if (subscriptionGrantsAccess(sub)) access.set(sub.product_id, 'full')
+  }
+  return access
+}
 
-  return [...ids]
+export async function buyerAccessibleProductIds(supabase: SupabaseClient, buyerProfileId: string): Promise<string[]> {
+  return [...(await buyerProductAccess(supabase, buyerProfileId)).keys()]
 }
 
 export async function activateOrExtendSubscription(
@@ -321,36 +310,4 @@ export async function buyerUsableScheduleIds(
       return !s.teacher_id && !!creator && creators.has(creator)
     })
     .map((s) => s.id)
-}
-
-/** Every completed row of this buyer for the product is a trial: they have no paid access. */
-export async function buyerTrialOnly(supabase: SupabaseClient, buyerProfileId: string, productId: string): Promise<boolean> {
-  const { data } = await supabase
-    .from('simple_purchases')
-    .select('is_trial')
-    .eq('buyer_profile_id', buyerProfileId)
-    .eq('product_id', productId)
-    .eq('status', 'completed')
-  const rows = (data ?? []) as { is_trial: boolean | null }[]
-  return rows.length > 0 && rows.every((r) => r.is_trial)
-}
-
-/**
- * A material file may be opened: with paid access any of them; on a trial only those the seller
- * marked "for the trial" (the rest are listed, dimmed with a lock, and do not open).
- */
-export async function buyerCanOpenMaterial(
-  supabase: SupabaseClient,
-  buyerProfileId: string,
-  productId: string,
-  ref: { path?: string; materialId?: string },
-): Promise<boolean> {
-  if (!(await buyerHasProductAccess(supabase, buyerProfileId, productId))) return false
-  if (!(await buyerTrialOnly(supabase, buyerProfileId, productId))) return true
-  let q = supabase.from('materials').select('trial_open').eq('product_id', productId)
-  if (ref.materialId) q = q.eq('id', ref.materialId)
-  else if (ref.path) q = q.eq('file_url', ref.path)
-  else return false
-  const { data } = await q.limit(1)
-  return Boolean((data?.[0] as { trial_open?: boolean } | undefined)?.trial_open)
 }
