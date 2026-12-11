@@ -11,11 +11,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
 
-const tones = {
-  free: "bg-red-500",
-  partial: "bg-orange-500",
-  full: "bg-green-500",
-};
+import { lessonDot } from "./lessonTone";
 
 export default function BuyerScheduleCalendar({
   today,
@@ -23,7 +19,7 @@ export default function BuyerScheduleCalendar({
   children,
 }: {
   today: Date;
-  entriesByDate: Map<string, { id: string; tone: keyof typeof tones }[]>;
+  entriesByDate: Map<string, { id: string; tone: keyof typeof lessonDot }[]>;
   children: (date: string) => ReactNode;
 }) {
   const { t, language } = useLanguage();
@@ -118,7 +114,7 @@ export default function BuyerScheduleCalendar({
                   {day.getDate()}
                   <span className="flex max-w-full flex-wrap justify-center gap-0.5" aria-hidden="true">
                     {entriesByDate.get(date)?.map(({ id, tone }) => (
-                      <span key={id} className={cn("h-1 w-1 rounded-full sm:h-1.5 sm:w-1.5", tones[tone], isSelected && "ring-1 ring-white/90")} />
+                      <span key={id} className={cn("h-1 w-1 rounded-full sm:h-1.5 sm:w-1.5", lessonDot[tone], isSelected && "ring-1 ring-white/90")} />
                     ))}
                   </span>
                 </button>

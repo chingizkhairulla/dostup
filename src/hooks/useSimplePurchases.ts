@@ -50,7 +50,7 @@ export interface SimpleMaterial {
   sortMode: MaterialSortMode;
 }
 
-interface SimpleSchedule {
+export interface SimpleSchedule {
   id: string;
   product_id: string;
   title: string;
@@ -60,15 +60,23 @@ interface SimpleSchedule {
   created_at: string;
   teacher_name: string | null;
   product_title?: string | null;
+  seller_name?: string | null;
+  accessible_product_ids?: string[];
 }
 
-interface SimpleTimeSlot {
+export interface SimpleTimeSlot {
   id: string;
   schedule_id: string;
   date: string;
   start_time: string;
   end_time: string;
   lesson_link?: string | null;
+  title?: string | null;
+  description?: string | null;
+  image_url?: string | null;
+  location?: string | null;
+  booked_count?: number;
+  booking_id?: string | null;
   is_available?: boolean | null;
   max_participants?: number | null;
   [key: string]: unknown;
@@ -269,7 +277,7 @@ export const useSimpleSchedules = () => {
 
       const productIds = purchases.map((p) => p.product_id);
       const data = await invokeApi<{
-        schedules: Array<Omit<SimpleSchedule, "teacher_name">>;
+        schedules: SimpleSchedule[];
         purchases: unknown[];
       }>("manage-schedules", {
         action: "student_list_schedules",
@@ -281,7 +289,7 @@ export const useSimpleSchedules = () => {
         const purchase = purchases.find((p) => p.product_id === schedule.product_id);
         return {
           ...schedule,
-          teacher_name: null as string | null,
+          teacher_name: schedule.teacher_name ?? null,
           product_title: purchase?.product?.title || null,
         };
       });
@@ -477,6 +485,7 @@ export const useCreateSimpleBooking = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
       queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
+      return queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
     },
   });
 };
@@ -497,6 +506,7 @@ export const useCancelSimpleBooking = () => {
       });
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
       queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
       queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
     },

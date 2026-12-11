@@ -2,8 +2,9 @@ import { useState, type ReactNode } from "react";
 import { ChevronDown, Clock, Video, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
+import { lessonTone } from "./lessonTone";
 
-// "индивидуально · 1/1" / "группа · 2/10". With colour: no one booked is red, some places
+// "индивидуально · 1/1" / "группа · 2/10". With colour: an empty slot is gray, some places
 // taken is orange, full is green.
 export function LessonFillLabel({
   isGroup,
@@ -18,11 +19,10 @@ export function LessonFillLabel({
 }) {
   const { t } = useLanguage();
   const cap = capacity >= 9999 ? "∞" : String(capacity);
-  const tone = !colored
+  const fill = lessonTone(booked, capacity);
+  const tone = !colored || fill === "free"
     ? "bg-muted text-muted-foreground"
-    : booked === 0
-      ? "bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400"
-      : booked < capacity
+    : fill === "partial"
         ? "bg-orange-50 text-orange-600 dark:bg-orange-950/30 dark:text-orange-400"
         : "bg-green-50 text-green-700 dark:bg-green-950/30 dark:text-green-400";
   return (
@@ -57,6 +57,10 @@ export default function LessonCard({
   onMove,
   onDelete,
   deleteLabel,
+  past = false,
+  unavailable = false,
+  openLabel,
+  compactTitle = false,
 }: {
   timeLabel: string;
   title?: string | null;
@@ -72,28 +76,36 @@ export default function LessonCard({
   onMove?: () => void;
   onDelete?: () => void;
   deleteLabel?: string;
+  past?: boolean;
+  unavailable?: boolean;
+  openLabel?: string;
+  compactTitle?: boolean;
 }) {
   const { t } = useLanguage();
   const [namesOpen, setNamesOpen] = useState(false);
   const booked = bookedCount ?? students.length;
+  const showActions = !past && !unavailable;
 
   return (
-    <div className="rounded-xl border border-primary/30 bg-card overflow-hidden">
+    <div className={cn("rounded-xl border overflow-hidden", past || unavailable ? "border-border bg-muted/70" : "border-primary/30 bg-card")}>
       <div
-        className={cn("flex flex-wrap items-center gap-2 p-3", onOpen && "cursor-pointer transition-colors hover:bg-muted/30")}
-        onClick={onOpen}
+        className={cn("relative flex flex-wrap items-center gap-2 p-3", onOpen && "transition-colors hover:bg-muted/30 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring")}
       >
+        {onOpen && (
+          <button type="button" className="absolute inset-0 cursor-pointer rounded-xl" onClick={onOpen}
+            aria-label={`${openLabel ?? t("scheduleLessonDetails")} · ${timeLabel}${title ? ` · ${title}` : ""}`} />
+        )}
         <div className="flex items-center gap-1.5 flex-1 basis-[6.5rem] min-w-[6.5rem] flex-wrap">
           <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-sm font-semibold tabular-nums">{timeLabel}</span>
           <LessonFillLabel isGroup={isGroup} booked={booked} capacity={capacity} />
           {title && (
-            <span className="text-sm text-muted-foreground min-w-0 truncate" title={title}>
+            <span className={cn("text-sm text-muted-foreground min-w-0 truncate", compactTitle && "max-w-[10rem] sm:max-w-[13rem]")} title={title}>
               {title}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0 ml-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto flex items-center gap-1 shrink-0 ml-auto">
           {!isGroup && students.length > 0 && (
             <span className="max-w-[7rem] truncate text-xs font-medium text-foreground mr-1" title={students[0].name}>
               {shortName(students[0].name)}
@@ -113,8 +125,9 @@ export default function LessonCard({
               <ChevronDown className={cn("w-4 h-4 transition-transform", namesOpen && "rotate-180")} />
             </button>
           )}
-          {action}
-          {onLink && (
+          {past && <span className="text-xs text-muted-foreground">{t("schedulePast")}</span>}
+          {showActions && action}
+          {showActions && onLink && (
             <button
               type="button"
               onClick={onLink}
@@ -126,7 +139,7 @@ export default function LessonCard({
               <Video className="w-4 h-4" />
             </button>
           )}
-          {onMove && (
+          {showActions && onMove && (
             <button
               type="button"
               onClick={onMove}
@@ -137,7 +150,7 @@ export default function LessonCard({
               <Clock className="w-4 h-4" />
             </button>
           )}
-          {onDelete && (
+          {showActions && onDelete && (
             <button
               type="button"
               onClick={onDelete}

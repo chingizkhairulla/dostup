@@ -355,18 +355,50 @@ Deno.serve(async (req) => {
       const { data, error } = await supabase.from('schedules').select('*').in('product_id', filtered)
       if (error) return json({ error: error.message }, 500)
       // The seller's single author schedule may live under another of their products.
-      const { data: products } = await supabase.from('products').select('creator_account_id').in('id', filtered)
-      const creatorIds = [...new Set((products ?? []).map((p: { creator_account_id: string | null }) => p.creator_account_id).filter(Boolean))] as string[]
-      let shared: Record<string, unknown>[] = []
+      type ProductOwner = { id: string; creator_account_id: string | null }
+      type Schedule = { id: string; product_id: string; teacher_id: string | null }
+      const { data: products } = await supabase.from('products').select('id, creator_account_id').in('id', filtered)
+      const purchasedProducts = (products ?? []) as ProductOwner[]
+      const creatorIds = [...new Set(purchasedProducts.flatMap((p) => p.creator_account_id ? [p.creator_account_id] : []))]
+      let shared: Schedule[] = []
+      let sellerProducts: ProductOwner[] = []
+      const sellers = new Map<string, string>()
       if (creatorIds.length) {
-        const { data: sellerProducts } = await supabase.from('products').select('id').in('creator_account_id', creatorIds)
-        const otherIds = (sellerProducts ?? []).map((p: { id: string }) => p.id).filter((id: string) => !filtered.includes(id))
+        const [{ data: related }, { data: accounts }] = await Promise.all([
+          supabase.from('products').select('id, creator_account_id').in('creator_account_id', creatorIds),
+          supabase.from('creator_accounts').select('id, display_name, login, profiles(display_name)').in('id', creatorIds),
+        ])
+        sellerProducts = (related ?? []) as ProductOwner[]
+        for (const account of accounts ?? []) {
+          const profile = Array.isArray(account.profiles) ? account.profiles[0] : account.profiles
+          sellers.set(account.id, profile?.display_name || account.display_name || account.login)
+        }
+        const otherIds = sellerProducts.map((p) => p.id).filter((id) => !filtered.includes(id))
         if (otherIds.length) {
           const { data: extra } = await supabase.from('schedules').select('*').in('product_id', otherIds).is('teacher_id', null)
           shared = extra ?? []
         }
       }
-      return json({ schedules: [...(data ?? []), ...shared], purchases: purchases ?? [] })
+      const owned = (data ?? []) as Schedule[]
+      const productsWithAuthorSchedule = new Set(owned.filter((s) => !s.teacher_id).map((s) => s.product_id))
+      const ownerByProduct = new Map([...purchasedProducts, ...sellerProducts].map((p) => [p.id, p.creator_account_id]))
+      const teacherIds = [...new Set(owned.flatMap((s) => s.teacher_id ? [s.teacher_id] : []))]
+      const { data: teachers } = teacherIds.length
+        ? await supabase.from('simple_users').select('id, name').in('id', teacherIds)
+        : { data: [] as { id: string; name: string }[] }
+      const teacherName = new Map((teachers ?? []).map((teacher) => [teacher.id, teacher.name]))
+      const schedules = [...owned, ...shared].map((schedule) => {
+        const creator = ownerByProduct.get(schedule.product_id)
+        const accessible_product_ids = purchasedProducts.filter((p) => p.id === schedule.product_id ||
+          (!schedule.teacher_id && !!creator && p.creator_account_id === creator && !productsWithAuthorSchedule.has(p.id)))
+          .map((p) => p.id)
+        return {
+          ...schedule, accessible_product_ids,
+          seller_name: creator ? sellers.get(creator) ?? null : null,
+          teacher_name: schedule.teacher_id ? teacherName.get(schedule.teacher_id) ?? null : null,
+        }
+      })
+      return json({ schedules, purchases: purchases ?? [] })
     }
 
     if (action === 'student_list_slots') {
@@ -382,6 +414,24 @@ Deno.serve(async (req) => {
         .order('date')
         .order('start_time')
       if (error) return json({ error: error.message }, 500)
+      if (body.withBookingCounts === true) {
+        const counts = new Map<string, number>()
+        const own = new Map<string, string>()
+        for (let offset = 0; ; offset += 500) {
+          const { data: rows, error: bookingError } = await supabase.from('simple_bookings')
+            .select('id, time_slot_id, buyer_profile_id, simple_user_id')
+            .in('schedule_id', allowedSchedules).eq('status', 'confirmed').order('id').range(offset, offset + 499)
+          if (bookingError) return json({ error: bookingError.message }, 500)
+          for (const row of rows ?? []) {
+            counts.set(row.time_slot_id, (counts.get(row.time_slot_id) ?? 0) + 1)
+            if ((row.buyer_profile_id || row.simple_user_id) === caller.userId) own.set(row.time_slot_id, row.id)
+          }
+          if (!rows || rows.length < 500) break
+        }
+        return json({ slots: (data ?? []).map((slot) => ({
+          ...slot, booked_count: counts.get(slot.id) ?? 0, booking_id: own.get(slot.id) ?? null,
+        })) })
+      }
       return json({ slots: data ?? [] })
     }
 

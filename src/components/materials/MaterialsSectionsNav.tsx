@@ -106,7 +106,7 @@ export const MaterialsSectionsNav = ({
     );
   };
 
-  if (isMobile && showTrash && showStorage) {
+  if (isMobile) {
     const current = items.find((item) => item.key === value) ?? items[0];
     const CurrentIcon = current.icon;
     return (

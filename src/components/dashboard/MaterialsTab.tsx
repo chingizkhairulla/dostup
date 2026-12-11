@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  ChevronRight, Copy, Download, ExternalLink, FileText, Folder, Home, Link, Loader2, Lock, Type, Video,
+  ChevronRight, Copy, Download, FileText, Folder, Home, Link, Loader2, Lock, Type, Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import ProductSwitcher from "@/components/creator/ProductSwitcher";
@@ -8,7 +8,7 @@ import BookmarkStars from "@/components/materials/BookmarkStars";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import TextMaterialDialog from "@/components/materials/TextMaterialDialog";
-import { Button } from "@/components/ui/button";
+import { downloadMaterialFiles, isDownloadableMaterial, materialActionClass, materialCardTitle, startMaterialDownloads } from "@/components/materials/materialCard";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -63,7 +63,7 @@ function MaterialsTab() {
   const search = query.trim().toLocaleLowerCase();
   const visible = ordered.filter((material) => {
     if (section === "bookmarks" && !bookmarks.get(material.id)?.mine) return false;
-    if (search) return material.title.toLocaleLowerCase().includes(search);
+    if (search) return materialCardTitle(material).toLocaleLowerCase().includes(search);
     return section === "bookmarks" || (material.parent_id ?? null) === (path[path.length - 1]?.id ?? null);
   });
 
@@ -86,7 +86,7 @@ function MaterialsTab() {
     const index = files.findIndex((item) => item.id === material.id);
     rememberLastOpenedMaterial(user.id, {
       materialId: material.id,
-      materialTitle: material.title,
+      materialTitle: materialCardTitle(material),
       productId: material.product_id,
       productTitle: product?.title ?? "",
       openedAt: new Date().toISOString(),
@@ -98,7 +98,13 @@ function MaterialsTab() {
   function fileUrl(path: string, downloadName?: string) {
     if (isS3Path(path)) return buildS3RedirectUrl(path, "student", user?.id, downloadName);
     const storagePath = parseStoragePath(path);
-    return storagePath ? buildStorageRedirectUrl(storagePath, downloadName) : null;
+    return storagePath ? buildStorageRedirectUrl(storagePath, downloadName) : /^https?:\/\//i.test(path) ? path : null;
+  }
+
+  function downloadUrl(material: SimpleMaterial) {
+    if (!material.file_url || material.allow_download === false ||
+      (material.available_at && Date.parse(material.available_at) > Date.now())) return null;
+    return fileUrl(material.file_url, materialCardTitle(material));
   }
 
   async function openMaterial(material: SimpleMaterial) {
@@ -152,10 +158,11 @@ function MaterialsTab() {
             products={products}
             selectedId={product.id}
             onChange={switchProduct}
-            className="min-w-0 max-w-[50%]"
+            className="min-w-0 flex-1 sm:flex-initial"
+            fullTitleOnDesktop
           />
         ) : <h2 className="text-lg font-semibold">{t("myMaterials")}</h2>}
-        <MaterialsSectionsNav value={section} onChange={setSection} showAdd={false} />
+        <MaterialsSectionsNav value={section} onChange={setSection} showAdd={false} fitContent />
       </div>
 
       <MaterialsSearchBar value={query} onChange={setQuery} resultCount={visible.length} />
@@ -187,9 +194,11 @@ function MaterialsTab() {
             const locked = !!material.available_at && Date.parse(material.available_at) > Date.now();
             const canOpen = !locked && material.allow_view !== false;
             const cover = material.cover_url ? fileUrl(material.cover_url) : null;
-            const download = !locked && material.type === "file" && material.file_url && material.allow_download !== false
-              ? fileUrl(material.file_url, material.title) : null;
-            const copy = canOpen && (material.type === "text" || material.type === "link");
+            const title = materialCardTitle(material);
+            const isFolder = material.type === "folder";
+            const canDownload = isDownloadableMaterial(material);
+            const download = canDownload ? downloadUrl(material) : null;
+            const copyValue = material.type === "text" ? material.content : material.file_url;
             const bookmark = bookmarks.get(material.id);
 
             return (
@@ -199,12 +208,12 @@ function MaterialsTab() {
                   disabled={!canOpen}
                   onClick={() => void openMaterial(material)}
                   className="flex min-w-0 flex-1 items-center gap-2 py-3 text-left"
-                  title={material.title}
+                  title={title}
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-primary/10 text-primary">
                     {cover ? <img src={cover} alt="" className="h-full w-full object-cover" /> : <Icon className="h-4 w-4" />}
                   </span>
-                  <span className="truncate text-sm font-medium">{material.title}</span>
+                  <span className="truncate text-sm font-medium">{title}</span>
                 </button>
                 {locked && (
                   <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -221,20 +230,29 @@ function MaterialsTab() {
                     onToggleMine={() => toggleBookmark.mutate({ materialId: material.id, existingId: bookmark?.mine?.id ?? null })}
                   />
                 )}
-                {download && (
-                  <a href={download} className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-accent" aria-label={t("materialsDownload")} title={t("materialsDownload")}>
+                {download ? (
+                  <a href={download} download className={materialActionClass} aria-label={t("materialsDownload")} title={t("materialsDownload")}>
                     <Download className="h-4 w-4" />
                   </a>
-                )}
-                {copy && (
-                  <Button
-                    type="button" variant="ghost" size="icon"
-                    className="h-8 w-8 min-h-0"
+                ) : isFolder || canDownload ? (
+                  <button type="button" className={materialActionClass} disabled={!isFolder || !canOpen}
+                    aria-label={t("materialsDownload")} title={t("materialsDownload")}
+                    onClick={() => {
+                      const urls = downloadMaterialFiles(ordered, material.id, downloadUrl, (folder) =>
+                        folder.allow_view !== false && (!folder.available_at || Date.parse(folder.available_at) <= Date.now()));
+                      if (!urls.length) { toast.info(t("materialsNothingToDownload")); return; }
+                      void startMaterialDownloads(urls);
+                    }}>
+                    <Download className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button" className={materialActionClass} disabled={!canOpen || !copyValue}
                     aria-label={t("copy")}
                     title={t("copy")}
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText((material.type === "text" ? material.content : material.file_url) ?? "");
+                        await navigator.clipboard.writeText(copyValue ?? "");
                         toast.success(t("materialsCopied"));
                       } catch {
                         toast.error(t("materialsCopyFailed"));
@@ -242,10 +260,8 @@ function MaterialsTab() {
                     }}
                   >
                     <Copy className="h-4 w-4" />
-                  </Button>
+                  </button>
                 )}
-                {canOpen && material.type === "folder" && <ChevronRight className="mr-1 h-4 w-4 text-muted-foreground" />}
-                {canOpen && material.type === "file" && <ExternalLink className="mr-1 h-4 w-4 text-muted-foreground" aria-hidden="true" />}
               </Card>
             );
           })}

@@ -49,6 +49,7 @@ import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import BookmarkStars from "@/components/materials/BookmarkStars";
 import TextMaterialDialog from "@/components/materials/TextMaterialDialog";
+import { downloadMaterialFiles, isDownloadableMaterial, materialActionClass, materialCardTitle, startMaterialDownloads } from "@/components/materials/materialCard";
 import { Switch } from "@/components/ui/switch";
 import {
   indexBookmarks,
@@ -789,8 +790,8 @@ const CreatorMaterialsReadOnlyList = ({
       return buildS3RedirectUrl(m.file_url, 'creator', undefined, action === 'download' ? m.title : undefined);
     }
     const path = parseStoragePath(m.file_url);
-    if (!path) return null;
-    return buildStorageRedirectUrl(path, action === 'download' ? m.title : undefined);
+    return path ? buildStorageRedirectUrl(path, action === 'download' ? m.title : undefined)
+      : /^https?:\/\//i.test(m.file_url) ? m.file_url : null;
   };
 
   const openMaterial = async (m: Mat) => {
@@ -817,39 +818,12 @@ const CreatorMaterialsReadOnlyList = ({
   };
 
   const downloadFolder = async (folderId: string) => {
-    // Recursively gather every downloadable file under the folder.
-    const collectFiles = (parentId: string, acc: Mat[]): Mat[] => {
-      for (const m of list) {
-        if ((m.parent_id ?? null) !== parentId) continue;
-        if (m.type === "folder") collectFiles(m.id, acc);
-        else if (m.type === "file" && m.file_url && m.allow_download !== false) acc.push(m);
-      }
-      return acc;
-    };
-    const files = collectFiles(folderId, []);
-    if (files.length === 0) {
-      toast.info(language === "kk" ? "Қалтада жүктелетін файлдар жоқ" : "В папке нет файлов для скачивания");
+    const urls = downloadMaterialFiles(list, folderId, (material) => getFileUrl(material, 'download'));
+    if (!urls.length) {
+      toast.info(t("materialsNothingToDownload"));
       return;
     }
-    toast.success(
-      language === "kk"
-        ? `${files.length} файл жүктелуде...`
-        : `Скачивание ${files.length} файлов...`
-    );
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i];
-      const url = getFileUrl(f, 'download');
-      if (!url) continue;
-      const a = document.createElement("a");
-      a.href = url;
-      a.rel = "noopener";
-      a.download = f.title || "";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Stagger so the browser doesn't drop concurrent downloads.
-      await new Promise((r) => setTimeout(r, 350));
-    }
+    await startMaterialDownloads(urls);
   };
 
   const startRename = (m: Mat) => { setRenamingId(m.id); setRenameValue(m.title); };
@@ -1151,8 +1125,10 @@ const MaterialNode = ({
   const isFolder = material.type === "folder";
   const isRenaming = renamingId === material.id;
   const [dialogOpen, setDialogOpen] = useState(false);
-  const downloadUrl = material.type === "file" && material.file_url && material.allow_download !== false
-    ? getFileUrl(material, 'download') : null;
+  const title = materialCardTitle(material);
+  const canDownload = isDownloadableMaterial(material);
+  const downloadUrl = canDownload ? getFileUrl(material, 'download') : null;
+  const copyValue = material.type === "text" ? material.content : material.file_url;
   const isActiveTarget = !!(dragOverId === material.id && draggingId && draggingId !== material.id);
   const positionIsNoop = isActiveTarget && dropPosition
     ? isNoop(draggingId!, material.id, dropPosition)
@@ -1291,12 +1267,12 @@ const MaterialNode = ({
           ) : (
             <>
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-sm truncate" title={material.title}>{material.title}</p>
+                <p className="font-medium text-sm truncate" title={title}>{title}</p>
               </div>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 min-h-0 shrink-0 text-muted-foreground"
+                className={materialActionClass}
                 title={language === "kk" ? "Атын өзгерту" : "Переименовать"}
                 onClick={(e) => { e.stopPropagation(); startRename(material); }}
               >
@@ -1313,7 +1289,7 @@ const MaterialNode = ({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 min-h-0"
+                    className={materialActionClass}
                     title={language === "kk" ? "Барлық файлдарды жүктеу" : "Скачать все файлы"}
                     onClick={(e) => { e.stopPropagation(); onDownloadFolder(material.id); }}
                   >
@@ -1323,25 +1299,31 @@ const MaterialNode = ({
                 {downloadUrl && (
                   <a
                     href={downloadUrl}
-                    className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-8 w-8"
+                    className={materialActionClass}
+                    download
                     title={language === "kk" ? "Жүктеу" : "Скачать"}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Download className="w-4 h-4" />
                   </a>
                 )}
-                {(material.type === "link" && material.file_url || material.type === "text") && (
+                {!isFolder && !canDownload && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 min-h-0"
+                    className={materialActionClass}
                     title={material.type === "text" ? (language === "kk" ? "Мәтінді көшіру" : "Скопировать текст") : (language === "kk" ? "Сілтемені көшіру" : "Скопировать ссылку")}
-                    onClick={(e) => { e.stopPropagation(); copyToClipboard((material.type === "text" ? material.content : material.file_url) || ""); }}
+                    disabled={!copyValue}
+                    onClick={(e) => { e.stopPropagation(); void copyToClipboard(copyValue ?? ""); }}
                   >
                     <Copy className="w-4 h-4" />
                   </Button>
                 )}
-                {!isFolder && !downloadUrl && material.type !== "link" && material.type !== "text" && <span className="sm:hidden" />}
+                {canDownload && !downloadUrl && (
+                  <Button variant="ghost" size="icon" className={materialActionClass} disabled title={language === "kk" ? "Жүктеу" : "Скачать"}>
+                    <Download className="h-4 w-4" />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"

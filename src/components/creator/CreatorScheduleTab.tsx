@@ -8,7 +8,10 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { Loader2, Calendar, ChevronLeft, ChevronRight, Plus, Trash2, Users, User, Clock, Pencil, UserPlus, Link, Copy, X, Settings2, Sun, Moon, Video, Sparkles } from "lucide-react";
 import SlotCreationWizard from "@/components/schedule/SlotCreationWizard";
 import SlotDetailsDialog from "@/components/schedule/SlotDetailsDialog";
-import LessonCard from "@/components/schedule/LessonCard";
+import LessonCard, { LessonFillLabel } from "@/components/schedule/LessonCard";
+import { lessonDot } from "@/components/schedule/lessonTone";
+import { useScheduleNow } from "@/hooks/useScheduleNow";
+import { slotInterval } from "../../../supabase/functions/_shared/lessonMove";
 import MoveLessonDialog, { type MoveLessonTarget } from "@/components/schedule/MoveLessonDialog";
 import { cn } from "@/lib/utils";
 import CancellationReasonDialog from "@/components/CancellationReasonDialog";
@@ -107,6 +110,7 @@ interface CreatorScheduleTabProps {
 const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabProps) => {
   const { t, language } = useLanguage();
   const { timezone, convertSlotToUser, formatSlotTime } = useTimezone();
+  const scheduleNow = useScheduleNow();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
 
@@ -1306,7 +1310,8 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
               key={slot.id}
               timeLabel={`${slot.start_time.slice(0, 5)} – ${slot.end_time.slice(0, 5)}`}
               title={slot.title}
-              isGroup={maxParticipants > 1}
+              isGroup={schedule?.event_type === "group" || maxParticipants > 1}
+              past={!!raw && slotInterval(raw.date, raw.start_time, raw.end_time).end <= scheduleNow}
               capacity={maxParticipants}
               students={slotBookings.map((b) => ({ id: b.id, name: b.user?.name || "—" }))}
               hasLink={!!slot.lesson_link}
@@ -1377,13 +1382,15 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
           const slotStatus = getSlotStatus(slot.id);
           const schedule = getScheduleForSlot(slot.id);
           const maxParticipants = slot.max_participants ?? (schedule?.event_type === "group" ? (schedule.max_participants ?? 1) : 1);
-          const isGroup = maxParticipants > 1;
+          const isGroup = schedule?.event_type === "group" || maxParticipants > 1;
+          const raw = timeSlots.find((item) => item.id === slot.id);
+          const past = !!raw && slotInterval(raw.date, raw.start_time, raw.end_time).end <= scheduleNow;
 
           const getSlotStyles = () => {
             switch (slotStatus) {
-              case "full": return { bg: "bg-green-50/80 dark:bg-green-950/20 border border-green-200 dark:border-green-900/50", dot: "bg-green-500", text: "text-green-700 dark:text-green-300" };
-              case "partial": return { bg: "bg-orange-50/80 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/50", dot: "bg-orange-500", text: "text-orange-700 dark:text-orange-300" };
-              case "free": return { bg: "bg-red-50/60 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50", dot: "bg-red-500", text: "text-red-700 dark:text-red-300" };
+              case "full": return { bg: "bg-green-50/80 dark:bg-green-950/20 border border-green-200 dark:border-green-900/50", dot: lessonDot.full, text: "text-green-700 dark:text-green-300" };
+              case "partial": return { bg: "bg-orange-50/80 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/50", dot: lessonDot.partial, text: "text-orange-700 dark:text-orange-300" };
+              case "free": return { bg: "bg-muted/70 border border-border", dot: lessonDot.free, text: "text-muted-foreground" };
             }
           };
 
@@ -1392,7 +1399,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
           return (
             <div
               key={slot.id}
-              className={`p-2.5 rounded-lg ${styles.bg}`}
+              className={`p-2.5 rounded-lg ${past ? "border border-border bg-muted/70" : styles.bg}`}
             >
               <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
                 <div className="flex items-center gap-2">
@@ -1407,20 +1414,11 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                       </span>
                     )}
                   </div>
-                  {isGroup ? (
-                    <Badge variant="outline" className="text-[11px] font-medium ml-1">
-                      {slotBookings.length}/{maxParticipants >= 9999 ? "∞" : maxParticipants} {language === "ru" ? "мест" : "орын"}
-                    </Badge>
-                  ) : (
-                    <span className={`text-xs font-medium ${styles.text}`}>
-                      {slotBookings.length > 0
-                        ? (language === "ru" ? "Занято" : "Жазылған")
-                        : (language === "ru" ? "Свободно" : "Бос")}
-                    </span>
-                  )}
+                  <LessonFillLabel isGroup={isGroup} booked={slotBookings.length} capacity={maxParticipants} />
                 </div>
 
                 <div className="flex items-center gap-1">
+                  {past ? <span className="text-xs text-muted-foreground">{t("schedulePast")}</span> : <>
                   {/* Lesson link button */}
                   <Button
                     variant="ghost"
@@ -1498,6 +1496,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                       </Button>
                     </>
                   )}
+                  </>}
                 </div>
               </div>
 
@@ -1727,11 +1726,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                             key={slot.id}
                             className={cn(
                               "w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full shrink-0",
-                              slotStatus === "full"
-                                ? "bg-green-500"
-                                : slotStatus === "partial"
-                                  ? "bg-orange-500"
-                                  : "bg-red-500",
+                              lessonDot[slotStatus],
                               isSelected && "ring-1 ring-white/90"
                             )}
                           />
@@ -1876,11 +1871,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                             key={slot.id}
                             className={cn(
                               "w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full shrink-0",
-                              slotStatus === "full"
-                                ? "bg-green-500"
-                                : slotStatus === "partial"
-                                  ? "bg-orange-500"
-                                  : "bg-red-500",
+                              lessonDot[slotStatus],
                               isSelected && "ring-1 ring-white/90"
                             )}
                           />

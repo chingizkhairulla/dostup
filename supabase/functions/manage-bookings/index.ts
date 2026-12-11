@@ -265,43 +265,14 @@ Deno.serve(async (req) => {
       const usable = await buyerUsableScheduleIds(supabase, caller.userId, [scheduleId])
       if (!usable.length) return forbidden()
 
-      const { data: slot } = await supabase
-        .from('time_slots')
-        .select('id, max_participants, is_available')
-        .eq('id', timeSlotId)
-        .maybeSingle()
-      if (!slot || !slot.is_available) return json({ error: 'Slot not available' }, 400)
-
-      const { data: schedule } = await supabase
-        .from('schedules')
-        .select('id, event_type, max_participants')
-        .eq('id', scheduleId)
-        .maybeSingle()
-
-      const slotLimit = slot.max_participants ?? (schedule?.event_type === 'individual' ? 1 : (schedule?.max_participants ?? 1))
-
-      const { count } = await supabase
-        .from('simple_bookings')
-        .select('id', { count: 'exact', head: true })
-        .eq('time_slot_id', timeSlotId)
-        .eq('status', 'confirmed')
-
-      if ((count ?? 0) >= slotLimit) {
-        return json({ error: 'Slot is full' }, 400)
-      }
-
-      const { data, error } = await supabase
-        .from('simple_bookings')
-        .insert({
-          buyer_profile_id: caller.userId,
-          time_slot_id: timeSlotId,
-          schedule_id: scheduleId,
-          status: 'confirmed',
-        })
-        .select()
-        .single()
+      const { data, error } = await supabase.rpc('create_buyer_slot_booking', {
+        p_buyer_id: caller.userId,
+        p_schedule_id: scheduleId,
+        p_slot_id: timeSlotId,
+      })
       if (error) return json({ error: error.message }, 500)
-      return json({ booking: data })
+      if (!data?.booking) return json({ error: 'Slot not available', code: data?.code }, 409)
+      return json({ booking: data.booking })
     }
 
     if (action === 'cancel') {

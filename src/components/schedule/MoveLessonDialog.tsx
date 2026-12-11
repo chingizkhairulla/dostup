@@ -395,16 +395,6 @@ function MoveSuggestionsDialog({
   const diff = Math.round((day - today) / 1440);
   const title = diff === 0 ? t("moveToday") : diff === 1 ? t("moveTomorrow") : dayLabel(dayDate);
 
-  const workRange = (() => {
-    if (!context.data) return null;
-    const anchor = fromInstant(day + 720, PLATFORM_OFFSET_MIN).date;
-    const s = fromInstant(slotInterval(anchor, context.data.workStart, context.data.workStart).start, offset).time;
-    const e = fromInstant(slotInterval(anchor, context.data.workEnd, context.data.workEnd).start, offset).time;
-    return `${s}–${e}`;
-  })();
-
-  const isTeacher = context.data?.role === "teacher";
-
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
@@ -435,12 +425,6 @@ function MoveSuggestionsDialog({
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>
-
-        {isTeacher && workRange && (
-          <p className="-mt-2 text-center text-xs text-muted-foreground">
-            {t("moveWorkingTime").replace("{range}", workRange)}
-          </p>
-        )}
 
         <div className="app-scroll max-h-64 overflow-y-auto">
           {context.isError ? (
