@@ -220,7 +220,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
             {/* Row "Доступ:" / "Доступ на:" */}
             <Row icon={Timer} label={accessLabel}>
-              <span className={cn("font-semibold", isClosed ? "text-destructive" : "text-foreground")}>
+              <span className={cn("font-semibold", (isClosed || urgency === "expired") ? "text-destructive" : "text-foreground")}>
                 {getGrantedAccessPeriod(purchase, language, { includeExpiredPeriod: true })}
               </span>
             </Row>
@@ -230,11 +230,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
               <Row
                 icon={CalendarClock}
                 label={t("buyerNextPayment")}
-                aside={
-                  urgency === "forever" || (!end && urgency !== "closed") ? null : (
-                    <UrgencyBadge purchase={purchase} />
-                  )
-                }
+                aside={end ? <UrgencyBadge purchase={purchase} /> : null}
               >
                 {end ? (
                   <span>{fmt(end)}</span>
@@ -290,6 +286,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
       <MediaViewer
         align="center"
+        isReceipt
         items={receiptView ? [{ kind: receiptView.kind, url: receiptView.url, name: receiptView.name }] : []}
         index={receiptView ? 0 : null}
         onIndexChange={(i) => i === null && setReceiptView(null)}
