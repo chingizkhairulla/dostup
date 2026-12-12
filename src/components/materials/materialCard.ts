@@ -1,3 +1,5 @@
+import { isMaterialFile } from "@/lib/materialStorage";
+
 export const materialActionClass = "inline-flex h-8 w-8 min-h-0 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-primary/10 hover:text-primary active:bg-primary active:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
 
 export function materialCardTitle(material: { type: string; title: string; content?: string | null }) {
@@ -5,8 +7,8 @@ export function materialCardTitle(material: { type: string; title: string; conte
 }
 
 export function isDownloadableMaterial(material: { type: string; file_url?: string | null }) {
-  if (material.type === "file") return true;
-  return material.type === "video" && !/(?:youtube\.com|youtu\.be|vimeo\.com)\//i.test(material.file_url ?? "");
+  return isMaterialFile(material.type) && (material.type !== "video" ||
+    !/(?:youtube\.com|youtu\.be|vimeo\.com)\//i.test(material.file_url ?? ""));
 }
 
 export function downloadMaterialFiles<T extends { id: string; parent_id?: string | null; type: string; file_url?: string | null }>(

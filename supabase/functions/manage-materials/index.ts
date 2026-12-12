@@ -8,7 +8,8 @@ import {
   unauthorized,
   forbidden,
 } from '../_shared/session.ts'
-import { buyerAccessibleProductIds, buyerHasProductAccess } from '../_shared/subscription.ts'
+import { buyerHasProductAccess, buyerProductAccess } from '../_shared/subscription.ts'
+import { filterBuyerMaterials, type MaterialAccessRow } from '../_shared/material-access.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -20,16 +21,16 @@ Deno.serve(async (req) => {
     const caller = await resolveCaller(supabase, body)
     if (!caller) return unauthorized()
 
-    const canReadProduct = async (productId: string) => {
-      if (await assertCanManageProduct(supabase, caller, productId)) return true
-      if (caller.kind === 'user') return buyerHasProductAccess(supabase, caller.userId, productId)
-      return false
-    }
+    const canReadProduct = async (productId: string) =>
+      await assertCanManageProduct(supabase, caller, productId) ||
+      (caller.kind === 'user' && await buyerHasProductAccess(supabase, caller.userId, productId))
 
     if (action === 'list') {
       const productId = String(body.productId || '')
       if (!productId) return json({ materials: [] })
-      if (!(await canReadProduct(productId))) return forbidden()
+      const canManage = await assertCanManageProduct(supabase, caller, productId)
+      const access = !canManage && caller.kind === 'user' ? await buyerProductAccess(supabase, caller.userId, productId) : null
+      if (!canManage && (!access?.has(productId) || body.includeDeleted)) return forbidden()
       let q = supabase.from('materials').select('*').eq('product_id', productId)
       if (body.includeDeleted) {
         q = q.not('deleted_at', 'is', null)
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
       if (body.teacherId) q = q.eq('teacher_id', body.teacherId)
       const { data, error } = await q.order('order_index', { ascending: true })
       if (error) return json({ error: error.message }, 500)
-      return json({ materials: data ?? [] })
+      return json({ materials: access ? filterBuyerMaterials(data ?? [], access) : data ?? [] })
     }
 
     if (action === 'product_sort') {
@@ -62,7 +63,8 @@ Deno.serve(async (req) => {
 
     if (action === 'list_student') {
       if (caller.kind !== 'user') return forbidden()
-      const productIds = await buyerAccessibleProductIds(supabase, caller.userId)
+      const access = await buyerProductAccess(supabase, caller.userId)
+      const productIds = [...access.keys()]
       if (!productIds.length) return json({ materials: [], purchases: [] })
 
       const { data: purchases } = await supabase
@@ -81,7 +83,7 @@ Deno.serve(async (req) => {
         .order('order_index')
       const canChoose = purchasesList.filter((p: { can_choose_teacher: boolean | null }) => p.can_choose_teacher).map((p: { product_id: string }) => p.product_id)
       const specific = purchasesList.filter((p: { can_choose_teacher: boolean | null; assigned_teacher_id: string | null }) => !p.can_choose_teacher && p.assigned_teacher_id)
-      let teacherMaterials: unknown[] = []
+      let teacherMaterials: Array<MaterialAccessRow & { title: string; content?: string | null; file_url?: string | null; cover_url?: string | null }> = []
       if (canChoose.length) {
         const { data } = await supabase
           .from('materials')
@@ -105,7 +107,7 @@ Deno.serve(async (req) => {
       // Keep the library available while the schema is being rolled out.
       if (sortError && sortError.code !== '42703') return json({ error: sortError.message }, 500)
       const sortModes = Object.fromEntries((products ?? []).map((p) => [p.id, p.materials_sort_mode]))
-      return json({ materials: [...(creatorMaterials ?? []), ...teacherMaterials], purchases: purchasesList, sortModes })
+      return json({ materials: filterBuyerMaterials([...(creatorMaterials ?? []), ...teacherMaterials], access), purchases: purchasesList, sortModes })
     }
 
     if (action === 'list_all_creator') {
@@ -133,12 +135,16 @@ Deno.serve(async (req) => {
 
     if (action === 'create') {
       const material = body.material && typeof body.material === 'object' ? body.material as Record<string, unknown> : null
-      if (!material?.product_id || !material.title) return json({ error: 'Bad input' }, 400)
+      if (!material?.product_id || typeof material.title !== 'string') return json({ error: 'Bad input' }, 400)
+      const title = material.title.trim()
+      if (material.type === 'text' ? typeof material.content !== 'string' || !material.content.trim() : !title) {
+        return json({ error: 'Bad input' }, 400)
+      }
       const productId = String(material.product_id)
       if (!(await assertCanManageProduct(supabase, caller, productId))) return forbidden()
       const row: Record<string, unknown> = {
         product_id: productId,
-        title: material.title,
+        title,
         type: material.type || 'file',
         content: material.content || null,
         file_url: material.file_url || null,
@@ -147,6 +153,7 @@ Deno.serve(async (req) => {
         allow_view: material.allow_view !== false,
         allow_download: material.allow_download !== false,
         available_at: material.available_at || null,
+        show_on_trial: material.show_on_trial === true,
         teacher_allow_download: material.teacher_allow_download !== false,
         file_size: material.file_size ?? null,
       }

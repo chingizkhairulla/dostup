@@ -6,6 +6,7 @@ import {
   unauthorized,
 } from '../_shared/session.ts'
 import { latestSubmissionForPurchase } from '../_shared/purchase.ts'
+import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
 import { accessPeriodFor, PERIOD_PRODUCT_COLUMNS, type PeriodProduct } from '../_shared/accessPeriod.ts'
 import {
   isSubscriptionProduct,
@@ -55,7 +56,9 @@ Deno.serve(async (req) => {
         return json({ product: { ...rest, kaspi_link: null, kaspi_phone: null, pricing_options: strippedOptions } })
       }
 
-      return json({ product: data })
+      if (!data) return json({ product: null })
+      const [product] = await fillLinkedPaymentDetails(supabase, [data])
+      return json({ product })
     }
 
     if (action === 'lookup_teacher') {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
-import { CalendarClock, ChevronDown, Download, FileText, Loader2, Package, Receipt, Users, Wallet, X } from "lucide-react";
+import { CalendarClock, ChevronDown, Download, FileText, Loader2, Package, Receipt, Timer, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -21,7 +21,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge } from "@/lib/catalog";
 import { fetchCreatorReceiptBlob } from "@/lib/sessionApi";
 import { cn } from "@/lib/utils";
-import { accessEnd, accessUrgency, URGENCY_CLASSES, type AccessSource } from "./buyerAccess";
+import { accessEnd, accessUrgency, getGrantedAccessPeriod, URGENCY_CLASSES, type AccessSource } from "./buyerAccess";
 
 export interface BuyerReceipt {
   id: string;
@@ -38,7 +38,7 @@ export interface BuyerPurchase extends AccessSource {
   assigned_teacher_id: string | null;
   can_choose_teacher: boolean | null;
   simple_user: { id: string; name: string; phone: string };
-  product: { title: string };
+  product: { title: string; billing_period?: string | null };
   receipts: BuyerReceipt[];
 }
 
@@ -73,7 +73,7 @@ export const UrgencyBadge = ({ purchase, className }: { purchase: AccessSource; 
 /** Seller's card for one buyer: last payment, access status, receipts and a button to close or reopen access. */
 const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, teacherValue, onTeacherChange }: Props) => {
   const { t, language } = useLanguage();
-  const locale = { en: enUS, kk, ru }[language];
+  const locale = language === "en" ? enUS : language === "kk" ? kk : ru;
   const [saving, setSaving] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
@@ -89,13 +89,16 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
     if (receiptView) URL.revokeObjectURL(receiptView.url);
   }, [receiptView]);
 
-  const paidAt = useMemo(() => (purchase ? new Date(purchase.created_at) : new Date()), [purchase]);
   if (!purchase) return null;
 
   const end = accessEnd(purchase);
-  const isSubscription = !!purchase.subscription;
   const { urgency } = accessUrgency(purchase);
   const fmt = (d: Date) => format(d, "d MMMM yyyy", { locale });
+
+  const isForever = urgency === "forever" || !end;
+  const isClosed = purchase.status === "revoked" || urgency === "closed";
+  const isExpired = urgency === "expired" || purchase.status === "expired";
+  const accessLabel = isForever || isClosed || isExpired ? t("buyerAccessLabel") : t("buyerAccessDuration");
 
   const setAccess = async (mode: "revoke" | "forever") => {
     setSaving(true);
@@ -136,7 +139,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
   return (
     <>
-      <Dialog open={!!purchase} onOpenChange={onOpenChange}>
+      <Dialog open={!!purchase && !receiptView} onOpenChange={onOpenChange}>
         <DialogContent
           hideCloseButton
           className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl sm:rounded-2xl"
@@ -212,27 +215,33 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
                 )
               }
             >
-              <div className="flex flex-col">
-                <span className="font-semibold text-foreground">{formatPriceTenge(Number(purchase.amount))}</span>
-                <span className="text-xs text-muted-foreground">{fmt(paidAt)}</span>
-              </div>
+              <span className="font-semibold text-foreground">{formatPriceTenge(Number(purchase.amount))}</span>
             </Row>
-            <Row icon={CalendarClock} label={isSubscription ? t("buyerNextPayment") : t("buyerAccessUntil")}>
-              {/* "Forever" and "closed" are said once; a date gets its countdown badge. */}
-              {urgency === "closed" ? (
-                t("buyerAccessClosed")
-              ) : urgency === "forever" || !end ? (
-                t("buyerAccessForever")
-              ) : (
-                <span className="flex flex-wrap items-center gap-2">
+
+            {/* Row "Доступ:" / "Доступ на:" */}
+            <Row icon={Timer} label={accessLabel}>
+              <span className={cn("font-semibold", (isClosed || urgency === "expired") ? "text-destructive" : "text-foreground")}>
+                {getGrantedAccessPeriod(purchase, language, { includeExpiredPeriod: true })}
+              </span>
+            </Row>
+
+            {/* Row "Следующая оплата" — only for non-forever and non-closed */}
+            {!isForever && !isClosed && (
+              <Row
+                icon={CalendarClock}
+                label={t("buyerNextPayment")}
+                aside={end ? <UrgencyBadge purchase={purchase} /> : null}
+              >
+                {end ? (
                   <span>{fmt(end)}</span>
-                  <UrgencyBadge purchase={purchase} />
-                </span>
-              )}
-            </Row>
+                ) : (
+                  t("buyerAccessForever")
+                )}
+              </Row>
+            )}
           </dl>
 
-          {urgency === "closed" ? (
+          {urgency === "closed" || urgency === "expired" ? (
             <Button className="h-10 w-full" disabled={saving} onClick={() => void setAccess("forever")}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {t("buyerOpenAccess")}
@@ -277,6 +286,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
       <MediaViewer
         align="center"
+        isReceipt
         items={receiptView ? [{ kind: receiptView.kind, url: receiptView.url, name: receiptView.name }] : []}
         index={receiptView ? 0 : null}
         onIndexChange={(i) => i === null && setReceiptView(null)}

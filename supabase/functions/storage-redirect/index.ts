@@ -1,46 +1,29 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { json, optionsResponse } from '../_shared/http.ts'
+import { assertCanManageProduct, resolveCaller, serviceClient } from '../_shared/session.ts'
+import { buyerCanOpenMaterial, materialForStoragePath } from '../_shared/material-access.ts'
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-      },
-    });
-  }
-
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return optionsResponse()
   try {
-    const url = new URL(req.url);
-    const path = url.searchParams.get('path');
-    const download = url.searchParams.get('download'); // filename or empty
-
-    if (!path) {
-      return new Response('Missing path', { status: 400 });
-    }
-
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-    const { data, error } = await supabase.storage
-      .from('materials')
-      .createSignedUrl(path, 3600, { download: download || false });
-
-    if (error) {
-      console.error('Error creating signed URL:', error);
-      return new Response('Failed to generate URL', { status: 500 });
-    }
-
-    console.log('Storage redirect for:', path, 'download:', !!download);
-
-    return new Response(null, {
-      status: 302,
-      headers: { 'Location': data.signedUrl },
-    });
-
+    const params = new URL(req.url).searchParams
+    const path = params.get('path')
+    const download = params.get('download')
+    if (!path) return json({ error: 'Missing path' }, 400)
+    const supabase = serviceClient()
+    const caller = await resolveCaller(supabase, Object.fromEntries(params))
+    if (!caller) return json({ error: 'Access denied' }, 403)
+    const material = await materialForStoragePath(supabase, path)
+    if (!material) return json({ error: 'Material not found' }, 404)
+    const allowed = await assertCanManageProduct(supabase, caller, material.product_id) ||
+      (caller.kind === 'user' && await buyerCanOpenMaterial(supabase, caller.userId, material, !!download))
+    if (!allowed) return json({ error: 'Access denied' }, 403)
+    const { data, error } = await supabase.storage.from('materials').createSignedUrl(path, 300, { download: download || false })
+    if (error || !data) return json({ error: 'Failed to generate URL' }, 500)
+    return new Response(null, { status: 302, headers: {
+      Location: data.signedUrl, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+    } })
   } catch (error) {
-    console.error('Error in storage-redirect:', error);
-    return new Response('Internal server error', { status: 500 });
+    console.error('storage-redirect:', error)
+    return json({ error: 'Internal server error' }, 500)
   }
-});
+})

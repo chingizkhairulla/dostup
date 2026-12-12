@@ -339,15 +339,17 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
 
   // Sort bookings by created_at (newest first)
   const sortedBookings = useMemo(() => {
-    if (!bookings) return [];
-    return [...bookings].sort((a, b) => 
+    if (!Array.isArray(bookings)) return [];
+    return [...bookings].sort((a, b) =>
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
   }, [bookings]);
 
   // Check if item is new - use lastViewedAt if available, otherwise 24 hours
-  const isNew = (createdAt: string) => {
+  const isNew = (createdAt?: string | null) => {
+    if (!createdAt) return false;
     const created = new Date(createdAt);
+    if (Number.isNaN(created.getTime())) return false;
     if (lastViewedAt) {
       return created > lastViewedAt;
     }
@@ -357,9 +359,11 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
   };
 
   // Get time ago string
-  const getTimeAgo = (createdAt: string) => {
+  const getTimeAgo = (createdAt?: string | null) => {
+    if (!createdAt) return "";
     const now = new Date();
     const created = new Date(createdAt);
+    if (Number.isNaN(created.getTime())) return "";
     const minutesAgo = differenceInMinutes(now, created);
     const hoursAgo = differenceInHours(now, created);
     
@@ -372,6 +376,13 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
     if (daysAgo < 7) return language === "ru" ? `${daysAgo} дн назад` : `${daysAgo} күн бұрын`;
     
     return format(created, "d MMM", { locale: dateLocale });
+  };
+
+  const formatSlotDate = (dateStr?: string | null) => {
+    if (!dateStr) return "";
+    const parsed = new Date(dateStr);
+    if (Number.isNaN(parsed.getTime())) return "";
+    return format(parsed, "d MMM", { locale: dateLocale });
   };
 
   const isLoading = bookingsLoading || purchasesLoading || cancellationsLoading || rescheduleLoading;
@@ -453,9 +464,9 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                         </span>
                       </div>
 
-                      {((request.reasons && request.reasons.length > 0) || request.comment) && (
+                      {((Array.isArray(request.reasons) && request.reasons.length > 0) || request.comment) && (
                         <div className="p-2 bg-muted/50 rounded text-xs">
-                          {request.reasons && request.reasons.length > 0 && (
+                          {Array.isArray(request.reasons) && request.reasons.length > 0 && (
                             <div className="flex flex-wrap gap-1">
                               {request.reasons.map((reason, idx) => (
                                 <Badge key={idx} variant="outline" className="text-xs px-1.5 py-0">
@@ -565,7 +576,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                               <div className="flex items-center gap-1">
                                 <Calendar className="w-3.5 h-3.5" />
                                 <span>
-                                  {format(new Date(timeSlot.date), "d MMM", { locale: dateLocale })}
+                                  {formatSlotDate(timeSlot.date)}
                                 </span>
                               </div>
                               <div className="flex items-center gap-1">
@@ -651,9 +662,9 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                         </p>
                         
                         {/* Причины отмены или комментарий */}
-                        {((cancellation.cancellation_reasons && cancellation.cancellation_reasons.length > 0) || cancellation.cancellation_comment) && (
+                        {((Array.isArray(cancellation.cancellation_reasons) && cancellation.cancellation_reasons.length > 0) || cancellation.cancellation_comment) && (
                           <div className="mt-2 p-2.5 bg-destructive/5 rounded-md">
-                            {cancellation.cancellation_reasons && cancellation.cancellation_reasons.length > 0 && (
+                            {Array.isArray(cancellation.cancellation_reasons) && cancellation.cancellation_reasons.length > 0 && (
                               <>
                                 <p className="text-sm font-medium text-destructive mb-1.5">
                                   {language === "ru" ? "Причины:" : "Себептері:"}
@@ -679,7 +690,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                           <div className="flex items-center gap-1.5">
                             <Calendar className="w-4 h-4" />
                             <span>
-                              {format(new Date(cancellation.slot_date), "d MMM", { locale: dateLocale })}
+                              {formatSlotDate(cancellation.slot_date)}
                             </span>
                           </div>
                           <div className="flex items-center gap-1.5">

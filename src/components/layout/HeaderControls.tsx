@@ -235,16 +235,12 @@ export function HeaderAccountControl({ mobileNav }: { mobileNav?: React.ReactNod
   const { t } = useLanguage();
   const { user, profileType, profiles } = useSimpleAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [initialSection, setInitialSection] = useState<SettingsSectionKey>("profile");
+  const [initialSection, setInitialSection] = useState<SettingsSectionKey | undefined>(undefined);
 
   useEffect(() => {
     const handleOpenSettings = (e: Event) => {
       const customEvent = e as CustomEvent<{ section?: SettingsSectionKey }>;
-      if (customEvent.detail?.section) {
-        setInitialSection(customEvent.detail.section);
-      } else {
-        setInitialSection("profile");
-      }
+      setInitialSection(customEvent.detail?.section);
       setSettingsOpen(true);
     };
     window.addEventListener("open-account-settings", handleOpenSettings);
@@ -264,7 +260,7 @@ export function HeaderAccountControl({ mobileNav }: { mobileNav?: React.ReactNod
       <button
         type="button"
         onClick={() => {
-          setInitialSection("profile");
+          setInitialSection(undefined);
           setSettingsOpen(true);
         }}
         aria-label={t("accountSettings")}
