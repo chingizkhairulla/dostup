@@ -19,25 +19,25 @@ const PublicFooter = ({ className }: PublicFooterProps) => {
           <div className="flex flex-col gap-0.5 text-[13px] text-[#6B7280]">
             <p>{t("footerCopyright")}</p>
             <a
-              href="mailto:chingizkhairulla@gmail.com"
+              href="mailto:dostup.support@gmail.com"
               className={cn(FOOTER_LINK_CLASS, "min-[640px]:hidden")}
             >
               {t("footerContactEmail")}
             </a>
           </div>
           <div className="flex flex-col items-end text-right gap-1 min-[640px]:flex-row min-[640px]:items-center min-[640px]:gap-6">
-            <a
-              href="mailto:chingizkhairulla@gmail.com"
-              className={cn(FOOTER_LINK_CLASS, "hidden min-[640px]:inline-block")}
-            >
-              {t("footerContactEmail")}
-            </a>
             <Link to="/terms" className={FOOTER_LINK_CLASS}>
               {t("footerTerms")}
             </Link>
             <Link to="/privacy" className={FOOTER_LINK_CLASS}>
               {t("footerPrivacy")}
             </Link>
+            <a
+              href="mailto:dostup.support@gmail.com"
+              className={cn(FOOTER_LINK_CLASS, "hidden min-[640px]:inline-block")}
+            >
+              {t("footerContactEmail")}
+            </a>
           </div>
         </div>
       </div>

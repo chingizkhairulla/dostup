@@ -7,6 +7,7 @@ import AppShell from "@/components/layout/BuyerAppShell";
 import AccountSettingsView from "@/components/account/AccountSettingsView";
 import DisplayNameSetupDialog from "@/components/account/DisplayNameSetupDialog";
 import AppHeader from "@/components/layout/AppHeader";
+import PublicFooter from "@/components/layout/PublicFooter";
 import {
   HeaderAccountControl,
   HeaderNotificationsButton,
@@ -99,7 +100,7 @@ const SchoolDashboard = () => {
 
   return (
     <AppShell>
-    <div className="min-h-screen bg-gradient-hero">
+    <div className="flex min-h-screen flex-col bg-gradient-hero">
       <AppHeader>
         <HeaderSupportButton />
         <HeaderNotificationsButton
@@ -109,7 +110,7 @@ const SchoolDashboard = () => {
         />
         <HeaderAccountControl />
       </AppHeader>
-      <div className="max-w-5xl mx-auto space-y-6 px-4 py-8">
+      <div className="w-full max-w-5xl mx-auto flex-1 space-y-6 px-4 py-8">
         <Card>
           <CardHeader className="text-center">
             <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-3">
@@ -148,6 +149,7 @@ const SchoolDashboard = () => {
           userId={currentUserId}
         />
       </div>
+      <PublicFooter />
     </div>
     </AppShell>
   );
