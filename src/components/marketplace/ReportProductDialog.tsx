@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { Flag, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -111,11 +112,11 @@ export const ReportProductDialog = ({
           type="button"
           variant={variant}
           size={size}
-          className={className}
+          className={cn("bg-background text-destructive hover:bg-destructive/10 hover:text-destructive", className)}
           title={reportLabel}
         >
-          <Flag className="w-3.5 h-3.5 text-muted-foreground mr-1.5" />
-          <span className="text-sm text-muted-foreground hover:text-foreground">
+          <Flag className="w-3.5 h-3.5 text-destructive mr-1.5" />
+          <span className="text-sm text-destructive">
             {reportLabel}
           </span>
         </Button>

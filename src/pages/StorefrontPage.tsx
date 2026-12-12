@@ -23,8 +23,9 @@ const StorefrontPage = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <MarketplaceHeader below={<div className="flex justify-end"><BackButton /></div>} />
-      <PublicContainer as="main" className="flex-1 pb-16 pt-8">
+      <MarketplaceHeader />
+      <PublicContainer as="main" className="flex-1 pb-16 pt-4">
+        <div className="-ml-2 mb-3"><BackButton compactOnMobile /></div>
         {isLoading ? (
           <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
         ) : !seller ? (

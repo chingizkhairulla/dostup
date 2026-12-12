@@ -1,4 +1,4 @@
-import { Send } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -21,7 +21,7 @@ export default function ContactSellerButton({ handle, inMenu = false }: { handle
   return (
     <Button type="button" size="sm" variant={inMenu ? "ghost" : "default"}
       className={inMenu ? "w-full justify-start gap-2" : "shrink-0 gap-2"} onClick={contact}>
-      <Send className="h-4 w-4" aria-hidden />
+      <MessageCircle className="h-4 w-4" aria-hidden />
       {marketplaceText(language).write}
     </Button>
   );

@@ -31,7 +31,9 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
   const supportUnread = useSupportUnread("student", user?.id ?? "");
   const { data: sellers = [] } = useDirectContacts("buyer", !!user);
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedPeer = searchParams.get("chat");
+  // ?chat=<id продавца> открывает личный чат, а ?chat=support — чат поддержки.
+  const chatParam = searchParams.get("chat");
+  const requestedPeer = chatParam && chatParam !== "support" ? chatParam : null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {

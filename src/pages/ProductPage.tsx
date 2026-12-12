@@ -341,7 +341,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   if (!product) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
-        {!isPreview && <MarketplaceHeader below={<div className="flex justify-end"><BackButton /></div>} />}
+        {!isPreview && <MarketplaceHeader below={<div className="-ml-2 flex"><BackButton compactOnMobile /></div>} />}
         <PublicContainer className="flex-1 py-6">
           <p className="public-body text-[#6B7280]">
             {isPreview ? t("previewEmpty") : t("productNotFound")}
@@ -434,9 +434,9 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
       {/* The back button rides in the sticky header bar, so it stays in view. */}
       {!isPreview && (
         <MarketplaceHeader below={
-          <div data-testid="product-navigation" className="flex items-center justify-between gap-4">
+          <div data-testid="product-navigation" className="flex min-w-0 items-center gap-2">
+            <div className="-ml-2 shrink-0"><BackButton compactOnMobile /></div>
             {sellerBlock}
-            <div className="shrink-0"><BackButton /></div>
           </div>
         } />
       )}
