@@ -111,8 +111,19 @@ Deno.serve(async (req) => {
       delete updates.id
       delete updates.creator_account_id
       delete updates.creator_id
-      const { data, error } = await supabase.from('products').update(updates).eq('id', id).select().single()
+      const expectedPrice = updates.previousPrice
+      const expectedUpdatedAt = updates.previousUpdatedAt
+      delete updates.previousPrice
+      delete updates.previousUpdatedAt
+      let query = supabase.from('products').update(updates).eq('id', id)
+      if (updates.reprice_renewals === true && typeof expectedPrice !== 'number') {
+        return json({ error: 'Missing current price' }, 400)
+      }
+      if (typeof expectedPrice === 'number') query = query.eq('price', expectedPrice)
+      if (typeof expectedUpdatedAt === 'string') query = query.eq('updated_at', expectedUpdatedAt)
+      const { data, error } = await query.select().maybeSingle()
       if (error) return json({ error: error.message }, 500)
+      if (!data) return json({ error: 'The product price has already changed' }, 409)
       return json({ product: data })
     }
 
@@ -182,6 +193,23 @@ Deno.serve(async (req) => {
       const { error } = await supabase.from('product_teachers').delete().eq('id', teacherId)
       if (error) return json({ error: error.message }, 500)
       return json({ ok: true })
+    }
+
+    if (action === 'product_buyer_count') {
+      if (caller.kind !== 'creator') return forbidden()
+      const productId = String(body.productId || '')
+      if (!productId) return json({ error: 'Missing productId' }, 400)
+      if (!(await creatorOwnsProduct(supabase, caller.accountId, productId))) return forbidden()
+
+      const optionIds = Array.isArray(body.recurringOptionIds)
+        ? body.recurringOptionIds.filter((id: unknown): id is string => typeof id === 'string')
+        : []
+      const { data, error } = await supabase.rpc('product_price_audience', {
+        p_product: productId, p_option_ids: optionIds,
+      }).single()
+      if (error) return json({ error: error.message }, 500)
+      const { buyer_count: buyerCount, active_count: activeCount } = data as { buyer_count: number; active_count: number }
+      return json({ count: body.activeRenewals === true ? activeCount : buyerCount, buyerCount })
     }
 
     if (action === 'list_purchases') {

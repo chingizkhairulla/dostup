@@ -88,7 +88,10 @@ describe("seller storefront",()=>{
   });
   it("shares the seller storefront URL",()=>{
     renderStorefront(seller());
-    fireEvent.click(screen.getByRole("button",{name:"Поделиться"}));
+    expect(screen.getByRole("button", { name: "Написать" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Другие действия" }));
+    expect(screen.getByRole("button", { name: "Пожаловаться" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Поделиться" }));
     expect(screen.getByRole("textbox",{name:"Ссылка"})).toHaveValue(window.location.origin+"/s/sat-academy");
   });
   it("has a history-aware back button",()=>{

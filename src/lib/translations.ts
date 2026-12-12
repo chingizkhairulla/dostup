@@ -32,7 +32,7 @@ export const translations = {
     view: "Просмотр",
     close: "Закрыть",
     confirm: "Подтвердить",
-    oneTime: "навсегда",
+    oneTime: "Разово",
     continue: "Продолжить",
     
     // Navigation
@@ -788,7 +788,7 @@ export const translations = {
     view: "Қарау",
     close: "Жабу",
     confirm: "Растау",
-    oneTime: "мәңгі",
+    oneTime: "Бір реттік",
     continue: "Жалғастыру",
     
     // Navigation

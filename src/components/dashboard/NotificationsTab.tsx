@@ -1,3 +1,7 @@
+import { Link } from "react-router-dom";
+import { usePriceNotifications } from "@/hooks/usePriceNotifications";
+import { marketplaceText } from "@/lib/marketplaceText";
+import { formatPriceTenge } from "@/lib/catalog";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -76,6 +80,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
   const { user } = useSimpleAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { data: priceNotifications = [], isLoading: loadingPrices } = usePriceNotifications(user?.id);
+  const priceCopy = marketplaceText(language);
 
   const { data: subscriptions = [] } = useSimpleSubscriptions();
   const { data: myPurchases = [] } = useSimplePurchases();
@@ -249,7 +255,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
 
   const locale = { en: enUS, kk, ru }[language];
 
-  const isLoading = loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
+  const isLoading = loadingPrices || loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
 
   if (isLoading) {
     return (
@@ -261,6 +267,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
 
   // Merge all notifications into a single timeline
   type NotificationItem = 
+    | { type: "price_change"; date: string; data: (typeof priceNotifications)[number] }
     | { type: "cancellation"; date: string; data: BookingCancellation }
     | { type: "purchase_confirmed"; date: string; data: ConfirmedPurchase }
     | { type: "material_unlock"; date: string; data: MaterialUnlock }
@@ -269,6 +276,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     | { type: "payment_reminder"; date: string; data: PaymentReminderItem };
 
   const allNotifications: NotificationItem[] = [
+    ...priceNotifications.map(n => ({ type: "price_change" as const, date: n.created_at, data: n })),
     ...cancellations.map(c => ({ type: "cancellation" as const, date: c.cancelled_at, data: c })),
     ...confirmedPurchases.map(p => ({ type: "purchase_confirmed" as const, date: p.confirmed_at, data: p })),
     ...materialUnlocks.map(u => ({ type: "material_unlock" as const, date: u.unlocked_at, data: u })),
@@ -302,6 +310,26 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
       ) : (
         <div className="space-y-3">
           {allNotifications.map((item) => {
+            if (item.type === "price_change") {
+              const notice = item.data;
+              return (
+                <Card key={notice.id}>
+                  <CardContent className="flex items-start gap-3 p-4">
+                    <Bell className="mt-1 h-5 w-5 shrink-0 text-primary" aria-hidden />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="font-medium">{priceCopy.priceChange}</p>
+                      <Link className="block break-words text-sm text-primary hover:underline"
+                        to={`/checkout/${encodeURIComponent(notice.product_id)}`}>
+                        {notice.product_title}
+                      </Link>
+                      <p className="text-sm text-muted-foreground">{priceCopy.renewalNotice(formatPriceTenge(notice.price))}</p>
+                      <p className="text-xs text-muted-foreground">{format(new Date(notice.created_at), "d MMM, HH:mm", { locale })}</p>
+                    </div>
+                    {isNew(notice.created_at) && <Badge>{t("new")}</Badge>}
+                  </CardContent>
+                </Card>
+              );
+            }
             if (item.type === "payment_reminder") {
               const reminder = item.data as PaymentReminderItem;
               const dueText =

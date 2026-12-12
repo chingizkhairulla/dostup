@@ -13,6 +13,7 @@ const INTERVAL_DAYS: Record<string, number> = { '7d': 7, '14d': 14, '1m': 30, '3
 export type AccessPeriod = { days: number; interval: string }
 
 type PeriodSource = {
+  id?: string;
   payment_type?: string | null
   recurring_interval?: string | null
   access_duration_days?: number | null
@@ -28,12 +29,20 @@ function periodOf(src: PeriodSource): AccessPeriod | null {
   return days > 0 ? { days, interval: interval || 'custom' } : null
 }
 
-/** The period that was bought: the pricing option with the paid amount, else the product's own. */
-export function accessPeriodFor(product: PeriodProduct, amount: number | string | null | undefined): AccessPeriod | null {
+/** Resolve the purchased option by ID, with the previous amount-based lookup for legacy purchases. */
+export function accessPeriodFor(
+  product: PeriodProduct,
+  amount: number | string | null | undefined,
+  optionId?: string | null,
+  paymentType?: string | null,
+): AccessPeriod | null {
+  if (paymentType === 'one_time') return null
   const options = Array.isArray(product.pricing_options) ? (product.pricing_options as PeriodSource[]) : []
   const paid = Number(amount)
-  const option = options.find((o) => o?.payment_type === 'recurring' && Number(o?.price) === paid)
-  return (option && periodOf(option)) || periodOf(product)
+  const option = optionId
+    ? options.find((item) => item?.id === optionId)
+    : options.find((item) => item?.payment_type === 'recurring' && Number(item.price) === paid)
+  return option ? periodOf(option) : periodOf(product)
 }
 
 export const PERIOD_PRODUCT_COLUMNS = 'payment_type, recurring_interval, access_duration_days, pricing_options'
@@ -42,7 +51,7 @@ export const PERIOD_PRODUCT_COLUMNS = 'payment_type, recurring_interval, access_
 export async function applyAccessPeriod(supabase: SupabaseClient, purchaseId: string): Promise<void> {
   const { data: purchase } = await supabase
     .from('simple_purchases')
-    .select('id, product_id, buyer_profile_id, simple_user_id, amount, is_trial')
+    .select('id, product_id, buyer_profile_id, simple_user_id, amount, is_trial, pricing_option_id, pricing_payment_type')
     .eq('id', purchaseId)
     .maybeSingle()
   if (!purchase || purchase.is_trial) return
@@ -53,7 +62,7 @@ export async function applyAccessPeriod(supabase: SupabaseClient, purchaseId: st
     .select(PERIOD_PRODUCT_COLUMNS)
     .eq('id', purchase.product_id)
     .maybeSingle()
-  const period = product ? accessPeriodFor(product as PeriodProduct, purchase.amount) : null
+  const period = product ? accessPeriodFor(product as PeriodProduct, purchase.amount, purchase.pricing_option_id, purchase.pricing_payment_type) : null
   if (!period) return
 
   // Paying ahead adds the period to the end of the access already paid for.

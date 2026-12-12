@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BadgeCheck, Loader2, Megaphone, Package, Radio, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import AnnouncementFeed from "@/components/announcements/AnnouncementFeed";
@@ -29,7 +30,16 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
   const { data: announcements = [], isLoading: announcementsLoading } = useAnnouncementsForProducts(productIds);
   const supportUnread = useSupportUnread("student", user?.id ?? "");
   const { data: sellers = [] } = useDirectContacts("buyer", !!user);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // ?chat=<id продавца> открывает личный чат, а ?chat=support — чат поддержки.
+  const chatParam = searchParams.get("chat");
+  const requestedPeer = chatParam && chatParam !== "support" ? chatParam : null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const supportRequested = useRef(chatParam === "support" || searchParams.has("prefill"));
+
+  useEffect(() => {
+    if (requestedPeer) setSelectedId(`${DIRECT_PREFIX}${requestedPeer}`);
+  }, [requestedPeer]);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Channels with the freshest post first, so the list opens on what's new.
@@ -98,9 +108,10 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
 
   // Open the freshest channel by default, or the support thread when nothing was bought or when prefill/support chat requested.
   useEffect(() => {
-    if (loading) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("chat") === "support" || params.get("prefill")) {
+    if (loading || (requestedPeer && selectedId === `${DIRECT_PREFIX}${requestedPeer}`)) return;
+    // Ссылка на поддержку выбирает её один раз; дальше можно уйти в любой другой чат.
+    if (supportRequested.current) {
+      supportRequested.current = false;
       setSelectedId(SUPPORT_CHAT_ID);
       return;
     }
@@ -109,7 +120,7 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
       channels.some((c) => c.id === selectedId) ||
       sellers.some((c) => `${DIRECT_PREFIX}${c.peer_id}` === selectedId);
     if (!stillThere) setSelectedId(channels[0]?.id ?? SUPPORT_CHAT_ID);
-  }, [channels, sellers, loading, selectedId]);
+  }, [channels, sellers, loading, selectedId, requestedPeer]);
 
   const directPeer = selectedId?.startsWith(DIRECT_PREFIX) ? selectedId.slice(DIRECT_PREFIX.length) : null;
   const openSeller = directPeer ? sellers.find((c) => c.peer_id === directPeer) : undefined;
@@ -200,7 +211,20 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
     <MessengerLayout
       categories={categories}
       selectedId={selectedId}
-      onSelect={setSelectedId}
+      onSelect={(id) => {
+        setSelectedId(id);
+        supportRequested.current = false;
+        // Уходя из чата, открытого по ссылке, убираем её из адреса, чтобы она не вернула туда же.
+        if (id !== SUPPORT_CHAT_ID || requestedPeer) {
+          if (searchParams.has("chat") || searchParams.has("prefill")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("chat");
+            next.delete("prefill");
+            setSearchParams(next, { replace: true });
+          }
+        }
+      }}
+      openDirectChat={Boolean(requestedPeer)}
       header={header}
       loading={loading}
       bodyRef={bodyRef}

@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { resolveUser } from '../_shared/session.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { ATTACHMENT_LABEL, sanitizeChatAttachments, withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
 
@@ -40,32 +41,58 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     const { action } = body as any
 
-    // Handle product reporting
-    if (action === 'report_product') {
-      const { product_id, reason, description, reporter_name, reporter_contact, user_id } = body as any
-      if (!product_id || !reason) return json({ error: 'product_id and reason required' }, 400)
+    if (action === 'report_product' || action === 'report_seller') {
+      const { product_id, seller_handle, reason, description, reporter_contact, token } = body
+      const reporter = await resolveUser(supabase, typeof token === 'string' ? token : '')
+      if (!reporter) return json({ error: 'Unauthorized' }, 401)
+      if (typeof reason !== 'string' || !reason.trim()) return json({ error: 'Reason required' }, 400)
 
-      const { data: prod } = await supabase.from('products').select('id, title').eq('id', product_id).maybeSingle()
+      const isSellerReport = action === 'report_seller'
+      let title: string
+      let creatorAccountId: string | null
+      if (isSellerReport) {
+        if (typeof seller_handle !== 'string' || !seller_handle) return json({ error: 'Seller required' }, 400)
+        const { data, error } = await supabase.rpc('get_seller_storefront', { p_handle: seller_handle })
+        if (error) throw error
+        const seller = data?.[0]
+        if (!seller) return json({ error: 'Storefront not found' }, 404)
+        title = seller.display_name || seller.handle
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles').select('id').eq('handle', seller.handle).single()
+        if (profileError) throw profileError
+        const { data: account, error: accountError } = await supabase
+          .from('creator_accounts').select('id').eq('profile_id', profile.id).maybeSingle()
+        if (accountError) throw accountError
+        creatorAccountId = account?.id ?? null
+      } else {
+        if (typeof product_id !== 'string' || !product_id) return json({ error: 'Product required' }, 400)
+        const { data: product } = await supabase.from('products').select('title,creator_account_id').eq('id', product_id).maybeSingle()
+        if (!product) return json({ error: 'Product not found' }, 404)
+        title = product.title
+        creatorAccountId = product.creator_account_id
+      }
 
       const { data: report, error } = await supabase.from('product_reports').insert({
-        product_id,
-        user_id: user_id || null,
-        reason: String(reason).trim(),
+        product_id: isSellerReport ? null : product_id,
+        seller_handle: isSellerReport ? seller_handle : null,
+        seller_name: isSellerReport ? title : null,
+        creator_account_id: creatorAccountId,
+        target_type: isSellerReport ? 'account' : 'product',
+        reporter_profile_id: reporter.userId,
+        user_id: reporter.userId,
+        reason: reason.trim(),
         description: description ? String(description).trim() : null,
-        reporter_name: reporter_name ? String(reporter_name).trim() : null,
+        reporter_name: reporter.name,
         reporter_contact: reporter_contact ? String(reporter_contact).trim() : null,
         status: 'pending',
-      }).select().single()
+      }).select('id').single()
 
       if (error) return json({ error: error.message }, 500)
-
-      const prodTitle = prod?.title ? ` «${prod.title}»` : ''
       await notifyModerators(
-        'Новая жалоба на продукт',
-        `Причина: ${reason}${prodTitle}`,
-        { type: 'moderator_report', reportId: report.id, productId: product_id }
+        isSellerReport ? 'Новая жалоба на продавца' : 'Новая жалоба на продукт',
+        `«${title}» · ${reason}`,
+        { type: 'moderator_report', reportId: report.id, ...(isSellerReport ? { sellerHandle: seller_handle } : { productId: product_id }) },
       )
-
       return json({ success: true, report_id: report.id })
     }
 

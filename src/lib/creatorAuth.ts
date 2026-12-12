@@ -268,7 +268,7 @@ export function peekAuthNext() {
  * straight away instead of the role picker.
  */
 export function isPurchaseIntentPath(path: string | null | undefined) {
-  return typeof path === "string" && /^\/(checkout|p|product)\/[^/]+/.test(path);
+  return typeof path === "string" && /^\/(checkout|p|product|contact)\/[^/]+/.test(path);
 }
 
 export function consumeAuthNext() {

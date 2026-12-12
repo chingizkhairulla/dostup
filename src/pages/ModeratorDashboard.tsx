@@ -108,7 +108,9 @@ interface TopicSuggestion {
 
 interface ProductReport {
   id: string;
-  product_id: string;
+  product_id: string | null;
+  seller_handle?: string;
+  seller_name?: string;
   user_id?: string;
   reporter_name?: string;
   reporter_contact?: string;
@@ -161,7 +163,7 @@ const MODERATOR_NAV_ITEMS: ModeratorNavItem[] = [
   },
   {
     key: "reports",
-    label: "Жалобы на продукты",
+    label: "Жалобы на продукты и продавцов",
     shortLabel: "Жалобы",
     icon: AlertTriangle,
   },
@@ -770,7 +772,7 @@ const ModeratorDashboard = () => {
               <h1 className="hidden md:block text-lg font-semibold text-foreground">
                 {activeSection === "sellers" && "Продавцы"}
                 {activeSection === "topic_suggestions" && "Предложения новых тем"}
-                {activeSection === "reports" && "Жалобы на продукты"}
+                {activeSection === "reports" && "Жалобы на продукты и продавцов"}
                 {activeSection === "improvements" && "Предложения по улучшению"}
                 {activeSection === "support" && "Сообщения"}
               </h1>
@@ -1202,7 +1204,7 @@ const ModeratorDashboard = () => {
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold text-foreground">Жалобы на продукты</h2>
+                  <h2 className="text-xl font-bold text-foreground">Жалобы на продукты и продавцов</h2>
                   <p className="text-sm text-muted-foreground mt-0.5">
                     Жалобы пользователей на нарушения, подозрительный или некачественный контент
                   </p>
@@ -1309,7 +1311,7 @@ const ModeratorDashboard = () => {
                                 })}
                               </span>
                               <h3 className="font-semibold text-base text-foreground line-clamp-2">
-                                {item.products?.title || `Продукт ${item.product_id.slice(0, 8)}`}
+                                {item.seller_name || item.seller_handle || item.products?.title || `Продукт ${item.product_id?.slice(0, 8) ?? ""}`}
                               </h3>
                             </div>
                             <div className="shrink-0">
@@ -1355,12 +1357,12 @@ const ModeratorDashboard = () => {
 
                           <div className="flex items-center gap-2 pt-2 border-t">
                             <a
-                              href={`/p/${item.product_id}`}
+                              href={item.seller_handle ? `/s/${encodeURIComponent(item.seller_handle)}` : `/p/${item.product_id}`}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center justify-center h-8 px-3 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-muted/60 transition-colors"
                             >
-                              К продукту
+                              {item.seller_handle ? "К витрине" : "К продукту"}
                               <ExternalLink className="w-3 h-3 ml-1" />
                             </a>
 

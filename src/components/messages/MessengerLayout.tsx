@@ -43,6 +43,7 @@ interface Props {
   footer?: ReactNode;
   loading?: boolean;
   /** Extra ref hook for the scrollable conversation body. */
+  openDirectChat?: boolean;
   bodyRef?: React.RefObject<HTMLDivElement>;
 }
 
@@ -79,12 +80,20 @@ const MessengerLayout = ({
   footer,
   loading,
   bodyRef,
+  openDirectChat = false,
 }: Props) => {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
-  const [activeKey, setActiveKey] = useState(categories[0]?.key ?? "");
+  const [activeKey, setActiveKey] = useState(openDirectChat ? "direct" : categories[0]?.key ?? "");
   // Phones show one pane at a time; picking a chat slides the conversation in.
   const [mobilePane, setMobilePane] = useState<"list" | "chat">("list");
+
+  useEffect(() => {
+    if (openDirectChat && selectedId) {
+      setActiveKey("direct");
+      setMobilePane("chat");
+    }
+  }, [openDirectChat, selectedId]);
 
   const active = categories.find((category) => category.key === activeKey) ?? categories[0];
   const [filterKey, setFilterKey] = useState<string | null>(null);

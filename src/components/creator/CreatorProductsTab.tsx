@@ -22,6 +22,7 @@ import PaymentMethodFields from "./PaymentMethodFields";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -51,7 +52,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { useQuery } from "@tanstack/react-query";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { supabase } from "@/integrations/supabase/client";
 import { Switch } from "@/components/ui/switch";
@@ -76,30 +76,23 @@ import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pr
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
 import { saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
+import { productPricePeriod } from "@/lib/productPricePeriod";
+import { marketplaceText } from "@/lib/marketplaceText";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
 
-export function getPricingOptionSummary(opt: PricingOptionFormItem) {
-  const priceNum = Number(opt.price) || 0;
-  const priceStr = formatPriceTenge(priceNum);
-  if (opt.paymentType === "one_time") {
-    return `${priceStr} навсегда`;
-  }
-  let periodStr = "в месяц";
-  if (opt.recurringInterval === "7d") periodStr = "каждые 7 дней";
-  else if (opt.recurringInterval === "14d") periodStr = "каждые 14 дней";
-  else if (opt.recurringInterval === "1m") periodStr = "в месяц";
-  else if (opt.recurringInterval === "3m") periodStr = "каждые 3 месяца";
-  else if (opt.recurringInterval === "1y") periodStr = "в год";
-  else if (opt.recurringInterval === "custom") periodStr = `каждые ${opt.recurringCustomDays || 30} дн.`;
-  return `${priceStr} ${periodStr}`;
+export function getPricingOptionSummary(opt: PricingOptionFormItem, language: "ru" | "kk" | "en" = "ru") {
+  const price = formatPriceTenge(Number(opt.price) || 0);
+  const interval = opt.paymentType === "recurring" ? opt.recurringInterval : null;
+  return `${price} · ${productPricePeriod(language, interval, opt.recurringCustomDays)}`;
 }
 
 interface Product {
   id: string;
   title: string;
+  updated_at?: string;
   headline: string | null;
   description: string | null;
   price: number;
@@ -2109,7 +2102,7 @@ const ProductForm = ({
               <div className="space-y-2.5">
                 {(formData.pricingOptions || []).map((opt) => {
                   const isExpanded = expandedOptionId === opt.id;
-                  const summaryText = getPricingOptionSummary(opt);
+                  const summaryText = getPricingOptionSummary(opt, language);
 
                   return (
                     <div
@@ -2153,7 +2146,7 @@ const ProductForm = ({
                       {/* Настройки внутри варианта */}
                       {isExpanded && (
                         <div className="p-4 pt-2 space-y-4 border-t border-border/60">
-                          {/* Навсегда / Регулярно */}
+                          {/* Разово / Регулярно */}
                           <div className="space-y-2">
                             <div className="grid grid-cols-2 gap-2">
                               <Button
@@ -2162,7 +2155,7 @@ const ProductForm = ({
                                 className="text-sm sm:text-base h-11"
                                 onClick={() => updateOption(opt.id, { paymentType: "one_time" })}
                               >
-                                Навсегда
+                                {t("oneTime")}
                               </Button>
                               <Button
                                 type="button"
@@ -2533,6 +2526,13 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   // copyLink function removed - now using ShareLinkDialog for all link copying
 
   // ---- Editor window: nothing is written until «Создать» / «Сохранить» ----------------
+  const [priceConfirmation, setPriceConfirmation] = useState<{
+    kind: "free" | "one_time" | "recurring";
+    count: number;
+    changes: Array<{ id: string; previous: number; next: number; previousPeriod: string; nextPeriod: string }>;
+    applyToExisting: boolean;
+  } | null>(null);
+  const priceCopy = marketplaceText(language);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -2605,6 +2605,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       setSavingPaymentDetails(false);
     }
     sessionRef.current += 1;
+    setPriceConfirmation(null);
     setDialogOpen(false);
     setIsCreating(false);
     setEditingProduct(null);
@@ -2632,19 +2633,72 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
   // Runs after the form's own check, which opens and highlights the first
   // missing field. A failed save keeps the window open with everything typed.
-  const submitEditor = async () => {
+  const submitEditor = async (confirmation?: NonNullable<typeof priceConfirmation>) => {
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     const session = sessionRef.current;
     try {
+      if (editingProduct && !confirmation && formData.isPaid) {
+        const previousPrice = Number(editingProduct.price);
+        const storedOptions = editingProduct.pricing_options ?? [];
+        const recurringChanges = [];
+        let priceChanged = false;
+        for (const [index, option] of formData.pricingOptions.entries()) {
+          const stored = storedOptions.find((item) => item.id === option.id);
+          if (!stored && (storedOptions.length > 0 || index > 0)) continue;
+          const previous = Number(stored?.price ?? previousPrice);
+          const next = Number(option.price);
+          if (!Number.isFinite(next) || next === previous) continue;
+          priceChanged = true;
+          const wasRecurring = stored
+            ? stored.payment_type === "recurring"
+            : editingProduct.payment_type === "recurring" || Boolean(editingProduct.billing_period);
+          if (wasRecurring && option.paymentType === "recurring") {
+            recurringChanges.push({
+              id: stored?.id ?? "",
+              previous,
+              next,
+              previousPeriod: productPricePeriod(language,
+                stored?.recurring_interval ?? editingProduct.recurring_interval ?? editingProduct.billing_period,
+                stored?.access_duration_days ?? editingProduct.access_duration_days ?? 30),
+              nextPeriod: productPricePeriod(language, option.recurringInterval, option.recurringCustomDays),
+            });
+          }
+        }
+        if (priceChanged || previousPrice === 0) {
+          const kind = previousPrice === 0 ? "free" : recurringChanges.length > 0 ? "recurring" : "one_time";
+          const { count, buyerCount } = await invokeApi<{ count: number; buyerCount?: number }>("manage-products", {
+            action: "product_buyer_count",
+            productId: editingProduct.id,
+            activeRenewals: kind === "recurring",
+            recurringOptionIds: recurringChanges.map((change) => change.id),
+            ...creatorCreds(),
+          });
+          if (sessionRef.current !== session) return;
+          if ((buyerCount ?? count) > 0) {
+            setPriceConfirmation({ kind, count, changes: recurringChanges, applyToExisting: false });
+            return;
+          }
+        }
+      }
       const result = await persistProduct(
         {
           form: formData,
           categories: taxonomyCategories,
           productId: editingProduct?.id ?? createdProductRef.current?.id ?? null,
         },
-        persistDeps,
+        {
+          ...persistDeps,
+          updateProduct: (payload) => persistDeps.updateProduct({
+            ...payload,
+            ...(confirmation ? {
+              previousPrice: editingProduct?.price,
+              previousUpdatedAt: editingProduct?.updated_at,
+              ...(confirmation.applyToExisting ? { reprice_renewals: true } : {}),
+            } : {}),
+          }),
+        },
       );
       if (result.status !== "saved" || sessionRef.current !== session) return;
 
@@ -2659,7 +2713,21 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
         }));
       }
       // A media upload failed and was reported; stay open so it can be retried.
-      if (result.failedMediaIds.length > 0) return;
+      if (result.failedMediaIds.length > 0) {
+        if (confirmation) {
+          setPriceConfirmation(null);
+          setEditingProduct((previous) => previous ? {
+            ...previous,
+            updated_at: undefined,
+            price: Number(formData.pricingOptions[0]?.price ?? previous.price),
+            pricing_options: previous.pricing_options?.map((option) => ({
+              ...option,
+              price: Number(formData.pricingOptions.find((item) => item.id === option.id)?.price ?? option.price),
+            })),
+          } : previous);
+        }
+        return;
+      }
 
       if (result.created) toast(t("productCreatedPrivate"));
       else toast.success(t("productSaved"));
@@ -2911,6 +2979,52 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
               editingProductId={editingProduct?.id || null}
             />
           </ProductEditorLayout>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(priceConfirmation)} onOpenChange={(open) => { if (!open && !saving) setPriceConfirmation(null); }}>
+        <DialogContent hideCloseButton
+          overlayClassName="bg-black/25 backdrop-blur-sm"
+          className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>{priceCopy.priceChange}</DialogTitle>
+            <DialogDescription>
+              {priceConfirmation?.kind === "free" ? priceCopy.freeToPaid
+                : priceConfirmation?.kind === "recurring" ? priceCopy.buyerCount(priceConfirmation.count)
+                : priceCopy.oneTimeChange}
+            </DialogDescription>
+          </DialogHeader>
+          {priceConfirmation?.kind === "recurring" && (
+            <>
+              {priceConfirmation.changes.map(({ id, previous, previousPeriod, next, nextPeriod }) => (
+                <p key={id} className="text-sm font-medium tabular-nums">
+                  {priceCopy.previous}: {formatPriceTenge(previous)} / {previousPeriod}
+                  {" → "}
+                  {priceCopy.next}: {formatPriceTenge(next)} / {nextPeriod}
+                </p>
+              ))}
+              <fieldset className="space-y-3">
+                {[false, true].map((apply) => (
+                  <label key={String(apply)} className="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm">
+                    <input type="radio" name="price-change-audience" className="mt-1 accent-primary"
+                      checked={priceConfirmation.applyToExisting === apply}
+                      onChange={() => setPriceConfirmation({ ...priceConfirmation, applyToExisting: apply })} />
+                    <span>
+                      <span className="block font-medium">{apply ? priceCopy.existingBuyers : priceCopy.newBuyers}</span>
+                      <span className="block text-muted-foreground">
+                        {apply ? priceCopy.notifyBuyers(priceConfirmation.count) : priceCopy.keepPrice}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            </>
+          )}
+          <Button type="button" disabled={saving} onClick={() => {
+            if (priceConfirmation) void submitEditor(priceConfirmation);
+          }}>
+            {t("confirm")}
+          </Button>
         </DialogContent>
       </Dialog>
 

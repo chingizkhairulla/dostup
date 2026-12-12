@@ -149,6 +149,7 @@ export function draftToPreviewProduct(
     has_free_trial: paid ? primary.hasFreeTrial : false,
     trial_days: paid ? trialDays(primary) : null,
     pricing_options: paid ? options.map(toPricingOption) : [],
+    preview_is_paid: form.isPaid,
     preview_placeholders: placeheld,
   };
 }

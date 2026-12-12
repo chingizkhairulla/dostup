@@ -24,6 +24,7 @@ import NewProductsPage from './pages/NewProductsPage'
 import LoginPage from './pages/LoginPage'
 import StorefrontPage from './pages/StorefrontPage'
 import ProductPage from './pages/ProductPage'
+import ContactSellerPage from './pages/ContactSellerPage'
 import ProductPreviewRoute from './pages/ProductPreviewRoute'
 import ProductRedirect from './pages/ProductRedirect'
 import ProductPurchasePage from './pages/ProductPurchasePage'
@@ -145,6 +146,7 @@ function AppRoutes() {
 					<Route path='/top-rated' element={<NewProductsPage sort="rating" />} />
 					<Route path='/terms' element={<LegalPage docId='terms' />} />
 					<Route path='/privacy' element={<LegalPage docId='privacy' />} />
+					<Route path='/contact/:handle' element={<ContactSellerPage />} />
 					<Route path='/s/:handle' element={<StorefrontPage />} />
 					<Route path='/p/:productId' element={<ProductPage />} />
 					<Route path='/preview/product' element={<ProductPreviewRoute />} />
