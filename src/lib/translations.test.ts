@@ -1,27 +1,7 @@
 import { expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { languageOptions, resolveLanguage, translate, translations } from "./translations";
-import { englishTranslations } from "./translations.en";
-import { categoryLabel, formatCatalogPrice, subcategoryLabel } from "./catalog";
-
-test("English is selectable and covers the shared translations", () => {
-  expect(languageOptions.map(({ code }) => code)).toEqual(["ru", "kk", "en"]);
-  expect(resolveLanguage("en")).toBe("en");
-  expect(resolveLanguage("unknown")).toBe("ru");
-  expect(translate("en", "marketplaceHeadline")).toBe("Buy. Learn. Sell.");
-  expect(Object.keys(englishTranslations).sort()).toEqual(Object.keys(translations.ru).sort());
-  const parameters = (value: string) => value.match(/\{\w+\}/g)?.sort() ?? [];
-  for (const key of Object.keys(englishTranslations) as (keyof typeof englishTranslations)[]) {
-    expect(parameters(englishTranslations[key]), key).toEqual(parameters(translations.ru[key]));
-  }
-});
-
-test("English localizes the catalog taxonomy and recurring prices", () => {
-  expect(categoryLabel({ slug: "events", name_ru: "Мероприятия", name_kk: "Іс-шаралар" }, "en")).toBe("Events");
-  expect(subcategoryLabel({ slug: "group", name_ru: "Групповые занятия", name_kk: "Топта" }, "en")).toBe("Group lessons");
-  expect(formatCatalogPrice({ price: 1000, category_slug: "subscriptions", billing_period: "month" }, "en")).toMatch(/per month$/);
-});
+import { translations } from "./translations";
 
 // Resolved from the repo root: under jsdom `import.meta.url` is an http url,
 // which readFileSync rejects.

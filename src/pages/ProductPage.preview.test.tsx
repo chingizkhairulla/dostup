@@ -56,9 +56,7 @@ vi.mock("@/hooks/useProducts", () => ({
   useProductProgram: () => ({ data: [] }),
 }));
 
-const invokeApi = vi.fn(async (...args: unknown[]) =>
-  args[0] === "manage-reviews" ? { reviews: [], avgRating: 0, reviewCount: 0 } : {},
-);
+const invokeApi = vi.fn().mockResolvedValue({});
 vi.mock("@/lib/sessionApi", () => ({
   invokeApi: (...args: unknown[]) => invokeApi(...args),
   creatorCreds: () => ({}),

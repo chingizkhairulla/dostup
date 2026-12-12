@@ -1,5 +1,3 @@
-import type { Language } from "./translations";
-
 export type LessonFormat = "individual" | "group";
 export type BillingPeriod = "month" | "quarter" | "year";
 
@@ -75,22 +73,6 @@ export type SellerStorefront = {
 
 export const CATALOG_FILTER_THRESHOLD = 12;
 
-/** Review-weighted average across a seller's products; avg is 0 when there are no reviews. */
-export function sellerRating(products: Pick<CatalogProduct, "avg_rating" | "review_count">[]): {
-  avg: number;
-  count: number;
-} {
-  let count = 0;
-  let weighted = 0;
-  for (const product of products) {
-    const reviews = Number(product.review_count) || 0;
-    const rating = Number(product.avg_rating) || 0;
-    count += reviews;
-    weighted += rating * reviews;
-  }
-  return { avg: count > 0 ? weighted / count : 0, count };
-}
-
 function pluralRu(count: number, one: string, few: string, many: string) {
   const mod10 = count % 10;
   const mod100 = count % 100;
@@ -138,54 +120,23 @@ export function isNewProduct(createdAt: string | null | undefined): boolean {
   return Date.now() - created < NEW_PRODUCT_WINDOW_MS;
 }
 
-const englishCategories: Readonly<Record<string, string>> = {
-  courses: "Courses",
-  "online-lessons": "Online lessons",
-  subscriptions: "Subscriptions",
-  materials: "Materials",
-  events: "Events",
-};
-
-const englishSubcategories: Readonly<Record<string, string>> = {
-  individual: "One-on-one",
-  group: "Group lessons",
-  "video-courses": "🎥 Video courses",
-  ebooks: "📚 E-books",
-  files: "📁 Files",
-  online: "🌐 Online",
-  offline: "📍 In person",
-};
-
-export function categoryLabel(
-  category: Pick<CatalogCategory, "name_ru" | "name_kk"> & { slug?: string },
-  language: Language,
-) {
-  if (language === "en" && category.slug) {
-    return englishCategories[category.slug] ?? category.name_ru;
-  }
+export function categoryLabel(category: Pick<CatalogCategory, "name_ru" | "name_kk">, language: "ru" | "kk") {
   return language === "kk" ? category.name_kk : category.name_ru;
 }
 
 export function productCategoryLabel(
-  product: Pick<CatalogProduct, "category_name_ru" | "category_name_kk"> & { category_slug?: string },
-  language: Language,
+  product: Pick<CatalogProduct, "category_name_ru" | "category_name_kk">,
+  language: "ru" | "kk",
 ) {
-  return categoryLabel({
-    slug: product.category_slug,
-    name_ru: product.category_name_ru,
-    name_kk: product.category_name_kk,
-  }, language);
+  return language === "kk" ? product.category_name_kk : product.category_name_ru;
 }
 
 export function subcategoryLabel(
   subcategory: Pick<CatalogSubcategory, "name_ru" | "name_kk"> & { slug?: string },
-  language: Language,
+  language: "ru" | "kk",
 ) {
   if (subcategory.slug === "group" || subcategory.name_ru === "Групповые занятия") {
-    return { en: "Group lessons", kk: "Топта", ru: "В группе" }[language];
-  }
-  if (language === "en" && subcategory.slug) {
-    return englishSubcategories[subcategory.slug] ?? subcategory.name_ru;
+    return language === "kk" ? "Топта" : "В группе";
   }
   return language === "kk" ? subcategory.name_kk : subcategory.name_ru;
 }
@@ -199,18 +150,18 @@ export function visibleTaxonomy(categories: CatalogCategory[]): CatalogCategory[
     }));
 }
 
-export function billingPeriodLabel(period: BillingPeriod, language: Language) {
-  const labels: Record<BillingPeriod, Record<Language, string>> = {
-    month: { ru: "в месяц", kk: "айына", en: "per month" },
-    quarter: { ru: "в квартал", kk: "тоқсанына", en: "per quarter" },
-    year: { ru: "в год", kk: "жылына", en: "per year" },
+export function billingPeriodLabel(period: BillingPeriod, language: "ru" | "kk") {
+  const labels: Record<BillingPeriod, { ru: string; kk: string }> = {
+    month: { ru: "в месяц", kk: "айына" },
+    quarter: { ru: "в квартал", kk: "тоқсанына" },
+    year: { ru: "в год", kk: "жылына" },
   };
-  return labels[period][language];
+  return language === "kk" ? labels[period].kk : labels[period].ru;
 }
 
 export function formatCatalogPrice(
   product: Pick<CatalogProduct, "price" | "category_slug" | "billing_period">,
-  language: Language,
+  language: "ru" | "kk",
 ) {
   const price = formatPriceTenge(product.price);
   if (product.category_slug === "subscriptions" && product.billing_period) {
@@ -219,18 +170,9 @@ export function formatCatalogPrice(
   return price;
 }
 
-export function formatEventDate(iso: string, language: Language) {
+export function formatEventDate(iso: string, language: "ru" | "kk") {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  if (language === "en") {
-    return new Intl.DateTimeFormat("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date);
-  }
   const months =
     language === "kk"
       ? ["қаң", "ақп", "нау", "сәу", "мам", "мау", "шіл", "там", "қыр", "қаз", "қар", "жел"]

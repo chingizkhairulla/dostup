@@ -78,24 +78,6 @@ export async function presignPut(s3Key: string, expiresIn = 3600): Promise<{ upl
   }
 }
 
-/**
- * Pages allowed to upload to and read from the bucket straight from the browser (videos,
- * materials). Every Vercel preview of Dostup matches the one pattern, so a new branch needs no
- * change here; S3 allows one "*" per origin.
- */
-export const S3_BROWSER_ORIGINS = [
-  'https://trydostup.online',
-  'https://www.trydostup.online',
-  'https://dostup.vercel.app',
-  'https://dostup-*-dostup.vercel.app',
-  'http://localhost:8080',
-  'http://127.0.0.1:8080',
-  'http://localhost:8085',
-  'http://127.0.0.1:8085',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-]
-
 export async function setBucketCors(): Promise<{ ok: boolean; status: number; text: string }> {
   const cfg = awsConfig()
   if (!cfg) return { ok: false, status: 500, text: 'AWS config missing' }
@@ -106,18 +88,14 @@ export async function setBucketCors(): Promise<{ ok: boolean; status: number; te
     const corsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
   <CORSRule>
-    <ID>dostup-browser-uploads</ID>
-${S3_BROWSER_ORIGINS.map((origin) => `    <AllowedOrigin>${origin}</AllowedOrigin>`).join('\n')}
+    <AllowedOrigin>*</AllowedOrigin>
     <AllowedMethod>GET</AllowedMethod>
     <AllowedMethod>PUT</AllowedMethod>
     <AllowedMethod>POST</AllowedMethod>
     <AllowedMethod>HEAD</AllowedMethod>
     <AllowedHeader>*</AllowedHeader>
     <ExposeHeader>ETag</ExposeHeader>
-    <ExposeHeader>Content-Length</ExposeHeader>
-    <ExposeHeader>Content-Range</ExposeHeader>
-    <ExposeHeader>Accept-Ranges</ExposeHeader>
-    <MaxAgeSeconds>300</MaxAgeSeconds>
+    <MaxAgeSeconds>3000</MaxAgeSeconds>
   </CORSRule>
 </CORSConfiguration>`
 

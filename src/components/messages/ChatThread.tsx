@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { format, isSameYear, isToday, isYesterday } from "date-fns";
-import { enUS, kk, ru } from "date-fns/locale";
+import { kk, ru } from "date-fns/locale";
 import {
   FileText,
   Image as ImageIcon,
@@ -34,7 +34,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import MediaViewer from "@/components/media/MediaViewer";
-import LocalVideoThumb from "@/components/media/LocalVideoThumb";
 import { formatFileSize } from "@/lib/announcementHtml";
 import { ChatUploadError, isVideoFileName, type ChatAttachment, type ChatAttachmentKind } from "@/lib/chatUpload";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -110,7 +109,7 @@ const ChatThread = ({
   composerNotice,
 }: Props) => {
   const { t, language } = useLanguage();
-  const locale = { en: enUS, kk, ru }[language];
+  const locale = language === "kk" ? kk : ru;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [attachments, setAttachments] = useState<ReadyAttachment[]>([]);
@@ -261,10 +260,8 @@ const ChatThread = ({
     }
   };
 
-  // The arrows go through every photo and video of the chat, oldest first, not just one message.
-  const openMedia = (attachment: ChatAttachment) => {
-    const items = messages
-      .flatMap((m) => m.attachments ?? [])
+  const openMedia = (list: ChatAttachment[], attachment: ChatAttachment) => {
+    const items = list
       .filter((a) => (a.kind === "image" || a.kind === "video") && a.url)
       .map((a) => ({ kind: a.kind as "image" | "video", url: a.url!, name: a.name }));
     const index = items.findIndex((i) => i.url === attachment.url);
@@ -324,7 +321,7 @@ const ChatThread = ({
                           key={a.path}
                           attachment={a}
                           mine={m.mine}
-                          onOpen={() => openMedia(a)}
+                          onOpen={() => openMedia(m.attachments ?? [], a)}
                         />
                       ))}
                       {m.text && <div>{m.text}</div>}
@@ -391,7 +388,9 @@ const ChatThread = ({
                     {p.previewUrl && p.kind === "image" && (
                       <img src={p.previewUrl} alt="" className="h-full w-full object-cover" />
                     )}
-                    {p.previewUrl && p.kind === "video" && <LocalVideoThumb src={p.previewUrl} />}
+                    {p.previewUrl && p.kind === "video" && (
+                      <video src={`${p.previewUrl}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                    )}
                     {p.kind === "file" && (
                       <span className="flex h-full w-full items-center justify-center">
                         <FileText className="h-6 w-6 text-muted-foreground" />
@@ -603,7 +602,7 @@ const AttachmentTile = ({
       <div className="relative h-20 w-20 overflow-hidden rounded-xl border bg-muted">
         {kind === "video" ? (
           <>
-            <LocalVideoThumb src={previewUrl} />
+            <video src={`${previewUrl}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
             <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white">
                 <Play className="h-3.5 w-3.5 fill-current" />

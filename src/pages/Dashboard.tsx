@@ -253,7 +253,7 @@ const Dashboard = () => {
           ) : buyerSection === "materials" ? (
             <MaterialsTab />
           ) : (
-            <HomeTab />
+            <HomeTab onBrowseCourses={() => navigate("/")} />
           )}
         </main>
       </div>
@@ -266,8 +266,7 @@ const Dashboard = () => {
         <NotificationsTab lastViewedAt={lastViewedAt} purchasedProductIds={purchasedProductIds} />
       </NotificationsDialog>
 
-      {/* Shown once for each product the buyer gets access to, when they open «Материалы». */}
-      {!isAccountView && buyerSection === "materials" && (
+      {buyerSection === "materials" && (
         <MaterialsProtectionNotice buyerId={user.id} />
       )}
     </BuyerAppShell>

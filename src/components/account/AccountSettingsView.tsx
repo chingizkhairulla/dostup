@@ -103,45 +103,49 @@ export const AccountSettingsView = ({
   // An account keeps at least one profile; teachers have no deletable profile here.
   const canManageProfileDeletion = role !== "teacher" && profiles.length > 0;
   const canDeleteProfile = canManageProfileDeletion && profiles.length > 1;
-  const lastProfileText = { en: "You need at least one profile on this account.", kk: "Бұл аккаунттың жалғыз профилі — оны жоюға болмайды.", ru: "Это единственный профиль аккаунта — его нельзя удалить." }[language];
+  const lastProfileText = language === "ru"
+    ? "Это единственный профиль аккаунта — его нельзя удалить."
+    : "Бұл аккаунттың жалғыз профилі — оны жоюға болмайды.";
   const deleteWarningText = isSeller
     ? t("deleteProfileWarning")
-    : { en: "Deleting this buyer profile removes access to its purchases, subscriptions, and reviews.", kk: "Сатып алушы профилі онда сатып алынған өнімдерге қолжетімділікпен, жазылымдармен және пікірлермен бірге жойылады.", ru: "Профиль покупателя будет удалён вместе с доступом к купленным в нём продуктам, подписками и отзывами." }[language];
+    : language === "ru"
+      ? "Профиль покупателя будет удалён вместе с доступом к купленным в нём продуктам, подписками и отзывами."
+      : "Сатып алушы профилі онда сатып алынған өнімдерге қолжетімділікпен, жазылымдармен және пікірлермен бірге жойылады.";
 
   const sections = useMemo(() => [
     {
       id: "profile" as SettingsSectionKey,
       label: t("profile"),
       icon: User,
-      description: { en: "Name, profile photo, and account details", kk: "Аты, профиль фотосы және аккаунт деректері", ru: "Имя, фото профиля и данные аккаунта" }[language],
+      description: language === "ru" ? "Имя, фото профиля и данные аккаунта" : "Аты, профиль фотосы және аккаунт деректері",
       keywords: ["профиль", "аватар", "фото", "имя", "название", "аккаунт", "покупки", "удалить", "profile", "avatar", "name", "account", "purchases", "delete"],
     },
     {
       id: "language" as SettingsSectionKey,
-      label: t("interfaceLanguage"),
+      label: language === "ru" ? "Язык приложения" : "Қолданба тілі",
       icon: Globe,
-      description: t("interfaceLanguageDescription"),
-      keywords: ["язык", "русский", "казахский", "қазақша", "language", "locale", "english", "английский", "ағылшын"],
+      description: language === "ru" ? "Выбор языка интерфейса" : "Интерфейс тілін таңдау",
+      keywords: ["язык", "русский", "казахский", "қазақша", "language", "locale"],
     },
     {
       id: "timezone" as SettingsSectionKey,
-      label: { en: "Time zone", kk: "Уақыт белдеуі", ru: "Часовой пояс" }[language],
+      label: language === "ru" ? "Часовой пояс" : "Уақыт белдеуі",
       icon: Clock,
-      description: { en: "Choose your time zone and how times are displayed", kk: "Уақыт белдеуін таңдау және уақытты көрсету", ru: "Выбор часового пояса и отображение времени" }[language],
+      description: language === "ru" ? "Выбор часового пояса и отображение времени" : "Уақыт белдеуін таңдау және уақытты көрсету",
       keywords: ["время", "пояс", "часовой", "utc", "алматы", "астана", "timezone", "time", "clock", "пояса", "город"],
     },
     {
       id: "notifications" as SettingsSectionKey,
       label: t("notificationSettings"),
       icon: Bell,
-      description: { en: "Lesson reminders and push notifications", kk: "Сабақтар туралы еске салулар және хабарландырулар", ru: "Напоминания об уроках и push-уведомления" }[language],
+      description: language === "ru" ? "Напоминания об уроках и push-уведомления" : "Сабақтар туралы еске салулар және хабарландырулар",
       keywords: ["уведомления", "напоминания", "время", "уроки", "занятия", "notifications", "reminders", "push"],
     },
     {
       id: "app" as SettingsSectionKey,
       label: t("appSettings"),
       icon: Download,
-      description: { en: "Install the app on your device", kk: "Қолданбаны құрылғыға орнату", ru: "Установка приложения на устройство" }[language],
+      description: language === "ru" ? "Установка приложения на устройство" : "Қолданбаны құрылғыға орнату",
       keywords: ["приложение", "установить", "скачать", "pwa", "телефон", "app", "install", "download"],
     },
   ], [t, language]);
@@ -185,7 +189,7 @@ export const AccountSettingsView = ({
         setNameError("Это название уже используется. Выберите другое.");
         toast.error("Это название уже используется. Выберите другое.");
       } else {
-        toast.error({ en: "Could not save the name", kk: "Атын сақтау мүмкін болмады", ru: "Не удалось сохранить имя" }[language]);
+        toast.error(language === "ru" ? "Не удалось сохранить имя" : "Атын сақтау мүмкін болмады");
       }
     } finally {
       setSavingName(false);
@@ -193,7 +197,7 @@ export const AccountSettingsView = ({
   };
 
   const handleDeleteProfile = async () => {
-    const failText = { en: "Could not delete the profile", kk: "Профильді жою мүмкін болмады", ru: "Не удалось удалить профиль" }[language];
+    const failText = language === "ru" ? "Не удалось удалить профиль" : "Профильді жою мүмкін болмады";
     setDeletingProfile(true);
     try {
       const token = localStorage.getItem("creator_token") || "";
@@ -223,7 +227,7 @@ export const AccountSettingsView = ({
 
       removeProfile(res.deletedProfileId || currentProfileId, res.session ?? null, res.profiles);
 
-      toast.success({ en: "Profile deleted", kk: "Профиль жойылды", ru: "Профиль удалён" }[language]);
+      toast.success(language === "ru" ? "Профиль удалён" : "Профиль жойылды");
       setShowDeleteProfileConfirm(false);
       onClose?.();
       navigate(res.session ? profileHomePath(res.session.profileType, res.session.accountType) : "/");
@@ -411,7 +415,7 @@ export const AccountSettingsView = ({
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
                 <Globe className="w-4 h-4 text-primary" />
-                {t("interfaceLanguage")}
+                {language === "ru" ? "Язык приложения" : "Қолданба тілі"}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -426,7 +430,7 @@ export const AccountSettingsView = ({
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
                 <Clock className="w-4 h-4 text-primary" />
-                {{ en: "Time zone", kk: "Уақыт белдеуі", ru: "Часовой пояс" }[language]}
+                {language === "ru" ? "Часовой пояс" : "Уақыт белдеуі"}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -461,7 +465,7 @@ export const AccountSettingsView = ({
               </p>
               {isAppInstalled ? (
                 <p className="text-sm font-medium text-primary">
-                  ✓ {{ en: "The app is already installed", kk: "Қолданба орнатылған", ru: "Приложение уже установлено" }[language]}
+                  ✓ {language === "ru" ? "Приложение уже установлено" : "Қолданба орнатылған"}
                 </p>
               ) : (
                 <Link to="/install">

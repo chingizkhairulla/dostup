@@ -6,9 +6,6 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { loadWholeVideo, takeLoadedVideo } from "@/lib/videoPreload";
 import { cn } from "@/lib/utils";
 
-/** Dots under the picture at most; more items slide through this window. */
-const MAX_DOTS = 9;
-
 export interface ViewerItem {
   kind: "image" | "video" | "pdf";
   url: string;
@@ -38,11 +35,6 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
   const open = index !== null && !!items[index];
   const item = open ? items[index!] : null;
   const many = items.length > 1;
-
-  // A channel can hold dozens of photos and videos: at most MAX_DOTS dots show, and the row
-  // slides along so the open one stays in it (the orange dot sits in the middle when it can).
-  const dotStart = index === null ? 0 : Math.max(0, Math.min(index - Math.floor(MAX_DOTS / 2), items.length - MAX_DOTS));
-  const dotWindow = Array.from({ length: Math.min(items.length, MAX_DOTS) }, (_, k) => dotStart + k);
 
   const go = (next: number) => {
     if (index === null || next < 0 || next >= items.length || next === index) return;
@@ -144,7 +136,7 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
                 <div className="pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center justify-center">
                   {/* Tighter on phones, so ten dots clear the arrows and "Done" at 320 px. */}
                   <div className="pointer-events-auto relative flex items-center gap-1 [--dot-step:10px] sm:gap-1.5 sm:[--dot-step:12px]">
-                    {dotWindow.map((i) => (
+                    {items.map((_, i) => (
                       <button
                         key={i}
                         type="button"
@@ -162,7 +154,7 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
                     <span
                       aria-hidden
                       className="pointer-events-none absolute top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-primary transition-[left] duration-200 ease-out"
-                      style={{ left: `calc(var(--dot-step) * ${index - dotStart})` }}
+                      style={{ left: `calc(var(--dot-step) * ${index})` }}
                     />
                   </div>
                 </div>

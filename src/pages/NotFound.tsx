@@ -20,12 +20,6 @@ const NotFound = () => {
       goBack: "Вернуться назад",
       goHome: "На главную",
     },
-    en: {
-      title: "Page not found",
-      message: "This page may have moved or no longer exists.",
-      goBack: "Go back",
-      goHome: "Go home",
-    },
     kk: {
       title: "Бет табылмады",
       message: "Кешіріңіз! Бұл бет жоқ немесе жылжытылған сияқты.",

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { format, isSameYear, isToday, isYesterday } from "date-fns";
-import { enUS, kk, ru } from "date-fns/locale";
+import { kk, ru } from "date-fns/locale";
 import { FileText, Megaphone, Play } from "lucide-react";
 import MediaViewer from "@/components/media/MediaViewer";
 import type { Announcement } from "@/hooks/useAnnouncements";
@@ -33,7 +33,7 @@ const AnnouncementFeed = ({
   emptyClassName,
 }: FeedProps) => {
   const { language, t } = useLanguage();
-  const locale = { en: enUS, kk, ru }[language];
+  const locale = language === "kk" ? kk : ru;
 
   const days = useMemo(() => {
     const groups: { key: string; date: Date; items: Announcement[] }[] = [];
@@ -46,21 +46,6 @@ const AnnouncementFeed = ({
     }
     return groups;
   }, [announcements]);
-
-  // One viewer for the whole channel: the arrows go through every photo and video of every
-  // post, oldest first, the same order as the feed.
-  const { allMedia, firstIndex } = useMemo(() => {
-    const list: ParsedAnnouncement["media"] = [];
-    const first = new Map<string, number>();
-    for (const day of days) {
-      for (const item of day.items) {
-        first.set(item.id, list.length);
-        list.push(...parseAnnouncement(item.content_html).media);
-      }
-    }
-    return { allMedia: list, firstIndex: first };
-  }, [days]);
-  const [openMedia, setOpenMedia] = useState<number | null>(null);
 
   const dayLabel = (date: Date) => {
     if (isToday(date)) return t("announcementsToday");
@@ -96,31 +81,17 @@ const AnnouncementFeed = ({
           </div>
           {day.items.map((item) => (
             <div key={item.id} className="group flex items-start gap-1">
-              <AnnouncementBubble
-                announcement={item}
-                highlighted={item.id === highlightedId}
-                onOpenMedia={(i) => setOpenMedia((firstIndex.get(item.id) ?? 0) + i)}
-              />
+              <AnnouncementBubble announcement={item} highlighted={item.id === highlightedId} />
               {renderActions?.(item)}
             </div>
           ))}
         </section>
       ))}
-      <MediaViewer items={allMedia} index={openMedia} onIndexChange={setOpenMedia} light />
     </div>
   );
 };
 
-const AnnouncementBubble = ({
-  announcement,
-  highlighted,
-  onOpenMedia,
-}: {
-  announcement: Announcement;
-  highlighted: boolean;
-  /** Opens the channel viewer on this post's photo or video number `i`. */
-  onOpenMedia: (i: number) => void;
-}) => {
+const AnnouncementBubble = ({ announcement, highlighted }: { announcement: Announcement; highlighted: boolean }) => {
   const { t } = useLanguage();
   const parsed = useMemo(() => parseAnnouncement(announcement.content_html), [announcement.content_html]);
   const created = new Date(announcement.created_at);
@@ -136,7 +107,7 @@ const AnnouncementBubble = ({
         highlighted && "ring-2 ring-primary/50",
       )}
     >
-      {hasMedia && <MediaGrid media={parsed.media} onOpen={onOpenMedia} />}
+      {hasMedia && <MediaGrid media={parsed.media} />}
       <div className="space-y-2 px-3.5 pb-2 pt-2.5">
         {parsed.files.map((file, i) => (
           <a
@@ -184,19 +155,22 @@ const VideoThumb = ({ url, className }: { url: string; className?: string }) => 
   </span>
 );
 
-const MediaGrid = ({ media, onOpen }: { media: ParsedAnnouncement["media"]; onOpen: (i: number) => void }) => {
+const MediaGrid = ({ media }: { media: ParsedAnnouncement["media"] }) => {
+  const [open, setOpen] = useState<number | null>(null);
+  const viewer = <MediaViewer items={media} index={open} onIndexChange={setOpen} light />;
 
   if (media.length === 1) {
     const [item] = media;
     return (
       <>
-        <button type="button" onClick={() => onOpen(0)} className="block w-full bg-muted focus-ring">
+        <button type="button" onClick={() => setOpen(0)} className="block w-full bg-muted focus-ring">
           {item.kind === "video" ? (
             <VideoThumb url={item.url} className="aspect-video max-h-[420px] w-full" />
           ) : (
             <img src={item.url} alt="" loading="lazy" className="block max-h-[420px] w-full object-contain" />
           )}
         </button>
+        {viewer}
       </>
     );
   }
@@ -207,7 +181,7 @@ const MediaGrid = ({ media, onOpen }: { media: ParsedAnnouncement["media"]; onOp
           const wide = media.length % 2 === 1 && i === 0;
           const box = cn("block w-full overflow-hidden", wide ? "col-span-2 aspect-video" : "aspect-square");
           return (
-            <button key={`${item.url}-${i}`} type="button" onClick={() => onOpen(i)} className={cn(box, "bg-muted focus-ring")}>
+            <button key={`${item.url}-${i}`} type="button" onClick={() => setOpen(i)} className={cn(box, "bg-muted focus-ring")}>
               {item.kind === "video" ? (
                 <VideoThumb url={item.url} className="h-full w-full" />
               ) : (
@@ -217,6 +191,7 @@ const MediaGrid = ({ media, onOpen }: { media: ParsedAnnouncement["media"]; onOp
           );
         })}
       </div>
+      {viewer}
     </>
   );
 };

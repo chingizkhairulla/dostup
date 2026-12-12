@@ -2011,14 +2011,14 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
           });
           setEditingSlotDetails((prev) => (prev ? { ...prev, ...updates } : null));
         }}
-        language={language === "kk" ? "kk" : "ru"}
+        language={language as "ru" | "kk"}
       />
 
       {/* Slot Creation Wizard */}
       <SlotCreationWizard
         open={isWizardOpen}
         onOpenChange={setIsWizardOpen}
-        language={language === "kk" ? "kk" : "ru"}
+        language={language as "ru" | "kk"}
         existingSlots={userTimeSlots}
         initialWeekStart={currentWeekStart}
         products={products.map((p) => ({ id: p.id, title: p.title }))}

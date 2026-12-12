@@ -77,7 +77,7 @@ const TeacherAccountTab = ({ teacherName, teacherId }: TeacherAccountTabProps) =
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
             <Globe className="w-4 h-4" />
-            {t("interfaceLanguage")}
+            {language === "ru" ? "Язык приложения" : "Қолданба тілі"}
           </CardTitle>
         </CardHeader>
         <CardContent>
