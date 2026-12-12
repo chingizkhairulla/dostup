@@ -1,41 +1,48 @@
-import { useState, useMemo, useEffect } from "react";
-import { useSimplePurchases, useSimpleSchedules, useSimpleTimeSlots, useSimpleBookings, useCreateSimpleBooking, useCancelSimpleBooking, useAllBookingsForSchedule } from "@/hooks/useSimplePurchases";
+import { useEffect, useRef, useState } from "react";
+import { useSimplePurchases, useSimpleSchedules, useCreateSimpleBooking, useCancelSimpleBooking, type SimpleTimeSlot } from "@/hooks/useSimplePurchases";
+import { useScheduleNow } from "@/hooks/useScheduleNow";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTimezone } from "@/contexts/TimezoneContext";
-import { Calendar, Clock, Users, User, Check, Loader2, X, CalendarCheck, GraduationCap, Link as LinkIcon, Copy, Timer, Video } from "lucide-react";
-import { format, addDays, isSameDay, parseISO } from "date-fns";
-import { ru } from "date-fns/locale";
+import { Calendar, Check, ChevronRight, Loader2, X } from "lucide-react";
+import { format, parseISO } from "date-fns";
+import { enUS, kk, ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import ProductSwitcher from "@/components/creator/ProductSwitcher";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
+import { supabase } from "@/integrations/supabase/client";
 import CancellationReasonDialog from "@/components/CancellationReasonDialog";
-import StudentRescheduleDialog from "@/components/StudentRescheduleDialog";
+import MoveLessonDialog, { type MoveLessonTarget } from "@/components/schedule/MoveLessonDialog";
+import LessonCard from "@/components/schedule/LessonCard";
+import BuyerScheduleCalendar from "@/components/schedule/BuyerScheduleCalendar";
+import { lessonTone } from "@/components/schedule/lessonTone";
+import { BuyerSlotDetailsDialog } from "@/components/schedule/SlotDetailsDialog";
+import { fromInstant, overlaps, slotInterval } from "../../../supabase/functions/_shared/lessonMove";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-
-interface Teacher {
-  id: string;
-  name: string;
-}
 
 const ScheduleTab = () => {
-  const { data: purchases, isLoading: purchasesLoading } = useSimplePurchases();
-  const { data: schedules, isLoading: schedulesLoading } = useSimpleSchedules();
-  const { data: bookings, isLoading: bookingsLoading } = useSimpleBookings();
+  const { data: purchases = [], isLoading: purchasesLoading } = useSimplePurchases();
+  const { data: schedules = [], isLoading: schedulesLoading } = useSimpleSchedules();
   const { t, language } = useLanguage();
-  const { timezone, formatSlotTime, convertSlotToUser } = useTimezone();
+  const { timezone, formatSlotTime } = useTimezone();
   const { user } = useSimpleAuth();
+  const now = useScheduleNow();
   const createBooking = useCreateSimpleBooking();
   const cancelBooking = useCancelSimpleBooking();
   const queryClient = useQueryClient();
+  const bookInProgress = useRef(false);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [teacherId, setTeacherId] = useState<string | null>(null);
+  const [openedGroup, setOpenedGroup] = useState<{ date: string; key: string } | null>(null);
+  const [details, setDetails] = useState<SimpleTimeSlot | null>(null);
+  const [bookingToCancel, setBookingToCancel] = useState<string | null>(null);
+  const [rejectingRequestId, setRejectingRequestId] = useState<string | null>(null);
+  const [moveTarget, setMoveTarget] = useState<MoveLessonTarget | null>(null);
 
   const cancelRescheduleRequest = useMutation({
     mutationFn: async (requestId: string) => {
@@ -64,23 +71,6 @@ const ScheduleTab = () => {
     enabled: !!user?.id,
   });
   
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [bookingToCancel, setBookingToCancel] = useState<string | null>(null);
-  const [teachers, setTeachers] = useState<Teacher[]>([]);
-  const [selectedTeacherId, setSelectedTeacherId] = useState<string | null>(null);
-  const [canChooseTeacher, setCanChooseTeacher] = useState(false);
-  const [rejectingRequestId, setRejectingRequestId] = useState<string | null>(null);
-  const [rescheduleBooking, setRescheduleBooking] = useState<{
-    id: string;
-    productTitle: string;
-    productId: string;
-    scheduleId: string;
-    date: string;
-    startTime: string;
-    endTime: string;
-  } | null>(null);
-
   // Approve reschedule request from creator/teacher
   const approveIncomingReschedule = useMutation({
     mutationFn: async (request: any) => {
@@ -94,6 +84,7 @@ const ScheduleTab = () => {
       queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
       queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
       queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
+      queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
       toast.success(language === "ru" ? "Перенос подтверждён" : "Ауыстыру расталды");
     },
     onError: () => {
@@ -121,717 +112,311 @@ const ScheduleTab = () => {
     },
   });
 
-  const rescheduleRequest = useMutation({
-    mutationFn: async (data: {
-      bookingId: string;
-      productId: string;
-      productTitle: string;
-      scheduleId: string;
-      oldDate: string;
-      oldTime: string;
-      newDate: string;
-      newTime: string;
-      reasons: string[];
-      comment: string;
-    }) => {
-      await invokeApi("manage-bookings", {
-        action: "create_reschedule_request",
-        ...studentCreds(),
-        bookingId: data.bookingId,
-        scheduleId: data.scheduleId,
-        productId: data.productId,
-        productTitle: data.productTitle,
-        oldDate: data.oldDate,
-        oldTime: data.oldTime,
-        newDate: data.newDate,
-        newTime: data.newTime,
-        reasons: data.reasons,
-        comment: data.comment,
+
+  const scheduleIds = schedules.map(({ id }) => id).sort();
+  const slotsQuery = useQuery({
+    queryKey: ["buyer-calendar-slots", user?.id, scheduleIds],
+    enabled: !!user?.id && scheduleIds.length > 0,
+    queryFn: async () => {
+      const data = await invokeApi<{ slots: SimpleTimeSlot[] }>("manage-schedules", {
+        action: "student_list_slots", ...studentCreds(), scheduleIds, withBookingCounts: true,
       });
-    },
-    onSuccess: () => {
-      toast.success(language === "ru" ? "Запрос на перенос отправлен" : "Ауыстыру сұранысы жіберілді");
-      setRescheduleBooking(null);
-      queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
-      queryClient.invalidateQueries({ queryKey: ["student-incoming-reschedules"] });
-      queryClient.invalidateQueries({ queryKey: ["student-incoming-reschedules-count"] });
-    },
-    onError: () => {
-      toast.error(language === "ru" ? "Ошибка при отправке запроса" : "Сұраныс жіберу қатесі");
+      const slots = data.slots ?? [];
+      if (!slots.some((slot) => slot.booked_count === undefined)) return slots;
+
+      // A frontend preview can be deployed before its Edge Function is updated.
+      const counts = new Map<string, number>();
+      const own = new Map<string, string>();
+      for (let start = 0; start < slots.length; start += 100) {
+        const slotIds = slots.slice(start, start + 100).map(({ id }) => id);
+        const { bookings } = await invokeApi<{ bookings: { id: string; time_slot_id: string; simple_user_id: string | null; status: string }[] }>(
+          "manage-schedules", { action: "list_bookings_for_slots", ...studentCreds(), slotIds },
+        );
+        for (const booking of bookings ?? []) {
+          if (booking.status !== "confirmed") continue;
+          const id = booking.time_slot_id;
+          counts.set(id, (counts.get(id) ?? 0) + 1);
+          if (booking.simple_user_id === user?.id) own.set(id, booking.id);
+        }
+      }
+      return slots.map((slot) => ({ ...slot, booked_count: counts.get(slot.id) ?? 0, booking_id: own.get(slot.id) ?? null }));
     },
   });
+  useEffect(() => {
+    if (!user?.id) return;
+    const invalidate = () => { void queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots", user.id] }); };
+    const channel = supabase.channel(`buyer-calendar-${user.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "time_slots" }, invalidate)
+      .on("postgres_changes", { event: "*", schema: "public", table: "simple_bookings" }, invalidate)
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [queryClient, user?.id]);
 
-  const { data: rawTimeSlots, isLoading: timeSlotsLoading } = useSimpleTimeSlots(selectedScheduleId || undefined);
-
-  const timeSlots = useMemo(() => {
-    if (!rawTimeSlots) return [];
-    if (timezone.offset === 5) return rawTimeSlots;
-    return rawTimeSlots.map((slot) => {
-      const startConv = convertSlotToUser(slot.date, slot.start_time);
-      const endConv = convertSlotToUser(slot.date, slot.end_time);
-      return {
-        ...slot,
-        date: startConv.date,
-        start_time: `${startConv.time}:00`,
-        end_time: `${endConv.time}:00`,
-      };
+  const products = [...new Map(purchases.flatMap(({ product }) => product ? [[product.id, product] as const] : [])).values()];
+  const product = products.find(({ id }) => id === selectedProductId) ?? products[0];
+  const allProducts = showAll && products.length > 1;
+  const locale = { en: enUS, kk: kk, ru: ru }[language];
+  const today = parseISO(fromInstant(now, Math.round(timezone.offset * 60)).date);
+  const slots = slotsQuery.data ?? [];
+  const ownIntervals = slots.filter((slot) => slot.booking_id).map((slot) => slotInterval(slot.date, slot.start_time, slot.end_time));
+  const scheduleById = new Map(schedules.map((schedule) => [schedule.id, schedule]));
+  const productById = new Map(products.map((item) => [item.id, item]));
+  const teachers = new Map<string, string>();
+  if (purchases.some((purchase) => purchase.can_choose_teacher && (allProducts || purchase.product_id === product?.id))) {
+    for (const schedule of schedules) {
+      const linked = schedule.accessible_product_ids ?? [schedule.product_id];
+      if (schedule.teacher_id && schedule.teacher_name && (allProducts || linked.includes(product?.id ?? ""))) {
+        teachers.set(schedule.teacher_id, schedule.teacher_name);
+      }
+    }
+  }
+  const visibleTeacherId = teacherId && teachers.has(teacherId) ? teacherId : null;
+  const entries = slots.flatMap((slot) => {
+    const schedule = scheduleById.get(slot.schedule_id);
+    if (!schedule) return [];
+    if (visibleTeacherId && !slot.booking_id && schedule.teacher_id !== visibleTeacherId) return [];
+    const visibleProducts = (schedule.accessible_product_ids ?? [schedule.product_id]).filter((id) => {
+      if (!productById.has(id)) return false;
+      const purchase = purchases.find((item) => item.product_id === id);
+      return !!slot.booking_id || !purchase?.assigned_teacher_id || purchase.can_choose_teacher || schedule.teacher_id === purchase.assigned_teacher_id;
     });
-  }, [rawTimeSlots, timezone.offset, convertSlotToUser]);
-  const { data: allBookingsForSchedule } = useAllBookingsForSchedule(selectedScheduleId || undefined);
-  
-  // Получить текущий выбранный schedule для проверки event_type
-  const selectedSchedule = schedules?.find(s => s.id === selectedScheduleId);
-
-  // Загрузить учителей для продуктов с can_choose_teacher
-  useEffect(() => {
-    const loadTeachers = async () => {
-      if (!purchases || purchases.length === 0) return;
-      
-      console.log("ScheduleTab: Loading teachers for purchases:", purchases);
-      
-      // Проверяем, есть ли покупки с can_choose_teacher
-      const purchaseWithChoice = purchases.find(p => p.can_choose_teacher);
-      setCanChooseTeacher(!!purchaseWithChoice);
-      
-      if (!purchaseWithChoice) {
-        // Если нельзя выбирать учителя, используем assigned_teacher_id
-        const assignedTeacherId = purchases.find(p => p.assigned_teacher_id)?.assigned_teacher_id;
-        console.log("ScheduleTab: No choice mode, assigned_teacher_id:", assignedTeacherId);
-        if (assignedTeacherId) {
-          setSelectedTeacherId(assignedTeacherId);
-        }
-        return;
-      }
-      
-      // Загружаем всех учителей для продуктов
-      const productIds = [...new Set(purchases.map(p => p.product_id))];
-      const teacherRecords: { teacher_name: string }[] = [];
-      for (const productId of productIds) {
-        const data = await invokeApi<{ teachers: { teacher_name: string }[] }>("catalog", {
-          action: "list_teachers",
-          productId,
-        });
-        teacherRecords.push(...(data.teachers ?? []));
-      }
-      
-      if (teacherRecords.length > 0) {
-        const teacherNames = new Set(teacherRecords.map(t => t.teacher_name));
-        const teacherIds = [...new Set((schedules || []).map(s => s.teacher_id).filter(Boolean))] as string[];
-        if (teacherIds.length) {
-          const usersData = await invokeApi<{ users: { id: string; name: string }[] }>("manage-products", {
-            action: "list_users_by_ids",
-            ...studentCreds(),
-            ids: teacherIds,
-          });
-          const teacherUsers = (usersData.users ?? []).filter((u) => teacherNames.has(u.name));
-          console.log("ScheduleTab: Found teachers:", teacherUsers);
-          setTeachers(teacherUsers.map(u => ({ id: u.id, name: u.name })));
-        }
-      }
-    };
-    
-    loadTeachers();
-  }, [purchases, schedules]);
-
-  // Фильтруем schedules по выбранному учителю
-  const filteredSchedules = useMemo(() => {
-    if (!schedules) return [];
-    
-    console.log("ScheduleTab: Filtering schedules. selectedTeacherId:", selectedTeacherId, "canChooseTeacher:", canChooseTeacher);
-    console.log("ScheduleTab: All schedules:", schedules);
-    
-    // Если назначен конкретный учитель - показываем только его расписания
-    if (selectedTeacherId) {
-      const filtered = schedules.filter(s => s.teacher_id === selectedTeacherId);
-      console.log("ScheduleTab: Filtered by assigned teacher:", filtered);
-      return filtered;
+    if (allProducts ? !visibleProducts.length : !product || !visibleProducts.includes(product.id)) return [];
+    const productName = productById.get(visibleProducts.includes(schedule.product_id) ? schedule.product_id : visibleProducts[0])?.title;
+    const formatted = formatSlotTime(slot.date, slot.start_time, slot.end_time);
+    const interval = slotInterval(slot.date, slot.start_time, slot.end_time);
+    const capacity = slot.max_participants ?? (schedule.event_type === "group" ? (schedule.max_participants ?? 1) : 1);
+    const booked = slot.booked_count ?? 0;
+    const isMine = !!slot.booking_id;
+    const past = interval.end <= now;
+    const conflicting = !isMine && ownIntervals.some((other) => overlaps(interval, other));
+    return [{ slot, formatted, interval, capacity, booked, isMine, past, conflicting,
+      available: !isMine && !conflicting && interval.start > now && slot.is_available === true && booked < capacity,
+      isGroup: schedule.event_type === "group" || capacity > 1,
+      title: allProducts ? productName : schedule.seller_name || t("author"),
+      tone: lessonTone(booked, capacity),
+    }];
+  });
+  type Entry = (typeof entries)[number];
+  const entriesByDate = new Map<string, { id: string; tone: Entry["tone"]; entry: Entry }[]>();
+  for (const entry of entries) {
+    const list = entriesByDate.get(entry.formatted.date) ?? [];
+    list.push({ id: entry.slot.id, tone: entry.tone, entry });
+    entriesByDate.set(entry.formatted.date, list);
+  }
+  function groupsFor(date: string) {
+    const groups = new Map<string, Entry[]>();
+    for (const { entry } of entriesByDate.get(date) ?? []) {
+      const key = `${entry.interval.start}:${entry.interval.end}`;
+      const group = groups.get(key) ?? [];
+      group.push(entry);
+      groups.set(key, group);
     }
-    
-    // Если можно выбирать учителя - показываем ВСЕ расписания (всех учителей)
-    if (canChooseTeacher) {
-      console.log("ScheduleTab: canChooseTeacher=true, showing all teacher schedules:", schedules);
-      return schedules;
-    }
-    
-    // Если нельзя выбирать и нет назначенного учителя - сначала ищем расписания автора (без teacher_id)
-    const authorSchedules = schedules.filter(s => !s.teacher_id);
-    console.log("ScheduleTab: Author schedules (no teacher_id):", authorSchedules);
-    
-    // Если расписаний автора нет, но есть расписания учителей — показываем ВСЕ расписания
-    // (это случай когда автор создал ссылку без параметра учителя, но расписания ведут учителя)
-    if (authorSchedules.length === 0 && schedules.length > 0) {
-      console.log("ScheduleTab: No author schedules found, showing all schedules as fallback");
-      return schedules;
-    }
-    
-    return authorSchedules;
-  }, [schedules, selectedTeacherId, canChooseTeacher]);
+    return groups;
+  }
 
-  useEffect(() => {
-    if (filteredSchedules.length > 0) {
-      if (!selectedScheduleId || !filteredSchedules.some(s => s.id === selectedScheduleId)) {
-        setSelectedScheduleId(filteredSchedules[0].id);
-      }
-    }
-  }, [filteredSchedules, selectedScheduleId]);
-
-  // Показывать 7 дней начиная с сегодня (i начинается с 0)
-  const days = Array.from({ length: 7 }, (_, i) => addDays(new Date(), i));
-
-  const filteredSlots = useMemo(() => {
-    if (!timeSlots) return [];
-    return timeSlots.filter((slot) => 
-      isSameDay(parseISO(slot.date), selectedDate)
-    );
-  }, [timeSlots, selectedDate]);
-
-  // Получить количество бронирований для слота
-  const getBookingsCountForSlot = (slotId: string) => {
-    return allBookingsForSchedule?.filter(b => b.time_slot_id === slotId).length || 0;
-  };
-
-  // Проверить, полностью ли занят слот
-  const isSlotFullyBooked = (slotId: string) => {
-    const bookingsCount = getBookingsCountForSlot(slotId);
-    if (bookingsCount === 0) return false;
-    
-    const slot = timeSlots?.find(s => s.id === slotId);
-    const maxParticipants = slot?.max_participants ?? (selectedSchedule?.event_type === "group" ? (selectedSchedule.max_participants || 1) : 1);
-    return bookingsCount >= maxParticipants;
-  };
-
-  // Получить статус дня: "free" | "partial" | "full"
-  const getDayStatus = (date: Date): "free" | "partial" | "full" => {
-    if (!timeSlots) return "free";
-    
-    const daySlots = timeSlots.filter(slot => isSameDay(parseISO(slot.date), date));
-    if (daySlots.length === 0) return "free";
-    
-    const fullyBookedCount = daySlots.filter(slot => isSlotFullyBooked(slot.id)).length;
-    const partiallyBookedCount = daySlots.filter(slot => {
-      const bookingsCount = getBookingsCountForSlot(slot.id);
-      return bookingsCount > 0 && !isSlotFullyBooked(slot.id);
-    }).length;
-    
-    if (fullyBookedCount === daySlots.length) return "full";
-    if (fullyBookedCount > 0 || partiallyBookedCount > 0) return "partial";
-    return "free";
-  };
-
-  // Получить статус слота: "free" | "partial" | "full"
-  const getSlotStatus = (slotId: string): "free" | "partial" | "full" => {
-    const bookingsCount = getBookingsCountForSlot(slotId);
-    if (bookingsCount === 0) return "free";
-    if (isSlotFullyBooked(slotId)) return "full";
-    return "partial";
-  };
-
-  const handleBookSlot = async (slotId: string) => {
-    if (!selectedScheduleId) return;
-    
+  async function book(entry: Entry) {
+    if (!entry.available || bookInProgress.current) return;
+    bookInProgress.current = true;
     try {
-      await createBooking.mutateAsync({
-        timeSlotId: slotId,
-        scheduleId: selectedScheduleId,
-      });
+      await createBooking.mutateAsync({ timeSlotId: entry.slot.id, scheduleId: entry.slot.schedule_id });
       toast.success(t("bookingConfirmed"));
-    } catch (error) {
+    } catch {
+      await queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
       toast.error(t("bookingFailed"));
+    } finally {
+      bookInProgress.current = false;
     }
-  };
+  }
 
-  const handleCancelBooking = async (reasons: string[], comment: string) => {
+  async function handleCancelBooking(reasons: string[], comment: string) {
     if (!bookingToCancel) return;
     try {
-      await cancelBooking.mutateAsync({ 
-        bookingId: bookingToCancel,
-        reasons,
-        comment 
-      });
+      await cancelBooking.mutateAsync({ bookingId: bookingToCancel, reasons, comment });
       toast.success(t("bookingCancelled"));
-    } catch (error) {
+    } catch {
       toast.error(t("cancelFailed"));
     } finally {
       setBookingToCancel(null);
     }
-  };
+  }
 
-  // Проверить, забронирован ли слот текущим пользователем
-  const isSlotBookedByMe = (slotId: string) => {
-    return bookings?.some((b) => b.time_slot_id === slotId && b.status === "confirmed");
-  };
-
-  // Проверить, занят ли слот другим пользователем (для индивидуальных сессий)
-  const isSlotTakenByOther = (slotId: string) => {
-    const myBooking = bookings?.find(b => b.time_slot_id === slotId);
-    const anyBooking = allBookingsForSchedule?.find(b => b.time_slot_id === slotId);
-    // Слот занят другим, если есть бронирование, но не моё
-    return !!anyBooking && !myBooking;
-  };
-
-  const isLoading = purchasesLoading || schedulesLoading || bookingsLoading;
-
-  if (isLoading) {
+  function renderSlot(entry: Entry) {
+    const { slot } = entry;
+    const bookingId = slot.booking_id;
+    const future = entry.interval.start > now;
     return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div key={slot.id}>
+        <LessonCard
+          timeLabel={entry.formatted.timeRange}
+          title={entry.title}
+          compactTitle={allProducts}
+          isGroup={entry.isGroup}
+          capacity={entry.capacity}
+          bookedCount={entry.booked}
+          past={entry.past}
+          unavailable={entry.conflicting || (!entry.isMine && !entry.available)}
+          openLabel={entry.isMine ? t("scheduleLessonDetails") : t("scheduleBook")}
+          onOpen={entry.isMine ? () => setDetails(slot) : entry.available ? () => void book(entry) : undefined}
+          hasLink={!!slot.lesson_link}
+          linkDisabled={!slot.lesson_link}
+          onLink={bookingId ? () => { if (slot.lesson_link) window.open(slot.lesson_link, "_blank", "noopener,noreferrer"); } : undefined}
+          onMove={bookingId && !entry.isGroup && future ? () => setMoveTarget({ bookingId, date: slot.date, startTime: slot.start_time, endTime: slot.end_time }) : undefined}
+          onDelete={bookingId && future ? () => setBookingToCancel(bookingId) : undefined}
+          deleteLabel={t("scheduleCancelBooking")}
+        />
+        {entry.conflicting && !entry.past && <p className="mt-1 px-3 text-xs text-muted-foreground">{t("scheduleTimeOccupied")}</p>}
+        {bookingId && !entry.past && (() => {
+            const pendingReq = pendingReschedules.find(r => r.booking_id === entry.slot.booking_id);
+            if (!pendingReq) return null;
+
+            const isFromTeacherOrCreator = pendingReq.requested_by === "creator" || pendingReq.requested_by === "teacher";
+
+            if (isFromTeacherOrCreator) {
+              // Incoming request from creator/teacher — show approve/reject
+              return (
+                <div className="mt-2 p-3 rounded-lg border border-orange-300 bg-orange-50 dark:bg-orange-950/30 dark:border-orange-700 space-y-2">
+                  <div className="text-orange-600 dark:text-orange-400 text-sm font-medium">
+                    {language === "ru"
+                      ? `Преподаватель просит перенести на ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)}`
+                      : `Мұғалім ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`}
+                  </div>
+                  {((pendingReq.reasons?.length > 0) || pendingReq.comment) && (
+                    <div className="text-xs text-muted-foreground italic">
+                      {pendingReq.comment || pendingReq.reasons?.join(", ")}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => approveIncomingReschedule.mutate(pendingReq)}
+                      disabled={approveIncomingReschedule.isPending || rejectIncomingReschedule.isPending}
+                      className="h-7 text-xs px-3"
+                    >
+                      {approveIncomingReschedule.isPending ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <><Check className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Подтвердить" : "Растау"}</>
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setRejectingRequestId(pendingReq.id)}
+                      disabled={approveIncomingReschedule.isPending || rejectIncomingReschedule.isPending}
+                      className="h-7 text-xs px-3 text-destructive border-destructive/30"
+                    >
+                      <X className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Отклонить" : "Қабылдамау"}
+                    </Button>
+                  </div>
+                </div>
+              );
+            }
+
+            // Student's own outgoing request — show pending status
+            return (
+              <div className="mt-2 flex items-center gap-2">
+                <span className="text-orange-500 text-sm font-medium">
+                  {language === "ru"
+                    ? `Ожидание подтверждения переноса на ${pendingReq.new_time?.slice(0, 5)}`
+                    : `Ауыстыруды растауды күтуде: ${pendingReq.new_time?.slice(0, 5)}`}
+                </span>
+                <button
+                  onClick={() => cancelRescheduleRequest.mutate(pendingReq.id)}
+                  disabled={cancelRescheduleRequest.isPending}
+                  className="text-orange-500 hover:text-destructive transition-colors p-0.5 rounded-full hover:bg-muted"
+                  title={language === "ru" ? "Отменить запрос" : "Сұранысты болдырмау"}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            );
+        })()}
       </div>
     );
   }
 
-  if (!purchases || purchases.length === 0) {
-    return (
-      <div className="space-y-6">
-        <h2 className="text-lg font-semibold text-foreground">{t("schedule")}</h2>
-        <div className="text-center py-12">
-          <Calendar className="w-12 h-12 text-muted-foreground/50 mx-auto mb-3" />
-          <p className="text-muted-foreground">{t("noPurchasedProducts")}</p>
-        </div>
-      </div>
-    );
+  const groupEntries = openedGroup ? groupsFor(openedGroup.date).get(openedGroup.key) ?? [] : [];
+  const groupTime = groupEntries[0]?.formatted.timeRange;
+  if (purchasesLoading || schedulesLoading) {
+    return <Loader2 aria-label={t("loading")} className="mx-auto my-12 h-8 w-8 animate-spin text-primary" />;
   }
-
-  // Фильтруем будущие бронирования (включая сегодня)
-  const upcomingBookings = bookings?.filter(b => {
-    if (!b.time_slot?.date) return false;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const slotDate = parseISO(b.time_slot.date);
-    slotDate.setHours(0, 0, 0, 0);
-    return slotDate >= today;
-  }) || [];
 
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold text-foreground">{t("schedule")}</h2>
-      {/* Мои записи */}
-      {upcomingBookings.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-            <CalendarCheck className="w-5 h-5 text-primary" />
-            {t("myBookings")}
-          </h2>
-          <div className="space-y-2">
-            {upcomingBookings.map((booking) => (
-              <div
-                key={booking.id}
-                className="p-3 sm:p-4 rounded-xl border border-green-500/30 bg-green-500/5"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="font-medium text-foreground">
-                      {booking.product?.title || booking.schedule?.title}
-                    </div>
-                    <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
-                      {(() => {
-                        const formatted = formatSlotTime(
-                          booking.time_slot?.date || "",
-                          booking.time_slot?.start_time || "",
-                          booking.time_slot?.end_time || ""
-                        );
-                        return (
-                          <>
-                            <span className="flex items-center gap-1">
-                              <Calendar className="w-3.5 h-3.5" />
-                              {formatted.date && format(parseISO(formatted.date), "d MMM", { locale: ru })}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5" />
-                              {formatted.timeRange}
-                            </span>
-                          </>
-                        );
-                      })()}
-                      <span className="flex items-center gap-1">
-                        {booking.schedule?.event_type === "group" ? (
-                          <Users className="w-3.5 h-3.5" />
-                        ) : (
-                          <User className="w-3.5 h-3.5" />
-                        )}
-                        {booking.schedule?.event_type === "group" ? t("group") : t("individual")}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <GraduationCap className="w-3.5 h-3.5" />
-                        {booking.schedule?.teacher_name || t("author")}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (booking.time_slot?.lesson_link) {
-                          window.open(booking.time_slot.lesson_link, "_blank");
-                        }
-                      }}
-                      className="text-muted-foreground hover:text-primary hover:bg-primary/10"
-                      title={language === "ru" ? "Видеозвонок" : "Бейне қоңырау"}
-                    >
-                      <Video className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const formatted = formatSlotTime(
-                          booking.time_slot?.date || "",
-                          booking.time_slot?.start_time || "",
-                          booking.time_slot?.end_time || ""
-                        );
-                        setRescheduleBooking({
-                          id: booking.id,
-                          productTitle: booking.product?.title || booking.schedule?.title || "",
-                          productId: booking.product?.id || "",
-                          scheduleId: booking.schedule?.id || "",
-                          date: formatted.date,
-                          startTime: formatted.startTime,
-                          endTime: formatted.endTime,
-                        });
-                      }}
-                      className="text-muted-foreground hover:text-primary hover:bg-primary/10"
-                    >
-                      <Timer className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setBookingToCancel(booking.id)}
-                      disabled={cancelBooking.isPending}
-                      className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                    >
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-                {/* Lesson link if available */}
-                {booking.time_slot?.lesson_link && (
-                  <div className="mt-3 p-3 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-200 dark:border-blue-800">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400 text-sm font-medium">
-                        <LinkIcon className="w-4 h-4" />
-                        {t("lessonLink")}
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-blue-600 hover:text-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900"
-                        onClick={() => {
-                          navigator.clipboard.writeText(booking.time_slot.lesson_link!);
-                          toast.success(t("linkCopied"));
-                        }}
-                      >
-                        <Copy className="w-3.5 h-3.5 mr-1" />
-                        {t("copy")}
-                      </Button>
-                    </div>
-                    <a 
-                      href={booking.time_slot.lesson_link} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-blue-600 dark:text-blue-400 hover:underline text-sm break-all"
-                    >
-                      {booking.time_slot.lesson_link}
-                    </a>
-                  </div>
-                )}
-                {(() => {
-                  const pendingReq = pendingReschedules.find(r => r.booking_id === booking.id);
-                  if (!pendingReq) return null;
-                  
-                  const isFromTeacherOrCreator = pendingReq.requested_by === "creator" || pendingReq.requested_by === "teacher";
-                  
-                  if (isFromTeacherOrCreator) {
-                    // Incoming request from creator/teacher — show approve/reject
-                    return (
-                      <div className="mt-2 p-3 rounded-lg border border-orange-300 bg-orange-50 dark:bg-orange-950/30 dark:border-orange-700 space-y-2">
-                        <div className="text-orange-600 dark:text-orange-400 text-sm font-medium">
-                          {language === "ru"
-                            ? `Преподаватель просит перенести на ${format(parseISO(pendingReq.new_date), "d MMM", { locale: ru })} ${pendingReq.new_time?.slice(0, 5)}`
-                            : `Мұғалім ${format(parseISO(pendingReq.new_date), "d MMM", { locale: ru })} ${pendingReq.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`}
-                        </div>
-                        {((pendingReq.reasons?.length > 0) || pendingReq.comment) && (
-                          <div className="text-xs text-muted-foreground italic">
-                            {pendingReq.comment || pendingReq.reasons?.join(", ")}
-                          </div>
-                        )}
-                        <div className="flex items-center gap-2">
-                          <Button
-                            size="sm"
-                            onClick={() => approveIncomingReschedule.mutate(pendingReq)}
-                            disabled={approveIncomingReschedule.isPending || rejectIncomingReschedule.isPending}
-                            className="h-7 text-xs px-3"
-                          >
-                            {approveIncomingReschedule.isPending ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <><Check className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Подтвердить" : "Растау"}</>
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setRejectingRequestId(pendingReq.id)}
-                            disabled={approveIncomingReschedule.isPending || rejectIncomingReschedule.isPending}
-                            className="h-7 text-xs px-3 text-destructive border-destructive/30"
-                          >
-                            <X className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Отклонить" : "Қабылдамау"}
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  }
-                  
-                  // Student's own outgoing request — show pending status
-                  return (
-                    <div className="mt-2 flex items-center gap-2">
-                      <span className="text-orange-500 text-sm font-medium">
-                        {language === "ru"
-                          ? `Ожидание подтверждения переноса на ${pendingReq.new_time?.slice(0, 5)}`
-                          : `Ауыстыруды растауды күтуде: ${pendingReq.new_time?.slice(0, 5)}`}
-                      </span>
-                      <button
-                        onClick={() => cancelRescheduleRequest.mutate(pendingReq.id)}
-                        disabled={cancelRescheduleRequest.isPending}
-                        className="text-orange-500 hover:text-destructive transition-colors p-0.5 rounded-full hover:bg-muted"
-                        title={language === "ru" ? "Отменить запрос" : "Сұранысты болдырмау"}
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  );
-                })()}
-              </div>
-            ))}
-          </div>
+      {product && (
+        <div className="flex min-w-0 items-center gap-2">
+          <ProductSwitcher products={products} selectedId={product.id} className="min-w-0 max-w-full" alwaysDropdown
+            onChange={(id) => { setSelectedProductId(id); setTeacherId(null); setShowAll(false); setOpenedGroup(null); }} />
+          {products.length > 1 && (
+            <Button type="button" size="sm" variant="outline" aria-pressed={allProducts}
+              className={allProducts ? "shrink-0 border-primary/40 bg-primary/10 text-primary" : "shrink-0"}
+              onClick={() => { setShowAll((value) => !value); setTeacherId(null); setOpenedGroup(null); }}>
+              {t("scheduleAllProducts")}
+            </Button>
+          )}
         </div>
       )}
-
-      <h2 className="text-lg font-semibold text-foreground">{t("scheduleSessions")}</h2>
-
-      {/* Выбор учителя - если можно выбирать */}
-      {canChooseTeacher && teachers.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <GraduationCap className="w-4 h-4" />
-            <span>{t("selectTeacher")}</span>
-          </div>
-          <Select
-            value={selectedTeacherId || "all"}
-            onValueChange={(value) => setSelectedTeacherId(value === "all" ? null : value)}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder={t("selectTeacher")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("allTeachers")}</SelectItem>
-              {teachers.map((teacher) => (
-                <SelectItem key={teacher.id} value={teacher.id}>
-                  {teacher.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+      {teachers.size > 0 && (
+        <Select value={visibleTeacherId ?? "all"} onValueChange={(id) => setTeacherId(id === "all" ? null : id)}>
+          <SelectTrigger aria-label={t("selectTeacher")} className="w-full sm:max-w-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("allTeachers")}</SelectItem>
+            {[...teachers].map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+          </SelectContent>
+        </Select>
       )}
-
-      {!filteredSchedules || filteredSchedules.length === 0 ? (
-        <div className="text-center py-8">
-          <Calendar className="w-12 h-12 text-muted-foreground/50 mx-auto mb-3" />
-          <p className="text-muted-foreground">{t("noSchedules")}</p>
-          <p className="text-sm text-muted-foreground mt-1">{t("noSchedulesEnabled")}</p>
+      {!products.length || !schedules.length ? (
+        <div className="py-10 text-center text-muted-foreground">
+          <Calendar className="mx-auto mb-3 h-10 w-10" />
+          <p>{t(products.length ? "noSchedules" : "noPurchasedProducts")}</p>
         </div>
       ) : (
-        <>
-          {/* Schedule Selection if more than 1 */}
-          {filteredSchedules.length > 1 && (
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-3">
-                {filteredSchedules.map((schedule) => (
-                  <button
-                    key={schedule.id}
-                    onClick={() => setSelectedScheduleId(schedule.id)}
-                    className={`p-4 rounded-xl border-2 text-left transition-all ${
-                      selectedScheduleId === schedule.id
-                        ? "border-primary bg-primary/5"
-                        : "border-border hover:border-primary/50"
-                    }`}
-                  >
-                    <h3 className="font-medium text-foreground text-sm">
-                      {schedule.title && schedule.title !== "Расписание" && schedule.title !== "Кесте"
-                        ? schedule.title
-                        : (schedule.product_title || schedule.title)}
-                    </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {schedule.teacher_name || t("author")}
-                    </p>
-                  </button>
-                ))}
+        <BuyerScheduleCalendar today={today} entriesByDate={entriesByDate}>
+          {(date) => {
+            const dayEntries = [...(entriesByDate.get(date) ?? [])].sort((a, b) => a.entry.interval.start - b.entry.interval.start);
+            if (slotsQuery.isLoading) return <Loader2 aria-label={t("loading")} className="mx-auto my-4 h-6 w-6 animate-spin text-primary" />;
+            if (slotsQuery.isError) return <button type="button" className="text-primary hover:underline" onClick={() => void slotsQuery.refetch()}>{t("moveRetry")}</button>;
+            if (!dayEntries.length) return <p className="py-4 text-center text-sm text-muted-foreground">{t("noSlotsAvailable")}</p>;
+            if (!allProducts) return <div className="grid gap-2 xl:grid-cols-2">{dayEntries.map(({ entry }) => renderSlot(entry))}</div>;
+            return (
+              <div className="space-y-2">
+                {[...groupsFor(date)].sort(([, a], [, b]) => a[0].interval.start - b[0].interval.start).map(([key, group]) => {
+                  const booked = group.some((entry) => entry.isMine);
+                  const free = group.filter((entry) => entry.available).length;
+                  const plural = new Intl.PluralRules(language).select(free);
+                  const description = booked ? t("scheduleRecordedOnOne") : group.every((entry) => entry.past) ? t("schedulePast")
+                    : t(plural === "one" ? "scheduleSlotsOne" : plural === "few" ? "scheduleSlotsFew" : "scheduleSlotsMany").replace("{count}", String(free));
+                  return (
+                    <button key={key} type="button" className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-border px-3 py-3 text-left text-sm transition-colors hover:bg-primary/10"
+                      onClick={() => setOpenedGroup({ date, key })}>
+                      <span className="font-semibold tabular-nums">{group[0].formatted.timeRange}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className={booked ? "text-green-700 dark:text-green-400" : "text-muted-foreground"}>{description}</span>
+                      <ChevronRight className="ml-auto h-4 w-4" aria-hidden="true" />
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-          )}
-
-          {selectedScheduleId && (
-            <>
-              {/* Date Selection */}
-              <div className="space-y-3">
-                <h3 className="font-medium text-foreground">{t("selectDate")}</h3>
-                <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-2 -mx-4 px-4">
-                  {days.map((day) => {
-                    const dayHasSlots = timeSlots?.some(slot => isSameDay(parseISO(slot.date), day));
-                    const dayStatus = getDayStatus(day);
-                    
-                    // Цвета точки: красный - все свободны, оранжевый - частично, зеленый - все заняты
-                    const getDotColor = () => {
-                      if (isSameDay(day, selectedDate)) return "bg-primary-foreground";
-                      switch (dayStatus) {
-                        case "full": return "bg-green-500";
-                        case "partial": return "bg-orange-500";
-                        case "free": return "bg-red-500";
-                      }
-                    };
-                    
-                    return (
-                      <button
-                        key={day.toISOString()}
-                        onClick={() => setSelectedDate(day)}
-                        className={`flex-shrink-0 p-3 rounded-xl text-center min-w-[72px] transition-all relative ${
-                          isSameDay(day, selectedDate)
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-card border border-border hover:border-primary/50"
-                        }`}
-                      >
-                        {dayHasSlots && (
-                          <span className={`absolute top-1.5 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full ${getDotColor()}`} />
-                        )}
-                        <div className="text-xs opacity-80 mt-2">
-                          {format(day, "EEE", { locale: ru })}
-                        </div>
-                        <div className="text-lg font-bold">{format(day, "d")}</div>
-                        <div className="text-xs opacity-80">{format(day, "MMM", { locale: ru })}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Time Slots */}
-              <div className="space-y-3">
-                <h3 className="font-medium text-foreground">{t("availableTimes")}</h3>
-                {timeSlotsLoading ? (
-                  <div className="flex justify-center py-8">
-                    <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                  </div>
-                ) : filteredSlots.length > 0 ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {filteredSlots.map((slot) => {
-                      const bookedByMe = isSlotBookedByMe(slot.id);
-                      const takenByOther = isSlotTakenByOther(slot.id);
-                      const maxParticipants = slot.max_participants ?? (selectedSchedule?.event_type === "group" ? (selectedSchedule.max_participants || 1) : 1);
-                      const isGroup = maxParticipants > 1;
-                      const isIndividual = !isGroup;
-                      const slotStatus = getSlotStatus(slot.id);
-                      
-                      // Для индивидуальных сессий - слот недоступен если занят кем-то
-                      const isTaken = isIndividual && takenByOther;
-                      // Для групповых - слот недоступен только если полностью заполнен
-                      const isGroupFull = isGroup && slotStatus === "full" && !bookedByMe;
-                      const available = slot.is_available && !bookedByMe && !isTaken && !isGroupFull;
-                      
-                      // Цвета слота
-                      const getSlotStyles = () => {
-                        if (bookedByMe) return "bg-green-500/10 border-green-500 text-green-600";
-                        if (isTaken || isGroupFull) return "bg-red-500/10 border-red-300 text-red-500";
-                        
-                        // Для доступных групповых слотов показать оранжевый если частично заняты
-                        if (isGroup && slotStatus === "partial") {
-                          return "border-orange-300 bg-orange-50 hover:border-orange-400";
-                        }
-                        
-                        return "border-border hover:border-primary bg-card";
-                      };
-                      
-                      const bookingsCount = getBookingsCountForSlot(slot.id);
-                      
-                      return (
-                        <button
-                          key={slot.id}
-                          onClick={() => available && handleBookSlot(slot.id)}
-                          disabled={!available || createBooking.isPending}
-                          className={`p-4 rounded-xl border text-left transition-all ${getSlotStyles()} ${!available && !bookedByMe ? 'opacity-50' : ''}`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4" />
-                            <span className="font-medium">
-                              {slot.start_time.slice(0, 5)}-{slot.end_time.slice(0, 5)}
-                            </span>
-                            {bookedByMe && <Check className="w-4 h-4 ml-auto" />}
-                            {isTaken && <span className="text-xs ml-auto">{t("slotTaken")}</span>}
-                            {isGroupFull && !bookedByMe && <span className="text-xs ml-auto">{t("slotTaken")}</span>}
-                            {isGroup && !bookedByMe && !isGroupFull && (
-                              <span className="text-xs ml-auto text-muted-foreground">
-                                {bookingsCount}/{maxParticipants >= 9999 ? "∞" : maxParticipants}
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-center text-muted-foreground py-8">
-                    {t("noSlotsAvailable")}
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-
-        </>
+            );
+          }}
+        </BuyerScheduleCalendar>
       )}
-
-      {/* Confirm Cancel Dialog with Reasons */}
-      <CancellationReasonDialog
-        isOpen={!!bookingToCancel}
-        onClose={() => setBookingToCancel(null)}
-        onConfirm={handleCancelBooking}
-        isPending={cancelBooking.isPending}
-      />
-
-      {/* Student Reschedule Request Dialog */}
-      <StudentRescheduleDialog
-        isOpen={!!rescheduleBooking}
-        onClose={() => setRescheduleBooking(null)}
-        booking={rescheduleBooking}
-        isPending={rescheduleRequest.isPending}
-        onConfirm={(data) => {
-          if (!rescheduleBooking) return;
-          rescheduleRequest.mutate({
-            bookingId: rescheduleBooking.id,
-            productId: rescheduleBooking.productId,
-            productTitle: rescheduleBooking.productTitle,
-            scheduleId: rescheduleBooking.scheduleId,
-            oldDate: rescheduleBooking.date,
-            oldTime: rescheduleBooking.startTime,
-            newDate: data.newDate,
-            newTime: data.newTime,
-            reasons: data.reasons,
-            comment: data.comment,
-          });
-        }}
-      />
-
-      {/* Reject Incoming Reschedule Dialog */}
-      <RejectRescheduleDialog
-        isOpen={!!rejectingRequestId}
-        onClose={() => setRejectingRequestId(null)}
-        onConfirm={(comment) => {
-          if (!rejectingRequestId) return;
-          rejectIncomingReschedule.mutate({ requestId: rejectingRequestId, comment });
-        }}
-        isPending={rejectIncomingReschedule.isPending}
-      />
+      <Dialog open={!!openedGroup && !!groupTime} onOpenChange={(open) => !open && setOpenedGroup(null)}>
+        <DialogContent hideCloseButton className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl" aria-describedby={undefined}>
+          <DialogTitle>{groupTime}</DialogTitle>
+          <div className="space-y-2">{groupEntries.map(renderSlot)}</div>
+        </DialogContent>
+      </Dialog>
+      <BuyerSlotDetailsDialog slot={details} onClose={() => setDetails(null)} />
+      <CancellationReasonDialog isOpen={!!bookingToCancel} onClose={() => setBookingToCancel(null)} onConfirm={handleCancelBooking} isPending={cancelBooking.isPending} />
+      <MoveLessonDialog target={moveTarget} creds={studentCreds()} onClose={() => setMoveTarget(null)} onMoved={() => {
+        void queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
+        void queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
+      }} />
+      <RejectRescheduleDialog isOpen={!!rejectingRequestId} onClose={() => setRejectingRequestId(null)} onConfirm={(comment) => {
+        if (rejectingRequestId) rejectIncomingReschedule.mutate({ requestId: rejectingRequestId, comment });
+      }} isPending={rejectIncomingReschedule.isPending} />
     </div>
   );
 };

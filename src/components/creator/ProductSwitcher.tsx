@@ -22,17 +22,20 @@ interface Props {
   /** Dimmed while another filter ("all products") is on: a tap picks the shown product instead of opening the list. */
   inactive?: boolean;
   active?: boolean;
+  fullTitleOnDesktop?: boolean;
+  alwaysDropdown?: boolean;
 }
 
-const ProductSwitcher = ({ products, selectedId, onChange, className, placeholder, disabled, hideIcon, inactive = false, active = false }: Props) => {
+const ProductSwitcher = ({ products, selectedId, onChange, className, placeholder, disabled, hideIcon, inactive = false, active = false, fullTitleOnDesktop = false, alwaysDropdown = false }: Props) => {
   const [open, setOpen] = useState(false);
   const selected = products.find((p) => p.id === selectedId);
   const displayTitle = selected ? selected.title : (placeholder || products[0]?.title || "");
   if (!selected && !placeholder && !products[0]) return null;
 
   const isSingle = products.length <= 1;
+  const titleClass = cn("min-w-0 truncate text-left", fullTitleOnDesktop && "sm:whitespace-normal sm:break-words");
 
-  if (isSingle) {
+  if (isSingle && !alwaysDropdown) {
     return (
       <Button
         type="button"
@@ -40,7 +43,7 @@ const ProductSwitcher = ({ products, selectedId, onChange, className, placeholde
         size="sm"
         disabled={disabled}
         className={cn(
-          "group gap-2 max-w-full font-medium cursor-default",
+          "group gap-2 max-w-full font-medium cursor-default", fullTitleOnDesktop && "sm:h-auto sm:min-h-9 sm:py-2",
           active
             ? "border-primary/30 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary hover:border-primary/40 font-semibold"
             : "border-input bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -57,7 +60,7 @@ const ProductSwitcher = ({ products, selectedId, onChange, className, placeholde
               )}
             />
           )}
-          <span className="truncate text-left">{displayTitle}</span>
+          <span className={titleClass}>{displayTitle}</span>
         </div>
       </Button>
     );
@@ -71,7 +74,7 @@ const ProductSwitcher = ({ products, selectedId, onChange, className, placeholde
       size="sm"
       disabled={disabled}
       className={cn(
-        "group gap-2 max-w-full font-medium",
+        "group gap-2 max-w-full font-medium", fullTitleOnDesktop && "sm:h-auto sm:min-h-9 sm:py-2",
         active
           ? "border-primary/30 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary hover:border-primary/40 font-semibold"
           : "border-input bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -89,7 +92,7 @@ const ProductSwitcher = ({ products, selectedId, onChange, className, placeholde
             )}
           />
         )}
-        <span className="truncate text-left">{displayTitle}</span>
+        <span className={titleClass}>{displayTitle}</span>
       </div>
       <ChevronRight
         className={cn(

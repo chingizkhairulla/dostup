@@ -2,6 +2,7 @@ import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { BookmarkState, BookmarkUserType } from "@/hooks/useMaterialBookmarks";
+import { materialActionClass } from "./materialCard";
 
 interface Props {
   viewerType: BookmarkUserType;
@@ -46,7 +47,7 @@ export const BookmarkStars = ({
         type="button"
         size="icon"
         variant="ghost"
-        className={`${btnSize} group min-h-0`}
+        className={`${materialActionClass} ${btnSize}`}
         disabled={disabled}
         onClick={(e) => {
           e.stopPropagation();
@@ -59,7 +60,7 @@ export const BookmarkStars = ({
         }
       >
         <Star
-          className={`${iconSize} transition-colors ${mine ? "text-yellow-500 fill-yellow-500" : "text-muted-foreground group-hover:text-white group-active:text-white"}`}
+          className={`${iconSize} ${mine ? "text-yellow-500 fill-yellow-500" : ""}`}
         />
       </Button>
     </div>

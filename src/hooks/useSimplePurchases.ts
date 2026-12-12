@@ -1,3 +1,4 @@
+import type { MaterialSortMode } from "@/lib/materialOrder";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -29,7 +30,7 @@ export interface SimplePurchase {
   } | null;
 }
 
-interface SimpleMaterial {
+export interface SimpleMaterial {
   id: string;
   title: string;
   type: string;
@@ -46,9 +47,11 @@ interface SimpleMaterial {
   product?: { id: string; title: string; telegram_link: string | null } | null;
   teacher_name: string | null;
   is_teacher_material: boolean;
+  created_at?: string;
+  sortMode: MaterialSortMode;
 }
 
-interface SimpleSchedule {
+export interface SimpleSchedule {
   id: string;
   product_id: string;
   title: string;
@@ -58,9 +61,27 @@ interface SimpleSchedule {
   created_at: string;
   teacher_name: string | null;
   product_title?: string | null;
+  seller_name?: string | null;
+  accessible_product_ids?: string[];
 }
 
-type SimpleTimeSlot = Tables<"time_slots">;
+export interface SimpleTimeSlot {
+  id: string;
+  schedule_id: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  lesson_link?: string | null;
+  title?: string | null;
+  description?: string | null;
+  image_url?: string | null;
+  location?: string | null;
+  booked_count?: number;
+  booking_id?: string | null;
+  is_available?: boolean | null;
+  max_participants?: number | null;
+  [key: string]: unknown;
+}
 
 interface SlotBooking {
   id: string;
@@ -222,8 +243,8 @@ export const useSimpleMaterials = () => {
       if (!purchases?.length) return [] as SimpleMaterial[];
 
       const data = await invokeApi<{
-        materials: Array<Omit<SimpleMaterial, "product" | "teacher_name" | "is_teacher_material">>;
-        purchases: Array<{ product_id: string }>;
+        materials: Array<Omit<SimpleMaterial, "product" | "teacher_name" | "is_teacher_material" | "sortMode">>;
+        sortModes?: Record<string, MaterialSortMode>;
       }>("manage-materials", {
         action: "list_student",
         ...studentCreds(),
@@ -239,6 +260,7 @@ export const useSimpleMaterials = () => {
             : null,
           teacher_name: null as string | null,
           is_teacher_material: !!material.teacher_id,
+          sortMode: data.sortModes?.[material.product_id] ?? "manual",
         };
       });
     },
@@ -263,7 +285,7 @@ export const useSimpleSchedules = () => {
 
       const productIds = purchases.map((p) => p.product_id);
       const data = await invokeApi<{
-        schedules: Array<Omit<SimpleSchedule, "teacher_name">>;
+        schedules: SimpleSchedule[];
         purchases: unknown[];
       }>("manage-schedules", {
         action: "student_list_schedules",
@@ -275,7 +297,7 @@ export const useSimpleSchedules = () => {
         const purchase = purchases.find((p) => p.product_id === schedule.product_id);
         return {
           ...schedule,
-          teacher_name: null as string | null,
+          teacher_name: schedule.teacher_name ?? null,
           product_title: purchase?.product?.title || null,
         };
       });
@@ -424,9 +446,8 @@ export const useSimpleBookings = () => {
         ...studentCreds(),
         slotIds: slots.map((s) => s.id),
       });
-      const bookings = (bookingsData.bookings ?? []).filter(
-        (b) => b.simple_user_id === user.id && b.status === "confirmed",
-      );
+      const allConfirmed = (bookingsData.bookings ?? []).filter((b) => b.status === "confirmed");
+      const bookings = allConfirmed.filter((b) => b.simple_user_id === user.id);
       if (!bookings.length) return [];
 
       return bookings.map((booking) => {
@@ -439,6 +460,8 @@ export const useSimpleBookings = () => {
           status: booking.status,
           created_at: booking.created_at,
           time_slot: slots.find((s) => s.id === booking.time_slot_id),
+          // Everyone booked on this slot, the student included.
+          booked_count: allConfirmed.filter((b) => b.time_slot_id === booking.time_slot_id).length,
           schedule: schedule
             ? { ...schedule, teacher_name: schedule.teacher_name ?? null }
             : undefined,
@@ -470,6 +493,7 @@ export const useCreateSimpleBooking = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
       queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
+      return queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
     },
   });
 };
@@ -490,6 +514,7 @@ export const useCancelSimpleBooking = () => {
       });
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
       queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
       queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
     },

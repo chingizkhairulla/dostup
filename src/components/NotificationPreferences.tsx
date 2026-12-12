@@ -58,6 +58,7 @@ const NotificationPreferences = ({ userId }: NotificationPreferencesProps) => {
       morningTimeLabel: "Morning reminder time",
       saved: "Settings saved",
       saveFailed: "Could not save settings",
+      minOneRequired: "Select at least one reminder",
       morningNote: "One reminder for all of the day's lessons",
     },
     kk: {
