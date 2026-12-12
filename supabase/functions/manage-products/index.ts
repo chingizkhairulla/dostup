@@ -12,6 +12,7 @@ import {
 } from '../_shared/session.ts'
 import { latestSubmissionsForPurchases, recordVerificationEvent } from '../_shared/purchase.ts'
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
+import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -31,7 +32,7 @@ Deno.serve(async (req) => {
           .eq('creator_account_id', caller.accountId)
           .order('created_at', { ascending: false })
         if (error) return json({ error: error.message }, 500)
-        return json({ products: data ?? [] })
+        return json({ products: await fillLinkedPaymentDetails(supabase, data ?? []) })
       }
       if (caller.role === 'teacher') {
         const { data: rows } = await supabase
@@ -49,7 +50,8 @@ Deno.serve(async (req) => {
       const { data } = await supabase.from('products').select(CHECKOUT_COLUMNS).eq('id', id).maybeSingle()
       if (!data) return json({ error: 'Not found' }, 404)
       if (caller.kind === 'creator' && data.creator_account_id !== caller.accountId) return forbidden()
-      return json({ product: data })
+      const [product] = await fillLinkedPaymentDetails(supabase, [data])
+      return json({ product })
     }
 
     if (action === 'create') {
@@ -444,7 +446,7 @@ Deno.serve(async (req) => {
         billing_period: string
         price: number
       }) => {
-        if (subscriptionGrantsAccess(sub as Pick<SubscriptionRow, 'status' | 'current_period_end'>)) {
+        if (subscriptionGrantsAccess(sub as Pick<SubscriptionRow, "status" | "current_period_end">)) {
           counts[sub.product_id] = (counts[sub.product_id] ?? 0) + 1
         }
         const profile = profileMap.get(sub.buyer_profile_id)

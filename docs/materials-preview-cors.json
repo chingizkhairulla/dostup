@@ -1,16 +1,33 @@
 [
   {
-    "ID": "dostup-preview-materials",
-    "AllowedHeaders": ["content-type", "range"],
-    "AllowedMethods": ["GET", "PUT", "HEAD"],
+    "ID": "dostup-browser-uploads",
+    "AllowedHeaders": [
+      "*"
+    ],
+    "AllowedMethods": [
+      "GET",
+      "PUT",
+      "POST",
+      "HEAD"
+    ],
     "AllowedOrigins": [
+      "https://trydostup.online",
+      "https://www.trydostup.online",
+      "https://dostup.vercel.app",
+      "https://dostup-*-dostup.vercel.app",
       "http://localhost:8080",
       "http://127.0.0.1:8080",
       "http://localhost:8085",
       "http://127.0.0.1:8085",
-      "https://dostup-git-codex-materials-complex-dostup.vercel.app"
+      "http://localhost:5173",
+      "http://127.0.0.1:5173"
     ],
-    "ExposeHeaders": ["ETag", "Content-Length", "Content-Range", "Accept-Ranges"],
+    "ExposeHeaders": [
+      "ETag",
+      "Content-Length",
+      "Content-Range",
+      "Accept-Ranges"
+    ],
     "MaxAgeSeconds": 300
   }
 ]

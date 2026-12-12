@@ -1,5 +1,5 @@
 import { json, optionsResponse } from './http.ts'
-import { authorizeUpload, presignPut } from './s3.ts'
+import { authorizeUpload, deleteDraftUpload, presignPut } from './s3.ts'
 import { serviceClient } from './session.ts'
 import { materialRelayKey, MAX_MATERIAL_PROXY_BYTES } from './materialUploadPolicy.ts'
 
@@ -173,6 +173,18 @@ export async function handlePresignedUpload(req: Request): Promise<Response> {
     const retryPath = asString(body.storagePath);
     const retryKey = retryPath ? materialRelayKey(retryPath, prefix) : null;
     if (retryPath && !retryKey) return json({ error: 'Invalid upload path' }, 400);
+    if (body.action === 'discard') {
+      if (!retryKey || !/^\d{13}-[a-z0-9]+\.[a-zA-Z0-9]{1,12}$/.test(retryKey.slice(prefix.length))) {
+        return json({ error: 'Invalid draft upload path' }, 400)
+      }
+      const supabase = serviceClient()
+      const { data, error } = await supabase.from('materials').select('id').eq('file_url', retryPath).limit(1)
+      if (error) return json({ error: 'Could not check draft upload' }, 500)
+      if (data?.length) return json({ ok: true })
+      return await deleteDraftUpload(retryPath, retryKey)
+        ? json({ ok: true })
+        : json({ error: 'Could not discard draft upload' }, 500)
+    }
     const s3Key = retryKey || (auth.role === 'teacher'
       ? `teacher-${auth.teacherId}/${productId}/${uniqueId}.${fileExt}`
       : `${productId}/${uniqueId}.${fileExt}`)

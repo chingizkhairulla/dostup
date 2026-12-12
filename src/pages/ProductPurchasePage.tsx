@@ -67,6 +67,8 @@ const ProductPurchasePage = () => {
   const effectiveTrialDays = activeOption ? activeOption.trial_days : product?.trial_days;
 
   const teacherParam = searchParams.get("teacher");
+  // Opened from «Покупки» to pay the next subscription period ahead of time.
+  const renew = searchParams.get("renew") === "1";
   const canChoose = teacherParam === "choice";
   
   const [teacherId, setTeacherId] = useState<string | null>(null);
@@ -167,6 +169,7 @@ const ProductPurchasePage = () => {
           action: "get_my_purchase",
           sessionToken: token,
           productId: product.id,
+          renew,
         });
         setRenewal(result.renewal ?? null);
         const data = result.purchase;
@@ -186,7 +189,7 @@ const ProductPurchasePage = () => {
     };
 
     checkExistingPurchase().catch(console.error);
-  }, [user, product?.id, sessionToken, navigate]);
+  }, [user, product?.id, sessionToken, navigate, renew]);
 
   // Poll pending purchase until the creator confirms (realtime is closed after RLS lockdown)
   useEffect(() => {
@@ -282,6 +285,7 @@ const ProductPurchasePage = () => {
         assignedTeacherId: teacherId,
         canChooseTeacher: canChoose,
         optionId: activeOption?.id,
+        renew,
       });
       const purchase = result.purchase;
       if (purchase.status === "completed") {
@@ -329,7 +333,7 @@ const ProductPurchasePage = () => {
   const hasPaymentMethod = payment.hasAny;
   const paymentMethodCount = [hasKaspiLink, hasKaspiPhone, hasKaspiCard].filter(Boolean).length;
   const buyerReady = Boolean(firstName.trim() && lastName.trim());
-  const checkoutPath = `/checkout/${product.id}`;
+  const checkoutPath = `/checkout/${product.id}${location.search}`;
   const goToLogin = () => {
     rememberAuthNext(checkoutPath);
     navigate(loginPath(checkoutPath), { state: loginState(location) });
@@ -352,6 +356,7 @@ const ProductPurchasePage = () => {
       await invokeApi("checkout", { action: "cancel_pending", sessionToken: token, purchaseId });
     }
     setPurchaseId(null);
+    setPendingPrice(null);
     setPurchaseStatus("form");
     setReceiptSubmission(null);
   };

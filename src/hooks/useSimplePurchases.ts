@@ -1,15 +1,23 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { creatorCreds, sessionCreds, studentCreds, invokeApi } from "@/lib/sessionApi";
 
-interface SimplePurchase {
+export interface SimplePurchase {
   id: string;
   product_id: string;
   status: string;
   amount: number;
   created_at: string;
+  confirmed_at?: string | null;
+  access_expires_at?: string | null;
+  is_trial?: boolean | null;
+  trial_ends_at?: string | null;
+  has_access?: boolean;
+  period_days?: number | null;
+  period_interval?: string | null;
   can_choose_teacher: boolean | null;
   assigned_teacher_id: string | null;
   product: {
@@ -52,17 +60,7 @@ interface SimpleSchedule {
   product_title?: string | null;
 }
 
-interface SimpleTimeSlot {
-  id: string;
-  is_available: boolean;
-  schedule_id: string;
-  date: string;
-  start_time: string;
-  end_time: string;
-  lesson_link?: string | null;
-  max_participants?: number | null;
-  [key: string]: unknown;
-}
+type SimpleTimeSlot = Tables<"time_slots">;
 
 interface SlotBooking {
   id: string;
@@ -133,9 +131,34 @@ export const useSimplePurchases = () => {
   });
 };
 
+/**
+ * Purchases for the «Покупки» tab: also returns a period product whose paid time ran out
+ * (has_access false), so the buyer can pay for the next period.
+ */
+export const usePurchaseHistory = () => {
+  const { user } = useSimpleAuth();
+
+  return useQuery({
+    queryKey: ["purchase-history", user?.id],
+    queryFn: async () => {
+      if (!user) return [] as SimplePurchase[];
+      const data = await invokeApi<{ purchases: SimplePurchase[] }>("checkout", {
+        action: "list_my_purchases",
+        ...studentCreds(),
+        status: "completed",
+        includeRenewable: true,
+      });
+      return data.purchases ?? [];
+    },
+    enabled: !!user,
+  });
+};
+
 export interface BuyerSubscription {
   id: string;
   product_id: string;
+  created_at?: string | null;
+  price: number;
   status: string;
   current_period_end: string;
   current_period_start: string;
@@ -190,10 +213,11 @@ export const useCancelSubscription = () => {
 
 // Получить материалы для подтверждённых покупок (включая материалы назначенного учителя)
 export const useSimpleMaterials = () => {
+  const { user } = useSimpleAuth();
   const { data: purchases } = useSimplePurchases();
 
   return useQuery({
-    queryKey: ["simple-materials", purchases?.map(p => `${p.product_id}-${p.assigned_teacher_id}-${p.can_choose_teacher}`)],
+    queryKey: ["simple-materials", user?.id, purchases?.map(p => [p.id, p.assigned_teacher_id, p.can_choose_teacher])],
     queryFn: async () => {
       if (!purchases?.length) return [] as SimpleMaterial[];
 
@@ -217,6 +241,12 @@ export const useSimpleMaterials = () => {
           is_teacher_material: !!material.teacher_id,
         };
       });
+    },
+    refetchInterval: query => {
+      const now = Date.now();
+      const releases = (query.state.data ?? []).map(material => Date.parse(material.available_at || ''))
+        .filter(time => time > now);
+      return releases.length ? Math.min(60_000, Math.min(...releases) - now + 200) : false;
     },
     enabled: !!purchases?.length,
   });

@@ -17,6 +17,9 @@ import AccountTab from "@/components/dashboard/AccountTab";
 import MaterialsTab from "@/components/dashboard/MaterialsTab";
 import ScheduleTab from "@/components/dashboard/ScheduleTab";
 import MaterialsProtectionNotice from "@/components/materials/MaterialsProtectionNotice";
+import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
+import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePurchases";
+import { buildPaymentReminders } from "@/lib/paymentReminders";
 import { useRealtimeStudentNotifications } from "@/hooks/useRealtimeStudentNotifications";
 import { useFCMRegistration } from "@/hooks/useFCMRegistration";
 import { setAppBadge, clearAppBadge } from "@/lib/appBadge";
@@ -156,6 +159,26 @@ const Dashboard = () => {
   });
 
   const { data: priceNotifications } = usePriceNotifications(user?.id);
+  const { data: subscriptions = [] } = useSimpleSubscriptions();
+  const { data: myPurchases = [] } = useSimplePurchases();
+  const { data: pendingProductIds = [] } = useQuery({
+    queryKey: ["student-pending-product-ids", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [] as string[];
+      const data = await invokeApi<{ purchases: { product_id: string }[] }>("checkout", {
+        action: "list_my_purchases",
+        ...studentCreds(),
+        status: "pending",
+      });
+      return [...new Set((data.purchases ?? []).map((p) => p.product_id))];
+    },
+    enabled: !!user?.id,
+  });
+  const paymentReminders = useMemo(
+    () => buildPaymentReminders(subscriptions, myPurchases, pendingProductIds),
+    [subscriptions, myPurchases, pendingProductIds],
+  );
+
   const newNotificationsCount = useMemo(() => {
     const compareDate = lastViewedAt || new Date(Date.now() - 24 * 60 * 60 * 1000);
     const newCancellations = cancellations.filter((c) => new Date(c.cancelled_at) > compareDate).length;
@@ -164,8 +187,9 @@ const Dashboard = () => {
     const newRejections = rejectedReschedules.filter((r) => r.responded_at && new Date(r.responded_at) > compareDate).length;
     const newIncoming = incomingReschedules.filter((r) => r.created_at && new Date(r.created_at) > compareDate).length;
     const newPrices = priceNotifications?.filter((n) => new Date(n.created_at) > compareDate).length ?? 0;
-    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming + newPrices;
-  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, priceNotifications, lastViewedAt]);
+    const newPaymentReminders = paymentReminders.filter((r) => new Date(r.triggerDate) > compareDate).length;
+    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming + newPrices + newPaymentReminders;
+  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, priceNotifications, paymentReminders, lastViewedAt]);
 
   useRealtimeStudentNotifications(user?.id, !!user, newNotificationsCount, purchasedProductIds);
 
@@ -253,7 +277,7 @@ const Dashboard = () => {
           ) : buyerSection === "materials" ? (
             <MaterialsTab />
           ) : (
-            <HomeTab onBrowseCourses={() => navigate("/")} />
+            <HomeTab />
           )}
         </main>
       </div>
@@ -263,10 +287,18 @@ const Dashboard = () => {
         onOpenChange={setNotificationsOpen}
         mobileNav={<BuyerMobileNav onNavigate={closeOverlays} />}
       >
-        <NotificationsTab lastViewedAt={lastViewedAt} purchasedProductIds={purchasedProductIds} />
+        <NotificationsTab
+          lastViewedAt={lastViewedAt}
+          purchasedProductIds={purchasedProductIds}
+          onOpenPurchases={() => {
+            setNotificationsOpen(false);
+            navigate("/dashboard");
+          }}
+        />
       </NotificationsDialog>
 
-      {buyerSection === "materials" && (
+      {/* Shown once for each product the buyer gets access to, when they open «Материалы». */}
+      {!isAccountView && buyerSection === "materials" && (
         <MaterialsProtectionNotice buyerId={user.id} />
       )}
     </BuyerAppShell>

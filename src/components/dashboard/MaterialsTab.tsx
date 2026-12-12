@@ -8,7 +8,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { FileText, Video, Type, Download, ExternalLink, Link as LinkIcon, Loader2, Play, X, Folder, User, Lock, ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import BookmarkStars from "@/components/materials/BookmarkStars";
@@ -20,6 +20,7 @@ import {
   type BookmarkViewer,
 } from "@/hooks/useMaterialBookmarks";
 import { rememberLastOpenedMaterial, touchRecentProduct } from "@/lib/buyerActivity";
+import { isMaterialFile } from "@/lib/materialStorage";
 
 const getIcon = (type: string) => {
   switch (type) {
@@ -179,7 +180,8 @@ const MaterialsTab = () => {
   const { t, language } = useLanguage();
   const { user } = useSimpleAuth();
   const [expandedVideos, setExpandedVideos] = useState<Set<string>>(new Set());
-  const [openedText, setOpenedText] = useState<{title:string;content:string} | null>(null);
+  const [openedText, setOpenedText] = useState<{ title: string; content: string } | null>(null);
+  const textLabel = language === "kk" ? "Мәтін" : "Текст";
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [fullscreenVideo, setFullscreenVideo] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -344,7 +346,12 @@ const MaterialsTab = () => {
     const canPlay = isVideo && canPlayInline(material.file_url!);
     const isLocked = material.available_at && new Date(material.available_at) > new Date();
     const isFolder = material.type === "folder";
-    const isFolderExpanded = expandedFolders.has(material.id);
+    const isFolderExpanded = !isLocked && expandedFolders.has(material.id);
+    const title = material.title.trim();
+    const unnamedTitle = material.type === "link"
+      ? (language === "kk" ? "Сілтеме" : "Ссылка")
+      : textLabel;
+    const visibleTitle = title || (material.type === "text" ? material.content?.trim() : "") || unnamedTitle;
     const children = isFolder ? getChildren(material.id) : [];
     const coverUrl = material.cover_url
       ? isS3Path(material.cover_url)
@@ -365,7 +372,7 @@ const MaterialsTab = () => {
       return `${day}.${month} в ${hours}:${minutes}`;
     };
 
-    const downloadUrl = material.type === "file" && material.file_url && !isLocked
+    const downloadUrl = isMaterialFile(material.type) && material.file_url && !isLocked && material.allow_download !== false
       ? getFileUrl({ file_url: material.file_url, title: material.title }, 'download')
       : null;
     const viewUrl = material.type === "file" && material.file_url && !isLocked
@@ -380,7 +387,7 @@ const MaterialsTab = () => {
         <div key={material.id} className="animate-fade-in" style={{ animationDelay: `${index * 50}ms` }}>
           <Card
             className={`cursor-pointer transition-colors hover:bg-muted/70 ${isChild ? 'ml-6' : ''}`}
-            onClick={() => toggleFolder(material.id)}
+            onClick={() => { if (!isLocked) toggleFolder(material.id); }}
           >
             <CardContent className="p-4">
               <div className="flex items-center gap-4">
@@ -388,14 +395,14 @@ const MaterialsTab = () => {
                   <Folder className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-medium text-foreground truncate" title={material.title}>{material.title}</h3>
+                  <h3 className="font-medium text-foreground truncate" title={visibleTitle}>{visibleTitle}</h3>
                   <p className="text-sm text-muted-foreground mt-0.5">
                     {children.length} {language === "ru" 
                       ? (children.length === 1 ? "файл" : children.length < 5 ? "файла" : "файлов")
                       : (children.length === 1 ? "файл" : "файл")}
                   </p>
                 </div>
-                {isFolderExpanded ? <ChevronDown className="w-5 h-5 text-muted-foreground" /> : <ChevronRight className="w-5 h-5 text-muted-foreground" />}
+                {isLocked ? <span className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="w-4 h-4" />{formatAvailableDate(material.available_at!)}</span> : isFolderExpanded ? <ChevronDown className="w-5 h-5 text-muted-foreground" /> : <ChevronRight className="w-5 h-5 text-muted-foreground" />}
               </div>
             </CardContent>
           </Card>
@@ -412,7 +419,11 @@ const MaterialsTab = () => {
       <Card 
         key={material.id} 
         className={`animate-fade-in transition-colors hover:bg-muted/70 ${material.type === "text" && !isLocked ? "cursor-pointer" : ""} ${isChild ? 'ml-2' : ''}`}
-        onClick={() => { if (material.type === "text" && !isLocked) { trackMaterialOpen(material); setOpenedText({title:material.title,content:material.content || ""}); } }}
+        onClick={() => {
+          if (material.type !== "text" || isLocked) return;
+          trackMaterialOpen({ ...material, title: visibleTitle });
+          setOpenedText({ title, content: material.content || "" });
+        }}
         style={{ animationDelay: `${index * 50}ms` }}
       >
         <CardContent className="p-4">
@@ -425,7 +436,7 @@ const MaterialsTab = () => {
               )}
             </div>
             <div className="flex-1 min-w-0 overflow-hidden">
-              <h3 className="font-medium text-foreground truncate" title={material.title}>{material.title}</h3>
+              <h3 className="font-medium text-foreground truncate" title={visibleTitle}>{visibleTitle}</h3>
               <p className="text-sm text-muted-foreground capitalize mt-0.5">
                 {material.type === "video" ? "Видео" : material.type}
               </p>
@@ -447,9 +458,9 @@ const MaterialsTab = () => {
                   } catch { toast.error(language === "kk" ? "Қате" : "Не удалось скопировать текст"); }
                 }}><Copy className="h-4 w-4" /></Button>
             )}
-            {material.type === "file" && material.file_url && !isLocked && (
+            {(downloadUrl || viewUrl || needsOfficeAsync) && (
              <div className="flex gap-1 flex-shrink-0">
-               {material.allow_download !== false && downloadUrl && (
+               {downloadUrl && (
                  <a
                    href={downloadUrl}
                    className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 hover:bg-accent hover:text-accent-foreground h-10 w-10"
@@ -556,19 +567,18 @@ const MaterialsTab = () => {
         <div className="text-center py-12">
           <FileText className="w-12 h-12 text-muted-foreground/50 mx-auto mb-3" />
           <p className="text-muted-foreground">{t("noMaterials")}</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            {t("purchaseToAccess")}
-          </p>
         </div>
       ) : (() => {
         const q = searchQuery.trim().toLowerCase();
+        const matchesSearch = (m: NonNullable<typeof materials>[number]) =>
+          (m.title.trim() || m.content || "").toLowerCase().includes(q);
         const isBookmarks = section === "bookmarks";
         const bookmarkedList = (materials || []).filter((m) => myBookmarkedIds.has(m.id));
         const searchResults = q
-          ? (materials || []).filter((m) => m.title?.toLowerCase().includes(q))
+          ? (materials || []).filter(matchesSearch)
           : [];
         const bookmarkedFiltered = q
-          ? bookmarkedList.filter((m) => m.title?.toLowerCase().includes(q))
+          ? bookmarkedList.filter(matchesSearch)
           : bookmarkedList;
         return (
         <>
@@ -643,9 +653,10 @@ const MaterialsTab = () => {
         );
       })()}
 
-      <Dialog open={!!openedText} onOpenChange={open => {if(!open)setOpenedText(null);}}>
-        <DialogContent hideCloseButton className="max-w-2xl"><DialogHeader><DialogTitle>{openedText?.title}</DialogTitle></DialogHeader>
-          <div className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">{openedText?.content}</div>
+      <Dialog open={!!openedText} onOpenChange={open => { if (!open) setOpenedText(null); }}>
+        <DialogContent hideCloseButton className="max-w-2xl" aria-describedby={undefined}>
+          <DialogTitle className={openedText?.title ? "break-words" : "sr-only"}>{openedText?.title || textLabel}</DialogTitle>
+          <div className="min-w-0 max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">{openedText?.content}</div>
         </DialogContent>
       </Dialog>
       {/* Fullscreen Video Modal */}

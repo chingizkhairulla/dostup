@@ -15,7 +15,7 @@
 npm install
 npm run dev      # http://localhost:8080
 ```
-
+##
 ## Правила для разработки
 
 Все правила для разработчиков и ассистентов: [AGENTS.md](./AGENTS.md)

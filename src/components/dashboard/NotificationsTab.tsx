@@ -3,16 +3,19 @@ import { usePriceNotifications } from "@/hooks/usePriceNotifications";
 import { marketplaceText } from "@/lib/marketplaceText";
 import { formatPriceTenge } from "@/lib/catalog";
 import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Calendar, Clock, CheckCircle, Unlock, XCircle, ArrowRightLeft } from "lucide-react";
+import { Bell, Calendar, Clock, CheckCircle, Unlock, XCircle, ArrowRightLeft, CreditCard } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePurchases";
+import { buildPaymentReminders, type PaymentReminderItem } from "@/lib/paymentReminders";
 import { format, formatDistanceToNow } from "date-fns";
-import { ru, kk } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 
 interface BookingCancellation {
   id: string;
@@ -69,14 +72,33 @@ interface IncomingReschedule {
 interface NotificationsTabProps {
   lastViewedAt?: Date | null;
   purchasedProductIds?: string[];
+  onOpenPurchases?: () => void;
 }
 
-const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: NotificationsTabProps) => {
+const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurchases }: NotificationsTabProps) => {
   const { t, language } = useLanguage();
   const { user } = useSimpleAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: priceNotifications = [], isLoading: loadingPrices } = usePriceNotifications(user?.id);
   const priceCopy = marketplaceText(language);
+
+  const { data: subscriptions = [] } = useSimpleSubscriptions();
+  const { data: myPurchases = [] } = useSimplePurchases();
+  const { data: pendingProductIds = [] } = useQuery({
+    queryKey: ["student-pending-product-ids", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [] as string[];
+      const data = await invokeApi<{ purchases: { product_id: string }[] }>("checkout", {
+        action: "list_my_purchases",
+        ...studentCreds(),
+        status: "pending",
+      });
+      return [...new Set((data.purchases ?? []).map((p) => p.product_id))];
+    },
+    enabled: !!user?.id,
+  });
+  const paymentReminders = buildPaymentReminders(subscriptions, myPurchases, pendingProductIds);
 
   // Получить отменённые записи
   const { data: cancellations = [], isLoading: loadingCancellations } = useQuery({
@@ -231,7 +253,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
     return new Date(dateStr) > lastViewedAt;
   };
 
-  const locale = language === "ru" ? ru : kk;
+  const locale = { en: enUS, kk, ru }[language];
 
   const isLoading = loadingPrices || loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
 
@@ -250,7 +272,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
     | { type: "purchase_confirmed"; date: string; data: ConfirmedPurchase }
     | { type: "material_unlock"; date: string; data: MaterialUnlock }
     | { type: "reschedule_rejected"; date: string; data: RejectedReschedule }
-    | { type: "incoming_reschedule"; date: string; data: IncomingReschedule };
+    | { type: "incoming_reschedule"; date: string; data: IncomingReschedule }
+    | { type: "payment_reminder"; date: string; data: PaymentReminderItem };
 
   const allNotifications: NotificationItem[] = [
     ...priceNotifications.map(n => ({ type: "price_change" as const, date: n.created_at, data: n })),
@@ -259,7 +282,16 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
     ...materialUnlocks.map(u => ({ type: "material_unlock" as const, date: u.unlocked_at, data: u })),
     ...rejectedReschedules.map(r => ({ type: "reschedule_rejected" as const, date: r.responded_at, data: r })),
     ...incomingReschedules.map(r => ({ type: "incoming_reschedule" as const, date: r.created_at, data: r })),
+    ...paymentReminders.map(r => ({ type: "payment_reminder" as const, date: r.triggerDate, data: r })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+  const handleOpenPurchases = () => {
+    if (onOpenPurchases) {
+      onOpenPurchases();
+    } else {
+      navigate("/dashboard");
+    }
+  };
 
   const hasNotifications = allNotifications.length > 0;
 
@@ -298,6 +330,72 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [] }: Notificati
                 </Card>
               );
             }
+            if (item.type === "payment_reminder") {
+              const reminder = item.data as PaymentReminderItem;
+              const dueText =
+                reminder.daysLeft === 0
+                  ? language === "ru"
+                    ? "Последний день оплаты"
+                    : "Төлемнің соңғы күні"
+                  : reminder.daysLeft === 1
+                    ? language === "ru"
+                      ? "Доступ закроется завтра"
+                      : "Қолжетімділік ертең жабылады"
+                    : language === "ru"
+                      ? `Доступ закроется через ${reminder.daysLeft} дн.`
+                      : `Қолжетімділік ${reminder.daysLeft} күннен кейін жабылады`;
+              return (
+                <Card
+                  key={`payment-${reminder.id}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={handleOpenPurchases}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleOpenPurchases();
+                    }
+                  }}
+                  className="relative overflow-hidden cursor-pointer transition-colors hover:bg-muted/40"
+                >
+                  {isNew(reminder.triggerDate) && (
+                    <div className="absolute top-0 right-0">
+                      <Badge className="rounded-none rounded-bl-lg bg-primary text-primary-foreground text-xs px-2 py-1">
+                        {t("new")}
+                      </Badge>
+                    </div>
+                  )}
+                  <CardContent className="p-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center flex-shrink-0">
+                        <CreditCard className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-base font-medium text-foreground">
+                          {language === "ru"
+                            ? "Скоро оплата! Вы можете оплатить в разделе «Покупки»"
+                            : "Төлем уақыты жақындады! «Сатып алулар» бөлімінде төлей аласыз"}
+                        </p>
+                        {reminder.productTitle && (
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {reminder.productTitle} • {dueText}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-3 mt-2 text-sm text-muted-foreground">
+                          <span>
+                            {formatDistanceToNow(new Date(reminder.triggerDate), {
+                              addSuffix: true,
+                              locale,
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            }
+
             if (item.type === "material_unlock") {
               const unlock = item.data as MaterialUnlock;
               return (

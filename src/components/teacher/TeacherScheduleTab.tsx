@@ -2017,13 +2017,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           });
           setEditingSlotDetails((prev) => (prev ? { ...prev, ...updates } : null));
         }}
-        language={language as "ru" | "kk"}
+        language={language === "kk" ? "kk" : "ru"}
       />
 
       <SlotCreationWizard
         open={isWizardOpen}
         onOpenChange={setIsWizardOpen}
-        language={language as "ru" | "kk"}
+        language={language === "kk" ? "kk" : "ru"}
         existingSlots={userTimeSlots}
         initialWeekStart={currentWeekStart}
         products={products.map((p) => ({ id: p.id, title: p.title }))}

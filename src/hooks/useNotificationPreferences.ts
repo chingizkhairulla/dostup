@@ -11,7 +11,7 @@ export interface NotificationPreferences {
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   reminder_24h: true,
   reminder_morning: false,
-  morning_time: "08:00",
+  morning_time: "09:00",
   reminder_2h: true,
 };
 
@@ -35,7 +35,7 @@ export const useNotificationPreferences = (userId: string | undefined) => {
       return {
         reminder_24h: data.prefs.reminder_24h,
         reminder_morning: data.prefs.reminder_morning,
-        morning_time: data.prefs.morning_time?.slice(0, 5) || "08:00",
+        morning_time: data.prefs.morning_time?.slice(0, 5) || "09:00",
         reminder_2h: data.prefs.reminder_2h,
       } as NotificationPreferences;
     },

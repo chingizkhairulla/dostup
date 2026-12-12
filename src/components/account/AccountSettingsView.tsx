@@ -11,7 +11,6 @@ import {
   X,
   ChevronRight,
   ArrowLeft,
-  Package,
   Loader2,
   Trash2,
   Check,
@@ -30,7 +29,6 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import TimezoneSelector from "@/components/account/TimezoneSelector";
 import NotificationPreferences from "@/components/NotificationPreferences";
 import BioSettingsCard from "@/components/account/BioSettingsCard";
-import { formatPriceTenge } from "@/lib/catalog";
 import { invokeApi } from "@/lib/sessionApi";
 import { profileHomePath, type AppProfile, type SessionPayload } from "@/lib/creatorAuth";
 import { format, parseISO } from "date-fns";
@@ -103,49 +101,45 @@ export const AccountSettingsView = ({
   // An account keeps at least one profile; teachers have no deletable profile here.
   const canManageProfileDeletion = role !== "teacher" && profiles.length > 0;
   const canDeleteProfile = canManageProfileDeletion && profiles.length > 1;
-  const lastProfileText = language === "ru"
-    ? "Это единственный профиль аккаунта — его нельзя удалить."
-    : "Бұл аккаунттың жалғыз профилі — оны жоюға болмайды.";
+  const lastProfileText = { en: "You need at least one profile on this account.", kk: "Бұл аккаунттың жалғыз профилі — оны жоюға болмайды.", ru: "Это единственный профиль аккаунта — его нельзя удалить." }[language];
   const deleteWarningText = isSeller
     ? t("deleteProfileWarning")
-    : language === "ru"
-      ? "Профиль покупателя будет удалён вместе с доступом к купленным в нём продуктам, подписками и отзывами."
-      : "Сатып алушы профилі онда сатып алынған өнімдерге қолжетімділікпен, жазылымдармен және пікірлермен бірге жойылады.";
+    : { en: "Deleting this buyer profile removes access to its purchases, subscriptions, and reviews.", kk: "Сатып алушы профилі онда сатып алынған өнімдерге қолжетімділікпен, жазылымдармен және пікірлермен бірге жойылады.", ru: "Профиль покупателя будет удалён вместе с доступом к купленным в нём продуктам, подписками и отзывами." }[language];
 
   const sections = useMemo(() => [
     {
       id: "profile" as SettingsSectionKey,
       label: t("profile"),
       icon: User,
-      description: language === "ru" ? "Имя, фото профиля и данные аккаунта" : "Аты, профиль фотосы және аккаунт деректері",
+      description: { en: "Name, profile photo, and account details", kk: "Аты, профиль фотосы және аккаунт деректері", ru: "Имя, фото профиля и данные аккаунта" }[language],
       keywords: ["профиль", "аватар", "фото", "имя", "название", "аккаунт", "покупки", "удалить", "profile", "avatar", "name", "account", "purchases", "delete"],
     },
     {
       id: "language" as SettingsSectionKey,
-      label: language === "ru" ? "Язык приложения" : "Қолданба тілі",
+      label: t("interfaceLanguage"),
       icon: Globe,
-      description: language === "ru" ? "Выбор языка интерфейса" : "Интерфейс тілін таңдау",
-      keywords: ["язык", "русский", "казахский", "қазақша", "language", "locale"],
+      description: t("interfaceLanguageDescription"),
+      keywords: ["язык", "русский", "казахский", "қазақша", "language", "locale", "english", "английский", "ағылшын"],
     },
     {
       id: "timezone" as SettingsSectionKey,
-      label: language === "ru" ? "Часовой пояс" : "Уақыт белдеуі",
+      label: { en: "Time zone", kk: "Уақыт белдеуі", ru: "Часовой пояс" }[language],
       icon: Clock,
-      description: language === "ru" ? "Выбор часового пояса и отображение времени" : "Уақыт белдеуін таңдау және уақытты көрсету",
+      description: { en: "Choose your time zone and how times are displayed", kk: "Уақыт белдеуін таңдау және уақытты көрсету", ru: "Выбор часового пояса и отображение времени" }[language],
       keywords: ["время", "пояс", "часовой", "utc", "алматы", "астана", "timezone", "time", "clock", "пояса", "город"],
     },
     {
       id: "notifications" as SettingsSectionKey,
       label: t("notificationSettings"),
       icon: Bell,
-      description: language === "ru" ? "Напоминания об уроках и push-уведомления" : "Сабақтар туралы еске салулар және хабарландырулар",
+      description: { en: "Lesson reminders and push notifications", kk: "Сабақтар туралы еске салулар және хабарландырулар", ru: "Напоминания об уроках и push-уведомления" }[language],
       keywords: ["уведомления", "напоминания", "время", "уроки", "занятия", "notifications", "reminders", "push"],
     },
     {
       id: "app" as SettingsSectionKey,
       label: t("appSettings"),
       icon: Download,
-      description: language === "ru" ? "Установка приложения на устройство" : "Қолданбаны құрылғыға орнату",
+      description: { en: "Install the app on your device", kk: "Қолданбаны құрылғыға орнату", ru: "Установка приложения на устройство" }[language],
       keywords: ["приложение", "установить", "скачать", "pwa", "телефон", "app", "install", "download"],
     },
   ], [t, language]);
@@ -189,7 +183,7 @@ export const AccountSettingsView = ({
         setNameError("Это название уже используется. Выберите другое.");
         toast.error("Это название уже используется. Выберите другое.");
       } else {
-        toast.error(language === "ru" ? "Не удалось сохранить имя" : "Атын сақтау мүмкін болмады");
+        toast.error({ en: "Could not save the name", kk: "Атын сақтау мүмкін болмады", ru: "Не удалось сохранить имя" }[language]);
       }
     } finally {
       setSavingName(false);
@@ -197,7 +191,7 @@ export const AccountSettingsView = ({
   };
 
   const handleDeleteProfile = async () => {
-    const failText = language === "ru" ? "Не удалось удалить профиль" : "Профильді жою мүмкін болмады";
+    const failText = { en: "Could not delete the profile", kk: "Профильді жою мүмкін болмады", ru: "Не удалось удалить профиль" }[language];
     setDeletingProfile(true);
     try {
       const token = localStorage.getItem("creator_token") || "";
@@ -227,7 +221,7 @@ export const AccountSettingsView = ({
 
       removeProfile(res.deletedProfileId || currentProfileId, res.session ?? null, res.profiles);
 
-      toast.success(language === "ru" ? "Профиль удалён" : "Профиль жойылды");
+      toast.success({ en: "Profile deleted", kk: "Профиль жойылды", ru: "Профиль удалён" }[language]);
       setShowDeleteProfileConfirm(false);
       onClose?.();
       navigate(res.session ? profileHomePath(res.session.profileType, res.session.accountType) : "/");
@@ -327,54 +321,6 @@ export const AccountSettingsView = ({
                   )}
                 </CardContent>
               </Card>
-
-
-              {/* Buyer Purchases */}
-              {role === "buyer" && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <Package className="w-5 h-5 text-primary" />
-                      {t("myPurchases")}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {purchasesLoading ? (
-                      <div className="flex justify-center py-6">
-                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                      </div>
-                    ) : purchases && purchases.length > 0 ? (
-                      <div className="space-y-3">
-                        {purchases.map((purchase) => (
-                          <div
-                            key={purchase.id}
-                            className="p-4 rounded-xl bg-muted/50 border border-border"
-                          >
-                            <div className="flex items-start justify-between">
-                              <div>
-                                <h3 className="font-medium text-foreground">
-                                  {purchase.product?.title || "Продукт"}
-                                </h3>
-                                <p className="text-sm text-muted-foreground mt-1">
-                                  {t("purchased")}{" "}
-                                  {format(parseISO(purchase.created_at), "d MMMM yyyy", { locale: ru })}
-                                </p>
-                              </div>
-                              <span className="text-sm font-medium text-foreground">
-                                {formatPriceTenge(Number(purchase.amount))}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-center text-muted-foreground py-4">
-                        {t("noPurchases")}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              )}
             </div>
 
             {/* Delete Profile Section - at the bottom */}
@@ -415,7 +361,7 @@ export const AccountSettingsView = ({
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
                 <Globe className="w-4 h-4 text-primary" />
-                {language === "ru" ? "Язык приложения" : "Қолданба тілі"}
+                {t("interfaceLanguage")}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -430,7 +376,7 @@ export const AccountSettingsView = ({
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
                 <Clock className="w-4 h-4 text-primary" />
-                {language === "ru" ? "Часовой пояс" : "Уақыт белдеуі"}
+                {{ en: "Time zone", kk: "Уақыт белдеуі", ru: "Часовой пояс" }[language]}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -441,7 +387,7 @@ export const AccountSettingsView = ({
 
       case "notifications":
         return userId ? (
-          <NotificationPreferences userId={userId} />
+          <NotificationPreferences userId={userId} role={role} />
         ) : (
           <Card>
             <CardContent className="py-8 text-center text-muted-foreground">
@@ -465,7 +411,7 @@ export const AccountSettingsView = ({
               </p>
               {isAppInstalled ? (
                 <p className="text-sm font-medium text-primary">
-                  ✓ {language === "ru" ? "Приложение уже установлено" : "Қолданба орнатылған"}
+                  ✓ {{ en: "The app is already installed", kk: "Қолданба орнатылған", ru: "Приложение уже установлено" }[language]}
                 </p>
               ) : (
                 <Link to="/install">
@@ -647,35 +593,24 @@ export const AccountSettingsView = ({
       {showLogoutConfirm &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 motion-safe:animate-fade-in">
+          <div className="fixed inset-0 z-[95] flex items-start sm:items-center justify-center p-4 pt-24 sm:pt-4 motion-safe:animate-fade-in">
             <div
               className="login-modal-backdrop absolute inset-0"
               onClick={() => setShowLogoutConfirm(false)}
               aria-hidden="true"
             />
-            <div className="relative z-10 w-full max-w-md bg-background border border-border rounded-2xl p-6 shadow-2xl space-y-4">
-              <div className="space-y-2">
+            <div className="relative z-10 w-full max-w-sm bg-background border border-border rounded-2xl p-6 shadow-2xl space-y-4">
+              <div>
                 <h3 className="text-lg font-semibold text-foreground">
                   {t("confirmLogout")}
                 </h3>
-                <p className="text-sm text-muted-foreground">
-                  {t("confirmLogoutDescription")}
-                </p>
               </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowLogoutConfirm(false)}
-                  className="rounded-xl"
-                >
-                  {t("no")}
-                </Button>
+              <div>
                 <Button
                   type="button"
                   variant="destructive"
                   onClick={handleLogout}
-                  className="rounded-xl"
+                  className="w-full rounded-xl"
                 >
                   {t("yes")}
                 </Button>

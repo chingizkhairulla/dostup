@@ -1,4 +1,4 @@
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'cancelled'
 export type BillingPeriod = 'month' | 'quarter' | 'year'
@@ -112,48 +112,76 @@ export async function buyerHasProductAccess(
   )
 }
 
+/**
+ * The buyer may review a product they can open now or once paid for, even if that paid time
+ * has run out (an overdue subscription or period product). Access the seller closed
+ * (status 'revoked') does not count.
+ */
+export async function buyerCanReviewProduct(
+  supabase: SupabaseClient,
+  buyerProfileId: string,
+  productId: string,
+): Promise<boolean> {
+  if (await buyerHasProductAccess(supabase, buyerProfileId, productId)) return true
+
+  const { count: paid } = await supabase
+    .from('simple_purchases')
+    .select('id', { count: 'exact', head: true })
+    .eq('buyer_profile_id', buyerProfileId)
+    .eq('product_id', productId)
+    .eq('status', 'completed')
+  if ((paid ?? 0) > 0) return true
+
+  const sub = await getSubscription(supabase, buyerProfileId, productId)
+  return Boolean(sub)
+}
+
 /** A seller-set end date closes a one-time purchase; NULL keeps it open for good. */
 export function purchaseAccessOpen(row: { access_expires_at?: string | null }, now = new Date()): boolean {
   return !row.access_expires_at || new Date(row.access_expires_at) > now
 }
 
-export async function buyerAccessibleProductIds(
+export type BuyerProductAccess = 'full' | 'trial'
+
+export async function buyerProductAccess(
   supabase: SupabaseClient,
   buyerProfileId: string,
-): Promise<string[]> {
-  const ids = new Set<string>()
+  productId?: string,
+): Promise<Map<string, BuyerProductAccess>> {
+  const access = new Map<string, BuyerProductAccess>()
   const now = new Date()
 
-  const { data: purchases } = await supabase
-    .from('simple_purchases')
+  const purchasesQuery = supabase.from('simple_purchases')
     .select('product_id, is_trial, trial_ends_at, access_expires_at')
     .eq('buyer_profile_id', buyerProfileId)
     .eq('status', 'completed')
-
-  for (const row of purchases ?? []) {
-    const productId = row.product_id as string
-    if (row.is_trial) {
-      if (row.trial_ends_at && new Date(row.trial_ends_at) > now) {
-        ids.add(productId)
-      }
-      continue
-    }
-    if (!purchaseAccessOpen(row, now)) continue
-    if (!(await isSubscriptionProduct(supabase, productId))) {
-      ids.add(productId)
-    }
-  }
-
-  const { data: subs } = await supabase
-    .from('subscriptions')
+  const subsQuery = supabase.from('subscriptions')
     .select('product_id, status, current_period_end')
     .eq('buyer_profile_id', buyerProfileId)
+  const [{ data: purchases }, { data: subscriptions }] = await Promise.all([
+    productId ? purchasesQuery.eq('product_id', productId) : purchasesQuery,
+    productId ? subsQuery.eq('product_id', productId) : subsQuery,
+  ])
 
-  for (const sub of (subs ?? []) as Pick<SubscriptionRow, 'product_id' | 'status' | 'current_period_end'>[]) {
-    if (subscriptionGrantsAccess(sub)) ids.add(sub.product_id)
+  const openPurchases = new Set<string>()
+  for (const row of purchases ?? []) {
+    if (row.is_trial) {
+      if (row.trial_ends_at && new Date(row.trial_ends_at) > now) access.set(row.product_id, 'trial')
+    } else if (purchaseAccessOpen(row, now)) {
+      openPurchases.add(row.product_id)
+    }
   }
+  await Promise.all([...openPurchases].map(async id => {
+    if (!(await isSubscriptionProduct(supabase, id))) access.set(id, 'full')
+  }))
+  for (const sub of subscriptions ?? []) {
+    if (subscriptionGrantsAccess(sub)) access.set(sub.product_id, 'full')
+  }
+  return access
+}
 
-  return [...ids]
+export async function buyerAccessibleProductIds(supabase: SupabaseClient, buyerProfileId: string): Promise<string[]> {
+  return [...(await buyerProductAccess(supabase, buyerProfileId)).keys()]
 }
 
 export async function activateOrExtendSubscription(

@@ -47,8 +47,8 @@ interface Props {
   bodyRef?: React.RefObject<HTMLDivElement>;
 }
 
-const initialsFrom = (name: string) =>
-  name
+const initialsFrom = (name?: string | null) =>
+  (name || "")
     .trim()
     .split(/\s+/)
     .slice(0, 2)
@@ -114,7 +114,7 @@ const MessengerLayout = ({
       : all;
     const q = query.trim().toLowerCase();
     if (!q) return list;
-    return list.filter((item) => item.title.toLowerCase().includes(q));
+    return list.filter((item) => (item.title || "").toLowerCase().includes(q));
   }, [active, activeFilter, query]);
 
   useEffect(() => {
