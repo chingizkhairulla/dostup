@@ -915,6 +915,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
       const allIntervals = Object.values(params.daySlots || {}).flat();
       allIntervals.forEach((interval: any) => {
         if (interval.productId) productIdsInParams.add(interval.productId);
+        for (const id of interval.productIds ?? []) productIdsInParams.add(id);
       });
       if ((params as any).productId) productIdsInParams.add((params as any).productId);
       if (selectedProductId) productIdsInParams.add(selectedProductId);
@@ -998,6 +999,8 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
 
       const todayStr = format(today, "yyyy-MM-dd");
       const slots: any[] = [];
+      const timeZoneSafeSlotTime = (date: string, time: string) =>
+        timezone.offset === 5 ? { date, time: time.slice(0, 5) } : convertUserTimeToSlotTime(date, time, timezone.offset, 5);
       let currentDate = new Date(startDate);
 
       while (currentDate <= maxEndDate) {
@@ -1042,7 +1045,12 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
 
         for (const interval of intervalsForDay) {
           const targetProdId = (interval as any).productId || (params as any).productId || selectedProductId || products[0]?.id;
-          const targetScheduleId = scheduleMap.get(targetProdId) || defaultScheduleId;
+          // Ticked products each get their own slot; "already there" is then checked per product.
+          const intervalProductIds = (interval as { productIds?: string[] }).productIds ?? [];
+          const perProduct = intervalProductIds.length > 0;
+          const targetScheduleIds: string[] = perProduct
+            ? [...new Set(intervalProductIds.map((id) => scheduleMap.get(id) || defaultScheduleId))]
+            : [scheduleMap.get(targetProdId) || defaultScheduleId];
           const duration = (interval as any).slotDuration || params.slotDuration || 60;
           const lessonCycle = getLessonCycleMinutes(duration);
           const maxPart = (interval as any).maxParticipants || params.maxParticipants || 1;
@@ -1080,19 +1088,12 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
               }
             }
 
-            const exists =
-              dbSlots.some((s) => {
-                const checkDate = timezone.offset === 5 ? dateStr : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5).date;
-                const checkTime = timezone.offset === 5 ? slotStart.slice(0, 5) : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5).time;
-                return s.date === checkDate && s.start_time.slice(0, 5) === checkTime;
-              }) ||
-              timeSlots.some((s) => {
-                const checkDate = timezone.offset === 5 ? dateStr : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5).date;
-                const checkTime = timezone.offset === 5 ? slotStart.slice(0, 5) : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5).time;
-                return s.date === checkDate && s.start_time.slice(0, 5) === checkTime;
-              });
-
-            if (!exists) {
+            const dbTime = timeZoneSafeSlotTime(dateStr, slotStart);
+            for (const targetScheduleId of targetScheduleIds) {
+              const sameTime = (s: { date: string; start_time: string; schedule_id: string }) =>
+                s.date === dbTime.date && s.start_time.slice(0, 5) === dbTime.time && (!perProduct || s.schedule_id === targetScheduleId);
+              const exists = dbSlots.some(sameTime) || timeSlots.some(sameTime) || slots.some(sameTime);
+              if (exists) continue;
               const dbStart = timezone.offset === 5 ? { date: dateStr, time: slotStart.slice(0, 5) } : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5);
               const dbEnd = timezone.offset === 5 ? { date: dateStr, time: slotEnd.slice(0, 5) } : convertUserTimeToSlotTime(dateStr, slotEnd, timezone.offset, 5);
 
@@ -1709,13 +1710,13 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                     }}
                     className={`p-2 sm:p-2.5 rounded-xl text-center transition-all relative border flex flex-col justify-start gap-1 items-center min-h-[56px] sm:min-h-[68px] ${
                       isSelected
-                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                        ? "bg-primary/15 text-primary border-primary/40"
                         : isTodayDate
                           ? "bg-primary/5 border-primary/40 text-foreground font-semibold hover:bg-primary/10"
                           : "bg-card border-border/40 text-foreground hover:bg-muted/60"
                     }`}
                   >
-                    <span className={`text-sm sm:text-base font-semibold ${isSelected ? "text-primary-foreground" : "text-foreground"}`}>
+                    <span className={`text-sm sm:text-base font-semibold ${isSelected ? "text-primary" : "text-foreground"}`}>
                       {format(day, "d")}
                     </span>
                     <div className="flex items-start justify-center gap-0.5 flex-wrap max-w-full px-0.5">
@@ -1726,8 +1727,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                             key={slot.id}
                             className={cn(
                               "w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full shrink-0",
-                              lessonDot[slotStatus],
-                              isSelected && "ring-1 ring-white/90"
+                              lessonDot[slotStatus]
                             )}
                           />
                         );
@@ -1850,7 +1850,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                     }}
                     className={`min-h-[56px] sm:min-h-[68px] p-1.5 rounded-xl flex flex-col justify-start gap-1 items-center transition-all relative border text-center ${
                       isSelected
-                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                        ? "bg-primary/15 text-primary border-primary/40"
                         : isTodayDate
                           ? "bg-primary/5 border-primary/40 text-foreground font-semibold hover:bg-primary/10"
                           : inMonth
@@ -1858,7 +1858,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                             : "bg-muted/10 border-transparent text-muted-foreground/40 hover:bg-muted/30"
                     }`}
                   >
-                    <span className={`text-sm sm:text-base font-semibold ${isSelected ? "text-primary-foreground" : ""}`}>
+                    <span className={`text-sm sm:text-base font-semibold ${isSelected ? "text-primary" : ""}`}>
                       {format(day, "d")}
                     </span>
                     
@@ -1871,8 +1871,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                             key={slot.id}
                             className={cn(
                               "w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full shrink-0",
-                              lessonDot[slotStatus],
-                              isSelected && "ring-1 ring-white/90"
+                              lessonDot[slotStatus]
                             )}
                           />
                         );

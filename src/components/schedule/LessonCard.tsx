@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { ChevronDown, Clock, Video, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { lessonTone } from "./lessonTone";
 
 // "индивидуально · 1/1" / "группа · 2/10". With colour: an empty slot is gray, some places
@@ -89,15 +90,50 @@ export default function LessonCard({
   return (
     <div className={cn("rounded-xl border overflow-hidden", past || unavailable ? "border-border bg-muted/70" : "border-primary/30 bg-card")}>
       <div
-        className={cn("relative flex flex-wrap items-center gap-2 p-3", onOpen && "transition-colors hover:bg-muted/30 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring")}
+        className={cn("relative flex flex-wrap items-center gap-2 p-3", onOpen && "transition-colors hover:bg-muted/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring")}
       >
         {onOpen && (
           <button type="button" className="absolute inset-0 cursor-pointer rounded-xl" onClick={onOpen}
             aria-label={`${openLabel ?? t("scheduleLessonDetails")} · ${timeLabel}${title ? ` · ${title}` : ""}`} />
         )}
-        <div className="flex items-center gap-1.5 flex-1 basis-[6.5rem] min-w-[6.5rem] flex-wrap">
+        <div className="relative pointer-events-none flex flex-1 min-w-[6.5rem] flex-wrap items-center gap-1.5">
           <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-sm font-semibold tabular-nums">{timeLabel}</span>
-          <LessonFillLabel isGroup={isGroup} booked={booked} capacity={capacity} />
+          {/* The fill label and who booked stay together on one line. */}
+          <span className="inline-flex shrink-0 items-center gap-1.5">
+            <LessonFillLabel isGroup={isGroup} booked={booked} capacity={capacity} />
+            {!isGroup && students.length > 0 && (
+              <span className="max-w-[7rem] truncate rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground" title={students[0].name}>
+                {shortName(students[0].name)}
+              </span>
+            )}
+            {isGroup && students.length > 0 && (
+              <Popover open={namesOpen} onOpenChange={setNamesOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      "pointer-events-auto h-7 pl-2 pr-1 flex items-center gap-0.5 rounded-md border text-xs font-medium transition-colors",
+                      namesOpen
+                        ? "bg-primary/10 text-primary border-primary/40"
+                        : "border-border text-foreground hover:bg-primary/10 hover:text-primary hover:border-primary/40",
+                    )}
+                  >
+                    {t("studentNames")}
+                    <ChevronDown className={cn("w-4 h-4 transition-transform", namesOpen && "rotate-180")} />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-auto min-w-[9rem] max-w-[16rem] rounded-xl p-2">
+                  <ul className="app-scroll max-h-60 space-y-0.5 overflow-y-auto">
+                    {students.map((s) => (
+                      <li key={s.id} className="truncate rounded-md px-2 py-1 text-sm text-foreground" title={s.name}>
+                        {s.name}
+                      </li>
+                    ))}
+                  </ul>
+                </PopoverContent>
+              </Popover>
+            )}
+          </span>
           {title && (
             <span className={cn("text-sm text-muted-foreground min-w-0 truncate", compactTitle && "max-w-[10rem] sm:max-w-[13rem]")} title={title}>
               {title}
@@ -106,25 +142,6 @@ export default function LessonCard({
         </div>
 
         <div className="relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto flex items-center gap-1 shrink-0 ml-auto">
-          {!isGroup && students.length > 0 && (
-            <span className="max-w-[7rem] truncate text-xs font-medium text-foreground mr-1" title={students[0].name}>
-              {shortName(students[0].name)}
-            </span>
-          )}
-          {isGroup && students.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setNamesOpen((v) => !v)}
-              aria-expanded={namesOpen}
-              className={cn(
-                "h-7 pl-2 pr-1 mr-1 flex items-center gap-0.5 rounded-md border border-border text-xs font-medium transition-colors",
-                namesOpen ? "bg-primary/10 text-primary border-primary/40" : "text-foreground hover:bg-primary/10 hover:text-primary hover:border-primary/40",
-              )}
-            >
-              {t("studentNames")}
-              <ChevronDown className={cn("w-4 h-4 transition-transform", namesOpen && "rotate-180")} />
-            </button>
-          )}
           {past && <span className="text-xs text-muted-foreground">{t("schedulePast")}</span>}
           {showActions && action}
           {showActions && onLink && (
@@ -164,15 +181,6 @@ export default function LessonCard({
         </div>
       </div>
 
-      {isGroup && namesOpen && students.length > 0 && (
-        <ul className="border-t border-border/60 px-3 py-2 space-y-1">
-          {students.map((s) => (
-            <li key={s.id} className="text-sm text-foreground">
-              {s.name}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

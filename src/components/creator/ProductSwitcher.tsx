@@ -136,3 +136,71 @@ const ProductSwitcher = ({ products, selectedId, onChange, className, placeholde
 };
 
 export default ProductSwitcher;
+
+// Several products for the same time: every checked product gets its own slot.
+// The list stays open while ticking; at least one product stays checked.
+export const ProductMultiSwitcher = ({
+  products,
+  selectedIds,
+  onChange,
+  className,
+  placeholder,
+  disabled,
+}: {
+  products: ProductOption[];
+  selectedIds: string[];
+  onChange: (ids: string[]) => void;
+  className?: string;
+  placeholder?: string;
+  disabled?: boolean;
+}) => {
+  const [open, setOpen] = useState(false);
+  const chosen = products.filter((p) => selectedIds.includes(p.id));
+  const label = chosen.length ? chosen.map((p) => p.title).join(", ") : placeholder || products[0]?.title || "";
+
+  const toggle = (id: string) => {
+    const has = selectedIds.includes(id);
+    if (has && selectedIds.length === 1) return;
+    // Keep the products' own order, so the first checked one stays the main one.
+    const next = products.map((p) => p.id).filter((pid) => (pid === id ? !has : selectedIds.includes(pid)));
+    onChange(next);
+  };
+
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          title={label}
+          className={cn("group gap-2 max-w-full font-medium border-input bg-background text-muted-foreground hover:bg-muted hover:text-foreground", className)}
+        >
+          <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+          <ChevronRight className={cn("w-4 h-4 flex-shrink-0 ml-auto transition-transform duration-200", open && "rotate-90")} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[200px] max-w-[90vw] sm:max-w-md">
+        {products.map((p) => {
+          const checked = selectedIds.includes(p.id);
+          return (
+            <DropdownMenuItem
+              key={p.id}
+              role="menuitemcheckbox"
+              aria-checked={checked}
+              onSelect={(event) => {
+                event.preventDefault();
+                toggle(p.id);
+              }}
+              className="gap-2 cursor-pointer items-start py-2 text-muted-foreground focus:bg-muted focus:text-foreground"
+            >
+              <Check className={cn("w-4 h-4 mt-0.5 flex-shrink-0 text-primary", checked ? "opacity-100" : "opacity-0")} />
+              <span className="truncate font-medium">{p.title}</span>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};

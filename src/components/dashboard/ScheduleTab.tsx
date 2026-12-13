@@ -382,6 +382,8 @@ const ScheduleTab = () => {
             return (
               <div className="space-y-2">
                 {[...groupsFor(date)].sort(([, a], [, b]) => a[0].interval.start - b[0].interval.start).map(([key, group]) => {
+                  // A single slot at this time is shown as is: one tap books it.
+                  if (group.length === 1) return renderSlot(group[0]);
                   const booked = group.some((entry) => entry.isMine);
                   const free = group.filter((entry) => entry.available).length;
                   const plural = new Intl.PluralRules(language).select(free);
@@ -403,7 +405,8 @@ const ScheduleTab = () => {
         </BuyerScheduleCalendar>
       )}
       <Dialog open={!!openedGroup && !!groupTime} onOpenChange={(open) => !open && setOpenedGroup(null)}>
-        <DialogContent hideCloseButton className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl" aria-describedby={undefined}>
+        <DialogContent hideCloseButton className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl" aria-describedby={undefined}
+          onOpenAutoFocus={(event) => event.preventDefault()}>
           <DialogTitle>{groupTime}</DialogTitle>
           <div className="space-y-2">{groupEntries.map(renderSlot)}</div>
         </DialogContent>
