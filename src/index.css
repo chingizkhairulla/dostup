@@ -379,7 +379,12 @@
 
 /* Список тем продукта: заметная полоса прокрутки, чтобы было видно, что список листается.
    Chrome 121+ игнорирует ::-webkit-scrollbar, если задан scrollbar-width / scrollbar-color,
-   поэтому стандартные свойства — только для браузеров без ::-webkit-scrollbar (Firefox). */
+   а scrollbar-color наследуется (окно редактора задаёт его через .app-scroll). Поэтому здесь
+   оба свойства сброшены в auto, а цвета — только для браузеров без ::-webkit-scrollbar (Firefox). */
+.topics-scroll {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
 .topics-scroll::-webkit-scrollbar {
   width: 12px;
 }

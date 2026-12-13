@@ -654,6 +654,16 @@ describe("closing the window with the cross", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(HINT);
   });
 
+  it("warns when only the auto message to new buyers was changed", async () => {
+    await openExisting(user);
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
+
+    await user.click(closeButton());
+
+    expect(screen.getByRole("alert")).toHaveTextContent(HINT);
+  });
+
   it("starts the next new product from a blank form", async () => {
     renderTab();
     await openEditor(user);
