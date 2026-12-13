@@ -1,9 +1,14 @@
 -- Auto welcome message: a seller turns it on per product (editor → «Оплата»), and every new
 -- buyer of that product gets the text in their personal chat with the seller.
 --
--- Sent from the database, so every way a purchase becomes `completed` is covered: the seller's
--- approval, a moderator, an auto-verified receipt, access reopened by the seller.
+-- Sent from the database, so every way a purchase first becomes `completed` is covered: the
+-- seller's approval, a moderator, an auto-verified receipt, access granted by the seller.
 -- No new tables: direct_threads / direct_messages keep their service-role-only GRANT + RLS.
+--
+-- This migration only adds columns, a function and a trigger: it rewrites no existing row.
+-- (An earlier draft back-filled existing purchases with one UPDATE; on a database with the
+-- moderation guards a restricted seller's purchases cannot be updated, and the whole
+-- migration was rejected. Old buyers are told apart by confirmed_at instead, see below.)
 
 ALTER TABLE public.products
   ADD COLUMN IF NOT EXISTS welcome_message_enabled boolean NOT NULL DEFAULT false,
@@ -13,12 +18,6 @@ ALTER TABLE public.products
 -- per purchase, however many times access is revoked and reopened.
 ALTER TABLE public.simple_purchases
   ADD COLUMN IF NOT EXISTS welcome_message_sent_at timestamptz;
-
--- Buyers from before this feature are not messaged retroactively when a seller turns it on
--- and later reopens their access.
-UPDATE public.simple_purchases
-SET welcome_message_sent_at = COALESCE(confirmed_at, created_at, now())
-WHERE status = 'completed' AND welcome_message_sent_at IS NULL;
 
 CREATE OR REPLACE FUNCTION public.send_purchase_welcome_message()
 RETURNS trigger
@@ -46,11 +45,14 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  -- Only a purchase that just became a real one: newly completed, or a trial turned into a
-  -- purchase. Rewriting a row that is already a completed purchase sends nothing.
+  -- Only a purchase that just became a real one for the first time: a new row, a purchase
+  -- completed for the first time (confirmed_at is set on the first completion and kept), or a
+  -- trial turned into a purchase. Access reopened to an earlier buyer, including buyers from
+  -- before this feature, and rewrites of a completed purchase send nothing.
   IF TG_OP = 'UPDATE'
-     AND OLD.status = 'completed'
-     AND NOT COALESCE(OLD.is_trial, false) THEN
+     AND NOT (COALESCE(OLD.is_trial, false) AND NOT COALESCE(NEW.is_trial, false))
+     AND (OLD.confirmed_at IS NOT NULL
+          OR (OLD.status = 'completed' AND NOT COALESCE(OLD.is_trial, false))) THEN
     RETURN NEW;
   END IF;
 
