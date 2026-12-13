@@ -198,7 +198,7 @@ export const PRODUCT_FORM_ID = "product-editor-form";
  * divide between their scroll areas.
  */
 export const EDITOR_DIALOG_CLASS =
-  "left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0";
+  "editor-scroll left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0";
 
 interface ProductFormProps {
   onSubmit: (e: React.FormEvent) => void;
@@ -1829,7 +1829,7 @@ const ProductForm = ({
                 />
 
                 {/* Список тем в виде бейджей */}
-                <div className="topics-scroll flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 pr-1.5 border rounded-xl bg-background/50">
+                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 pr-1.5 border rounded-xl bg-background/50">
                   {(() => {
                     const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
                     const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);

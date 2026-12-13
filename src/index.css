@@ -377,36 +377,46 @@
   background-color: hsl(var(--muted-foreground) / 0.5);
 }
 
-/* Список тем продукта: заметная полоса прокрутки, чтобы было видно, что список листается.
-   Chrome 121+ игнорирует ::-webkit-scrollbar, если задан scrollbar-width / scrollbar-color,
-   а scrollbar-color наследуется (окно редактора задаёт его через .app-scroll). Поэтому здесь
-   оба свойства сброшены в auto, а цвета — только для браузеров без ::-webkit-scrollbar (Firefox). */
-.topics-scroll {
+/* Одна полоса прокрутки для всего редактора продукта и его предпросмотра (класс стоит на
+   окне редактора и на <html> страницы предпросмотра): средняя, всегда видна, без дорожки.
+   - Chrome 121+ игнорирует ::-webkit-scrollbar, если задан scrollbar-width / scrollbar-color,
+     а scrollbar-color наследуется (окно задаёт его через .app-scroll), поэтому здесь оба
+     свойства сброшены в auto; Firefox получает стандартные свойства ниже.
+   - Предпросмотр нарисован в масштабе, и полоса вместе с ним; --scrollbar-zoom (1/масштаб)
+     возвращает ей ту же толщину на экране, что и в редакторе. */
+.editor-scroll,
+.editor-scroll * {
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
-.topics-scroll::-webkit-scrollbar {
-  width: 12px;
+.editor-scroll::-webkit-scrollbar,
+.editor-scroll *::-webkit-scrollbar {
+  width: calc(10px * var(--scrollbar-zoom, 1));
+  height: calc(10px * var(--scrollbar-zoom, 1));
 }
-.topics-scroll::-webkit-scrollbar-track {
-  background-color: hsl(var(--muted));
-  border-radius: 9999px;
-  margin: 4px 0;
+.editor-scroll::-webkit-scrollbar-track,
+.editor-scroll *::-webkit-scrollbar-track,
+.editor-scroll::-webkit-scrollbar-corner,
+.editor-scroll *::-webkit-scrollbar-corner {
+  background: transparent;
 }
-.topics-scroll::-webkit-scrollbar-thumb {
-  min-height: 48px;
-  background-color: hsl(var(--muted-foreground) / 0.5);
+.editor-scroll::-webkit-scrollbar-thumb,
+.editor-scroll *::-webkit-scrollbar-thumb {
+  min-height: calc(32px * var(--scrollbar-zoom, 1));
+  background-color: hsl(var(--muted-foreground) / 0.45);
+  border: calc(2px * var(--scrollbar-zoom, 1)) solid transparent;
   border-radius: 9999px;
-  border: 2px solid transparent;
   background-clip: content-box;
 }
-.topics-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: hsl(var(--muted-foreground) / 0.7);
+.editor-scroll::-webkit-scrollbar-thumb:hover,
+.editor-scroll *::-webkit-scrollbar-thumb:hover {
+  background-color: hsl(var(--muted-foreground) / 0.65);
 }
 @supports not selector(::-webkit-scrollbar) {
-  .topics-scroll {
-    scrollbar-width: auto;
-    scrollbar-color: hsl(var(--muted-foreground) / 0.5) hsl(var(--muted));
+  .editor-scroll,
+  .editor-scroll * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.45) transparent;
   }
 }
 

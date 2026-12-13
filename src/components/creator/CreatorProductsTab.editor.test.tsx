@@ -377,6 +377,14 @@ describe("the editor window", () => {
     expect(editor().className).toMatch(/\brounded-none\b/);
   });
 
+  // One scrollbar style for the whole editor (the topic list included) and its preview.
+  it("draws every scrollbar inside it in the editor's own style", async () => {
+    renderTab();
+    await openEditor(user);
+    expect(editor()).toHaveClass("editor-scroll");
+    expect(document.querySelector(".topics-scroll")).toBeNull();
+  });
+
   it("ignores a click on the backdrop", async () => {
     renderTab();
     await openEditor(user);
