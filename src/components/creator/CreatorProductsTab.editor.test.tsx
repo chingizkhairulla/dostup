@@ -423,12 +423,12 @@ describe("a new product is created only by «Создать»", () => {
     await settle(300);
 
     const title = document.getElementById("title")!;
-    expect(title.className).toMatch(/!border-\[#FF6B00\]/);
+    expect(title.className).toMatch(/(^|\s)!border-primary(\s|$)/);
     expect(title.className).not.toMatch(/(^|\s)ring-2(\s|$)/);
     expect(title.className).not.toMatch(/(^|\s)transition-all(\s|$)/);
 
     await settle(2500);
-    expect(document.getElementById("title")!.className).not.toMatch(/!border-\[#FF6B00\]/);
+    expect(document.getElementById("title")!.className).not.toMatch(/!border-primary/);
   });
 
   it("creates the product as private and closes the window", async () => {
@@ -508,6 +508,38 @@ describe("an existing product is saved only by «Сохранить»", () => {
     expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("is_active");
     expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("is_paused");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+// ---- One orange for every active outline ------------------------------------------------
+// Customer report: the selected «Платно» card and the open payment option under it had
+// different orange borders (solid vs half-transparent).
+describe("active outlines in the editor", () => {
+  const tokens = (el: Element) => el.className.split(/\s+/);
+
+  it("use the same solid brand orange on the selected card and the open payment option", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+
+    const paidCard = screen.getByText("Платно").closest("div.rounded-2xl")!;
+    const openOption = document.querySelector("#field-pricing-options div.rounded-2xl")!;
+    for (const card of [paidCard, openOption]) {
+      expect(tokens(card)).toContain("border-primary");
+      expect(card.className).not.toMatch(/(^|\s)border-primary\/\d+/);
+    }
+  });
+
+  it("use the brand orange, not a separate hex, when hovering the category", async () => {
+    renderTab();
+    await openEditor(user);
+    await typeTitle("SAT Preparation");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    await user.click(screen.getByRole("button", { name: /^Классификация/ }));
+
+    const category = document.getElementById("field-category")!;
+    expect(tokens(category)).toContain("hover:border-primary");
+    expect(category.className).not.toMatch(/#FF6B00/i);
   });
 });
 

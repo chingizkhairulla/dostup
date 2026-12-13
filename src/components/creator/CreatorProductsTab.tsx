@@ -187,7 +187,7 @@ interface FormData {
 export type ProductDraftFormData = FormData;
 
 /** Marks a required field the seller missed: its own border turns orange for a moment. */
-const MISSING_FIELD_CLASS = "!border-[#FF6B00]";
+const MISSING_FIELD_CLASS = "!border-primary";
 
 /** The id tying the pinned Save button to the product form. */
 export const PRODUCT_FORM_ID = "product-editor-form";
@@ -1711,7 +1711,7 @@ const ProductForm = ({
             >
               <SelectTrigger
                 id="field-category"
-                className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
               >
                 <SelectValue placeholder={t("selectCategory")} />
               </SelectTrigger>
@@ -1762,7 +1762,7 @@ const ProductForm = ({
               >
                 <SelectTrigger
                   id="field-subcategory"
-                  className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                  className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
                 >
                   <SelectValue placeholder={t("selectSubcategory")} />
                 </SelectTrigger>
@@ -2133,7 +2133,7 @@ const ProductForm = ({
                       className={cn(
                         "rounded-2xl border bg-clip-padding transition-colors overflow-hidden",
                         isExpanded
-                          ? "border-primary/50 bg-card"
+                          ? "border-primary bg-card"
                           : "border-border bg-card/80 hover:border-border/80 hover:bg-muted/30"
                       )}
                     >
