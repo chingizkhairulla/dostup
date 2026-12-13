@@ -89,6 +89,19 @@ function serializeOption(opt: PricingOptionFormItem) {
   };
 }
 
+/**
+ * The auto message new buyers get in their chat. The text is kept while it is
+ * off, so turning it back on restores it; blank text is saved as off, since
+ * there would be nothing to send.
+ */
+function buildWelcomeMessagePayload(form: ProductDraftFormData) {
+  const text = (form.welcomeMessageText || "").trim();
+  return {
+    welcome_message_enabled: Boolean(form.welcomeMessageEnabled) && text !== "",
+    welcome_message_text: text || null,
+  };
+}
+
 /** Everything both creating and updating a product send, straight from the form. */
 export function buildCommonPayload(form: ProductDraftFormData, categories: CatalogCategory[]) {
   const options = optionsOf(form);
@@ -112,6 +125,7 @@ export function buildCommonPayload(form: ProductDraftFormData, categories: Catal
       .filter((it) => (it?.question || "").trim() || (it?.answer || "").trim())
       .map((it) => ({ question: (it?.question || "").trim(), answer: (it?.answer || "").trim() })),
     ...buildTaxonomyPayload(form, categories),
+    ...buildWelcomeMessagePayload(form),
   };
 }
 

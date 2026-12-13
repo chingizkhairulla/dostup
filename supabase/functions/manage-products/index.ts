@@ -95,6 +95,11 @@ Deno.serve(async (req) => {
           trial_days: product.trial_days ?? null,
           pricing_options: product.pricing_options ?? [],
           topic: product.topic ?? null,
+          welcome_message_enabled: product.welcome_message_enabled === true,
+          welcome_message_text:
+            typeof product.welcome_message_text === 'string' && product.welcome_message_text.trim()
+              ? product.welcome_message_text.trim()
+              : null,
         })
         .select()
         .single()

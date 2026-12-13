@@ -129,6 +129,8 @@ interface Product {
   capacity?: number | string | null;
   topic?: string | null;
   slug?: string | null;
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export interface ProductMediaItem {
@@ -171,6 +173,9 @@ interface FormData {
   trialPreset: "3" | "7" | "30" | "custom";
   trialCustomDays: number;
   pricingOptions: PricingOptionFormItem[];
+  /** Auto message to every new buyer, sent to their personal chat. */
+  welcomeMessageEnabled: boolean;
+  welcomeMessageText: string;
 }
 
 export type ProductDraftFormData = FormData;
@@ -2375,6 +2380,50 @@ const ProductForm = ({
             </div>
           </div>
         )}
+
+        {/* Авто-сообщение каждому новому покупателю в личный чат (и для платных, и для бесплатных) */}
+        <div className="rounded-xl border border-border p-3 sm:p-4 space-y-3 bg-muted/20">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <Label htmlFor="welcome-message-switch" className="text-sm sm:text-base font-medium cursor-pointer">
+                {t("welcomeMessageLabel")}
+              </Label>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                {t("welcomeMessageHint")}
+              </p>
+            </div>
+            <Switch
+              id="welcome-message-switch"
+              checked={formData.welcomeMessageEnabled}
+              onCheckedChange={(checked) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  welcomeMessageEnabled: checked,
+                  // Ready to send at once: an empty field gets the suggested text.
+                  welcomeMessageText:
+                    checked && !prev.welcomeMessageText.trim()
+                      ? t("welcomeMessageDefault")
+                      : prev.welcomeMessageText,
+                }))
+              }
+            />
+          </div>
+
+          {formData.welcomeMessageEnabled && (
+            <AutoResizeTextarea
+              aria-label={t("welcomeMessageLabel")}
+              placeholder={t("welcomeMessagePlaceholder")}
+              rows={2}
+              maxLength={2000}
+              value={formData.welcomeMessageText}
+              onChange={(e) => {
+                const value = e.target.value;
+                setFormData((prev) => ({ ...prev, welcomeMessageText: value }));
+              }}
+              className="text-base font-normal text-foreground placeholder:text-muted-foreground bg-background rounded-xl"
+            />
+          )}
+        </div>
     </FormSection>
           </div>
 
@@ -2461,6 +2510,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     trialPreset: "7",
     trialCustomDays: 7,
     pricingOptions: [createDefaultPricingOption()],
+    welcomeMessageEnabled: false,
+    welcomeMessageText: "",
   });
 
   const [debouncedForm, setDebouncedForm] = useState(formData);
@@ -2525,6 +2576,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trialPreset: defaultOpt.trialPreset,
       trialCustomDays: defaultOpt.trialCustomDays,
       pricingOptions: [defaultOpt],
+      welcomeMessageEnabled: false,
+      welcomeMessageText: "",
     });
     setPendingImageFile(null);
     setPendingVideoFile(null);
@@ -2826,6 +2879,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trialPreset: firstOpt.trialPreset,
       trialCustomDays: firstOpt.trialCustomDays,
       pricingOptions: loadedOptions,
+      welcomeMessageEnabled: Boolean(product.welcome_message_enabled),
+      welcomeMessageText: product.welcome_message_text || "",
     });
   };
 

@@ -59,6 +59,8 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     trialPreset: "7",
     trialCustomDays: 7,
     pricingOptions: [option()],
+    welcomeMessageEnabled: false,
+    welcomeMessageText: "",
     ...overrides,
   };
 }
@@ -298,6 +300,64 @@ describe("buildCommonPayload matches what create and update used to send", () =>
 });
 
 // AC 16-17: a saved-as-you-type draft must never reach the marketplace by itself.
+describe("welcome message", () => {
+  it("is off and empty by default", () => {
+    expect(buildCommonPayload(form(), categories)).toMatchObject({
+      welcome_message_enabled: false,
+      welcome_message_text: null,
+    });
+  });
+
+  it("sends the trimmed text when it is on", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "  Спасибо за покупку!  " }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Спасибо за покупку!" });
+  });
+
+  it("keeps the text when it is off, so turning it back on restores it", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: false, welcomeMessageText: "Спасибо!" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: false, welcome_message_text: "Спасибо!" });
+  });
+
+  // Nothing would be sent anyway; saving it as off keeps the editor honest after a reload.
+  it("saves as off when it is on but the text is blank", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "   " }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: false, welcome_message_text: null });
+  });
+
+  it("is sent for free products too", () => {
+    const p = buildCommonPayload(
+      form({ isPaid: false, welcomeMessageEnabled: true, welcomeMessageText: "Добро пожаловать" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Добро пожаловать" });
+  });
+
+  it("is part of what create sends", () => {
+    const p = buildCreatePayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Спасибо!" });
+  });
+
+  it("changes the save key, so autosave picks it up", () => {
+    const base = saveKey(form(), categories);
+    expect(saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }), categories)).not.toBe(base);
+    expect(
+      saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }), categories),
+    ).not.toBe(saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо, друг!" }), categories));
+  });
+});
+
 describe("buildCreatePayload", () => {
   it("creates the product private", () => {
     expect(buildCreatePayload(form(), categories).is_published).toBe(false);

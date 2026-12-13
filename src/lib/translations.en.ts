@@ -696,4 +696,8 @@ export const englishTranslations = {
   accessDays: "Access for {days} days",
   subscriptionAccessNote: "Access continues while you keep paying for the subscription.",
   subscriptionFirstCharge: "First payment",
+  welcomeMessageLabel: "Auto message to new buyers",
+  welcomeMessageHint: "Sent to every new buyer's personal chat",
+  welcomeMessageDefault: "Hello, thank you for your purchase! If you have any questions, feel free to reach out!",
+  welcomeMessagePlaceholder: "Message text",
 };

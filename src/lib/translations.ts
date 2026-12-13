@@ -768,6 +768,10 @@ export const translations = {
     chatEditError: "Не удалось изменить сообщение",
     chatDeleteTitle: "Удалить сообщение?",
     chatDeleteDescription: "Сообщение пропадёт у вас и у собеседника.",
+    welcomeMessageLabel: "Авто-сообщение новым покупателям",
+    welcomeMessageHint: "Придёт каждому новому покупателю в личный чат",
+    welcomeMessageDefault: "Здравствуйте, спасибо за покупку! Если будут вопросы, обращайтесь!",
+    welcomeMessagePlaceholder: "Текст сообщения",
   },
   kk: {
     interfaceLanguage: "Қолданба тілі",
@@ -1526,6 +1530,10 @@ export const translations = {
     chatEditError: "Хабарламаны өзгерту мүмкін болмады",
     chatDeleteTitle: "Хабарламаны жою керек пе?",
     chatDeleteDescription: "Хабарлама сізде де, әңгімелесушіде де жойылады.",
+    welcomeMessageLabel: "Жаңа сатып алушыларға авто-хабарлама",
+    welcomeMessageHint: "Әр жаңа сатып алушының жеке чатына келеді",
+    welcomeMessageDefault: "Сәлеметсіз бе, сатып алғаныңыз үшін рахмет! Сұрақтарыңыз болса, хабарласыңыз!",
+    welcomeMessagePlaceholder: "Хабарлама мәтіні",
   },
 } as const;
 

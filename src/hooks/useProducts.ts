@@ -48,6 +48,9 @@ export interface Product {
   has_free_trial?: boolean;
   trial_days?: number | null;
   pricing_options?: ProductPricingOption[] | null;
+  /** Seller-only: auto message every new buyer gets in their personal chat. */
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export interface ProductPricingOption {
@@ -194,6 +197,8 @@ interface CreateProductInput {
   trial_days?: number | null;
   pricing_options?: ProductPricingOption[] | null;
   topic?: string | null;
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export const useCreateProduct = () => {

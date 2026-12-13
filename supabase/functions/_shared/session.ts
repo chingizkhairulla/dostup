@@ -234,5 +234,6 @@ export const CATALOG_COLUMNS =
 
 export const CHECKOUT_COLUMNS = `${CATALOG_COLUMNS}, kaspi_link, kaspi_phone`
 
-// Seller-only view of a product: adds the marketplace visibility flag.
-export const CREATOR_PRODUCT_COLUMNS = `${CHECKOUT_COLUMNS}, is_published`
+// Seller-only view of a product: adds the marketplace visibility flag and the auto message
+// new buyers get, which buyers never see in the product itself.
+export const CREATOR_PRODUCT_COLUMNS = `${CHECKOUT_COLUMNS}, is_published, welcome_message_enabled, welcome_message_text`

@@ -494,6 +494,74 @@ describe("an existing product is saved only by «Сохранить»", () => {
   });
 });
 
+// ---- Auto message to new buyers, in «Оплата» ---------------------------------------------
+const WELCOME_DEFAULT = "Здравствуйте, спасибо за покупку! Если будут вопросы, обращайтесь!";
+
+describe("the auto message to new buyers", () => {
+  it("is off by default and fills in the suggested text when turned on", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+
+    const toggle = screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByRole("textbox", { name: "Авто-сообщение новым покупателям" })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" })).toHaveValue(WELCOME_DEFAULT);
+  });
+
+  it("is saved with the new product, with the seller's own text", async () => {
+    renderTab();
+    await openEditor(user);
+    await fillRequired(user);
+
+    await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
+    const text = screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" });
+    await user.clear(text);
+    await user.type(text, "Спасибо! Пишите сюда.");
+
+    await user.click(submitButton(/^Создать$/));
+    await settle(200);
+
+    expect(createMutate.mock.calls[0][0]).toMatchObject({
+      welcome_message_enabled: true,
+      welcome_message_text: "Спасибо! Пишите сюда.",
+    });
+  });
+
+  it("shows what an existing product already has", async () => {
+    productList.current = [
+      { ...existing, welcome_message_enabled: true, welcome_message_text: "Уже сохранённый текст" },
+    ];
+    renderTab();
+    await user.click(screen.getByRole("button", { name: /Редактировать/ }));
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+
+    expect(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" })).toHaveValue("Уже сохранённый текст");
+  });
+
+  it("keeps the text when turned off, so turning it back on restores it", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    const toggle = screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" });
+
+    await user.click(toggle);
+    const text = screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" });
+    await user.clear(text);
+    await user.type(text, "Мой текст");
+    await user.click(toggle);
+    await user.click(toggle);
+
+    expect(screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" })).toHaveValue("Мой текст");
+  });
+});
+
 // ---- Round 3: leaving the window --------------------------------------------------------
 const HINT = "Вы точно хотите выйти? Изменения не сохранятся.";
 
