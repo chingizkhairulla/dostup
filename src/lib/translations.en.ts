@@ -468,6 +468,7 @@ export const englishTranslations = {
   mediaViewerItem: "{index} of {count}",
   mediaViewerVideoLoading: "Loading video",
   download: "Download",
+  messagesFilterAll: "All",
   messagesFilterInactive: "Inactive",
   messagesSeller: "Seller",
   chatEmpty: "No messages yet. Write the first message.",
