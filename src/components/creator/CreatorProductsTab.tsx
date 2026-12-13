@@ -1700,7 +1700,7 @@ const ProductForm = ({
             >
               <SelectTrigger
                 id="field-category"
-                className="h-12 bg-background cursor-pointer transition-colors border-border hover:border-[#FF6B00] hover:ring-1 hover:ring-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
               >
                 <SelectValue placeholder={t("selectCategory")} />
               </SelectTrigger>
@@ -1751,7 +1751,7 @@ const ProductForm = ({
               >
                 <SelectTrigger
                   id="field-subcategory"
-                  className="h-12 bg-background cursor-pointer transition-colors border-border hover:border-[#FF6B00] hover:ring-1 hover:ring-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                  className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
                 >
                   <SelectValue placeholder={t("selectSubcategory")} />
                 </SelectTrigger>
@@ -1818,7 +1818,7 @@ const ProductForm = ({
                 />
 
                 {/* Список тем в виде бейджей */}
-                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 border rounded-xl bg-background/50">
+                <div className="topics-scroll flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 pr-1.5 border rounded-xl bg-background/50">
                   {(() => {
                     const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
                     const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
@@ -2031,9 +2031,9 @@ const ProductForm = ({
             <div
               onClick={() => setFormData(prev => ({ ...prev, isPaid: false }))}
               className={cn(
-                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all",
+                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border bg-clip-padding cursor-pointer transition-colors",
                 !formData.isPaid
-                  ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-sm"
+                  ? "border-primary bg-primary/5"
                   : "border-border/80 bg-card hover:border-border hover:bg-muted/30"
               )}
             >
@@ -2073,9 +2073,9 @@ const ProductForm = ({
                 }
               }}
               className={cn(
-                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all",
+                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border bg-clip-padding cursor-pointer transition-colors",
                 formData.isPaid
-                  ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-sm"
+                  ? "border-primary bg-primary/5"
                   : "border-border/80 bg-card hover:border-border hover:bg-muted/30"
               )}
             >

@@ -60,3 +60,11 @@ describe("other button kinds keep their own meaning", () => {
     expect(buttonVariants({ variant: "success" })).toMatch(/hover:bg-success/);
   });
 });
+
+// Customer report: on Windows the corners of a hovered button showed pixel squares in a
+// different shade from its sides. The fill must stop inside the border so the two never overlap.
+describe("button borders are one even colour", () => {
+  it.each(ALL)("%s clips its fill to the inside of the border", (variant) => {
+    expect(buttonVariants({ variant })).toMatch(/\bbg-clip-padding\b/);
+  });
+});
