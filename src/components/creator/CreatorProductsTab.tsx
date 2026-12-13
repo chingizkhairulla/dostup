@@ -74,7 +74,7 @@ import ProductVisibilityMenu, { visibilityState, type VisibilityState } from "./
 import { draftToPreviewProduct } from "@/lib/productDraftPreview";
 import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
-import { saveKey, validateProductForm } from "@/lib/productPayload";
+import { isWelcomeMessageNotReadyError, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
@@ -176,6 +176,12 @@ interface FormData {
   /** Auto message to every new buyer, sent to their personal chat. */
   welcomeMessageEnabled: boolean;
   welcomeMessageText: string;
+  /**
+   * Whether the database already has the auto message columns: products come
+   * back with them. Until then the fields are sent only when the seller turns
+   * the message on, so the rest of the product still saves.
+   */
+  welcomeMessageSupported: boolean;
 }
 
 export type ProductDraftFormData = FormData;
@@ -2512,6 +2518,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     pricingOptions: [createDefaultPricingOption()],
     welcomeMessageEnabled: false,
     welcomeMessageText: "",
+    welcomeMessageSupported: false,
   });
 
   const [debouncedForm, setDebouncedForm] = useState(formData);
@@ -2578,6 +2585,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       pricingOptions: [defaultOpt],
       welcomeMessageEnabled: false,
       welcomeMessageText: "",
+      welcomeMessageSupported: products.some((p) => "welcome_message_enabled" in p),
     });
     setPendingImageFile(null);
     setPendingVideoFile(null);
@@ -2719,7 +2727,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       await closeEditor(false);
     } catch (error: any) {
       console.error("Save product error:", error);
-      toast.error(error?.message || t("productSaveError"));
+      toast.error(
+        isWelcomeMessageNotReadyError(error?.message)
+          ? t("welcomeMessageNotReady")
+          : error?.message || t("productSaveError"),
+      );
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -2881,6 +2893,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       pricingOptions: loadedOptions,
       welcomeMessageEnabled: Boolean(product.welcome_message_enabled),
       welcomeMessageText: product.welcome_message_text || "",
+      welcomeMessageSupported: "welcome_message_enabled" in product,
     });
   };
 

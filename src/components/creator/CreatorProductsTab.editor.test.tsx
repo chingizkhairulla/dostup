@@ -545,6 +545,57 @@ describe("the auto message to new buyers", () => {
     expect(screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" })).toHaveValue("Уже сохранённый текст");
   });
 
+  // Customer report: on the Vercel preview, before the database had the new columns,
+  // saving any edit failed with "Could not find the 'welcome_message_enabled' column".
+  it("does not stop an edit from saving while the database does not have it yet", async () => {
+    await openExisting(user); // `existing` comes back without the auto message columns
+    await typeTitle(" v2");
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(200);
+
+    expect(updateMutate).toHaveBeenCalledTimes(1);
+    expect(updateMutate.mock.calls[0][0]).toMatchObject({ id: "p1", title: "Existing course v2" });
+    expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("welcome_message_enabled");
+    expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("welcome_message_text");
+  });
+
+  it("explains in plain words when it is turned on before the database has it", async () => {
+    updateMutate.mockRejectedValueOnce(
+      new Error("Could not find the 'welcome_message_enabled' column of 'products' in the schema cache"),
+    );
+    await openExisting(user);
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(200);
+
+    expect(toastFn.error).toHaveBeenCalledWith(
+      "Авто-сообщение заработает после обновления базы данных. Выключите его, чтобы сохранить остальные изменения.",
+    );
+    expect(editor()).toBeInTheDocument();
+  });
+
+  it("saves turning it off once the database has it", async () => {
+    productList.current = [
+      { ...existing, welcome_message_enabled: true, welcome_message_text: "Спасибо!" },
+    ];
+    renderTab();
+    await user.click(screen.getByRole("button", { name: /Редактировать/ }));
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(200);
+
+    expect(updateMutate.mock.calls[0][0]).toMatchObject({
+      welcome_message_enabled: false,
+      welcome_message_text: "Спасибо!",
+    });
+  });
+
   it("keeps the text when turned off, so turning it back on restores it", async () => {
     renderTab();
     await openEditor(user);

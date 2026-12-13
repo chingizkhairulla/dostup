@@ -700,4 +700,5 @@ export const englishTranslations = {
   welcomeMessageHint: "Sent to every new buyer's personal chat",
   welcomeMessageDefault: "Hello, thank you for your purchase! If you have any questions, feel free to reach out!",
   welcomeMessagePlaceholder: "Message text",
+  welcomeMessageNotReady: "The auto message will work once the database is updated. Turn it off to save your other changes.",
 };

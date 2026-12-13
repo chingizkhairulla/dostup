@@ -772,6 +772,7 @@ export const translations = {
     welcomeMessageHint: "Придёт каждому новому покупателю в личный чат",
     welcomeMessageDefault: "Здравствуйте, спасибо за покупку! Если будут вопросы, обращайтесь!",
     welcomeMessagePlaceholder: "Текст сообщения",
+    welcomeMessageNotReady: "Авто-сообщение заработает после обновления базы данных. Выключите его, чтобы сохранить остальные изменения.",
   },
   kk: {
     interfaceLanguage: "Қолданба тілі",
@@ -1534,6 +1535,7 @@ export const translations = {
     welcomeMessageHint: "Әр жаңа сатып алушының жеке чатына келеді",
     welcomeMessageDefault: "Сәлеметсіз бе, сатып алғаныңыз үшін рахмет! Сұрақтарыңыз болса, хабарласыңыз!",
     welcomeMessagePlaceholder: "Хабарлама мәтіні",
+    welcomeMessageNotReady: "Авто-хабарлама дерекқор жаңартылғаннан кейін жұмыс істейді. Қалған өзгерістерді сақтау үшін оны өшіріңіз.",
   },
 } as const;
 

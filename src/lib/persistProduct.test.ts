@@ -51,6 +51,7 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     ],
     welcomeMessageEnabled: false,
     welcomeMessageText: "",
+    welcomeMessageSupported: true,
     ...overrides,
   };
 }
