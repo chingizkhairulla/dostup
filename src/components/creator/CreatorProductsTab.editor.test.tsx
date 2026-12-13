@@ -414,6 +414,23 @@ describe("a new product is created only by «Создать»", () => {
     expect(editor()).toBeInTheDocument();
   });
 
+  // Tester report (Windows): highlighted fields got a second outline around their border,
+  // whose corners came out a different colour from the sides.
+  it("marks the missing field with its own border, not a second outline", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(submitButton(/^Создать$/));
+    await settle(300);
+
+    const title = document.getElementById("title")!;
+    expect(title.className).toMatch(/!border-\[#FF6B00\]/);
+    expect(title.className).not.toMatch(/(^|\s)ring-2(\s|$)/);
+    expect(title.className).not.toMatch(/(^|\s)transition-all(\s|$)/);
+
+    await settle(2500);
+    expect(document.getElementById("title")!.className).not.toMatch(/!border-\[#FF6B00\]/);
+  });
+
   it("creates the product as private and closes the window", async () => {
     renderTab();
     await openEditor(user);

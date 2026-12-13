@@ -186,6 +186,9 @@ interface FormData {
 
 export type ProductDraftFormData = FormData;
 
+/** Marks a required field the seller missed: its own border turns orange for a moment. */
+const MISSING_FIELD_CLASS = "!border-[#FF6B00]";
+
 /** The id tying the pinned Save button to the product form. */
 export const PRODUCT_FORM_ID = "product-editor-form";
 
@@ -1124,9 +1127,11 @@ const ProductForm = ({
           target.focus?.();
         }
 
-        target.classList.add("ring-2", "ring-[#FF6B00]", "transition-all");
+        // The field's own border turns orange. A ring would be a second outline around the
+        // border, with corners that do not match it (tester report, Windows).
+        target.classList.add(MISSING_FIELD_CLASS);
         setTimeout(() => {
-          target.classList.remove("ring-2", "ring-[#FF6B00]");
+          target.classList.remove(MISSING_FIELD_CLASS);
         }, 2000);
       }
     }, 200);
@@ -1653,7 +1658,7 @@ const ProductForm = ({
     <FormSection label="Классификация" open={categoryOpen} onOpenChange={handleCategoryOpenChange}>
         {/* Состояние загрузки AI */}
         {aiLoading && (
-          <div className="flex items-center gap-2 text-xs text-primary bg-primary/5 px-3 py-2 rounded-xl border border-primary/20">
+          <div className="flex items-center gap-2 text-xs text-primary bg-primary/5 bg-clip-padding px-3 py-2 rounded-xl border border-primary/20">
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-primary" />
             <span>Подбираем категорию и тему с помощью AI...</span>
           </div>
@@ -1695,7 +1700,7 @@ const ProductForm = ({
                 setTimeout(() => {
                   const el = document.getElementById("field-category");
                   if (el) {
-                    el.classList.remove("ring-2", "ring-[#FF6B00]");
+                    el.classList.remove(MISSING_FIELD_CLASS);
                     el.blur();
                   }
                   if (document.activeElement instanceof HTMLElement) {
@@ -1746,7 +1751,7 @@ const ProductForm = ({
                   setTimeout(() => {
                     const el = document.getElementById("field-subcategory");
                     if (el) {
-                      el.classList.remove("ring-2", "ring-[#FF6B00]");
+                      el.classList.remove(MISSING_FIELD_CLASS);
                       el.blur();
                     }
                     if (document.activeElement instanceof HTMLElement) {
@@ -1791,7 +1796,7 @@ const ProductForm = ({
                     {selectedTopics.map((topicItem) => (
                       <span
                         key={topicItem}
-                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-xl text-sm sm:text-base font-normal bg-primary/10 text-primary border border-primary/20 shadow-2xs transition-all"
+                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-xl text-sm sm:text-base font-normal bg-primary/10 bg-clip-padding text-primary border border-primary/20 transition-colors"
                       >
                         <span>{topicItem}</span>
                         <button
@@ -1866,7 +1871,7 @@ const ProductForm = ({
                             topic: serializeTopicsList(updated),
                           }));
                         }}
-                        className="text-sm sm:text-base px-3.5 py-1.5 rounded-xl border transition-all text-left bg-background hover:bg-muted text-foreground border-border hover:border-primary/40 cursor-pointer font-normal"
+                        className="text-sm sm:text-base px-3.5 py-1.5 rounded-xl border bg-clip-padding transition-colors text-left bg-background hover:bg-muted text-foreground border-border hover:border-primary/40 cursor-pointer font-normal"
                       >
                         {topicItem}
                       </button>
@@ -1886,7 +1891,7 @@ const ProductForm = ({
                     Предложить новую
                   </Button>
                 ) : (
-                  <div className="relative p-3.5 border border-dashed border-primary/40 rounded-2xl bg-card space-y-2.5">
+                  <div className="relative p-3.5 border border-dashed border-primary/40 rounded-2xl bg-card bg-clip-padding space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <Label className="text-sm sm:text-base font-semibold text-foreground">
@@ -2126,9 +2131,9 @@ const ProductForm = ({
                     <div
                       key={opt.id}
                       className={cn(
-                        "rounded-2xl border transition-all overflow-hidden",
+                        "rounded-2xl border bg-clip-padding transition-colors overflow-hidden",
                         isExpanded
-                          ? "border-primary/50 bg-card shadow-sm"
+                          ? "border-primary/50 bg-card"
                           : "border-border bg-card/80 hover:border-border/80 hover:bg-muted/30"
                       )}
                     >
