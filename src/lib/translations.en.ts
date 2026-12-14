@@ -360,6 +360,7 @@ export const englishTranslations = {
   sellerRoleSchool: "Online school",
   searchCatalogPlaceholder: "Find a course or lesson",
   allCatalogProducts: "All products",
+  allProductsSeeAll: "See all",
   newProductBadge: "New",
   newProductsHeading: "New products",
   newProductsSeeAll: "See all new products",

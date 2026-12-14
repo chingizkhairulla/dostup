@@ -1,9 +1,9 @@
 import type { SVGProps } from "react";
 
 /**
- * Support: a plain headset — one band over the top with the ear cushions on its outside, the
- * microphone boom running from the right ear down to the mouthpiece. Fills the 24×24 grid
- * (3–22 high), like the bell and the gear beside it in the header, so it reads the same size.
+ * Support: a round smiley face wearing a headset — the band over the head, ear cushions on both
+ * sides, the microphone boom from the right ear down past the chin. Fills the 24×24 grid
+ * (3.5–21), like the bell and the gear beside it in the header, so it reads the same size.
  */
 const SupportIcon = ({ strokeWidth = 1.75, ...props }: SVGProps<SVGSVGElement>) => (
   <svg
@@ -17,14 +17,17 @@ const SupportIcon = ({ strokeWidth = 1.75, ...props }: SVGProps<SVGSVGElement>) 
     aria-hidden
     {...props}
   >
-    {/* Headband over the top, down to the ears */}
-    <path d="M4 17V11a8 8 0 0 1 16 0v6" />
-    {/* Ear cushions, on the outside of the band */}
-    <path d="M4 11.5H3a1.5 1.5 0 0 0-1.5 1.5v2.5A1.5 1.5 0 0 0 3 17h1" />
-    <path d="M20 11.5h1a1.5 1.5 0 0 1 1.5 1.5v2.5a1.5 1.5 0 0 1-1.5 1.5h-1" />
+    {/* Round face with eyes and a smile */}
+    <circle cx="12" cy="13" r="6.5" />
+    <path d="M9.6 11.8h.01M14.4 11.8h.01" />
+    <path d="M9.6 15.2q2.4 2 4.8 0" />
+    {/* Headband over the top of the head */}
+    <path d="M4 12.5V11a8 8 0 0 1 16 0v1.5" />
+    {/* Ear cushions */}
+    <rect x="2.5" y="11" width="3" height="5" rx="1.5" />
+    <rect x="18.5" y="11" width="3" height="5" rx="1.5" />
     {/* Microphone boom and mouthpiece */}
-    <path d="M20 17v.5a3.5 3.5 0 0 1-3.5 3.5H14.3" />
-    <rect x="9.7" y="19.9" width="4.6" height="2.2" rx="1.1" />
+    <path d="M20 16v1.5a3 3 0 0 1-3 3h-1.5" />
   </svg>
 );
 

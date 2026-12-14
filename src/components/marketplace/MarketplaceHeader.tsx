@@ -57,7 +57,7 @@ const MarketplaceHeader = ({
           <Link
             to="/login"
             state={loginState(location)}
-            className="inline-flex h-10 items-center rounded-full border border-[#E3E5E8] px-5 text-[15px] font-medium text-[#1F2328] transition-colors hover:bg-[#F6F7F8] focus-ring"
+            className="ml-2 md:ml-1 inline-flex h-10 items-center rounded-full border border-[#E3E5E8] px-5 text-[15px] font-medium text-[#1F2328] transition-colors hover:bg-[#F6F7F8] focus-ring"
           >
             {t("signIn")}
           </Link>

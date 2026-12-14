@@ -16,7 +16,8 @@ const activeClass = "bg-[#FF6B00]/10 text-[#1F2328]";
 
 /**
  * «Все подкатегории» on its own, then the subcategories joined into one segmented control
- * like the week / month switch in the schedule: a grey track with the chosen one in white.
+ * like the week / month switch in the schedule: a grey track with the chosen one light orange,
+ * the same tint as «Все подкатегории» (#FF6B00 at 10% over white, solid so the grey can't show through).
  * Pressing the chosen button again keeps it chosen, the same as «Все подкатегории».
  */
 const CatalogFilterRow = ({
@@ -62,7 +63,7 @@ const CatalogFilterRow = ({
               className={cn(
                 "inline-flex h-full shrink-0 items-center whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors focus-ring",
                 active
-                  ? "bg-white text-[#1F2328] shadow-sm"
+                  ? "bg-[#FFF0E6] text-[#1F2328] shadow-sm"
                   : "text-[#6B7280] hover:text-[#1F2328]",
               )}
             >
