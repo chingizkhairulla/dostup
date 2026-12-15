@@ -363,7 +363,7 @@ export const englishTranslations = {
   allProductsSeeAll: "See all",
   newProductBadge: "New",
   newProductsHeading: "New products",
-  newProductsSeeAll: "See all new products",
+  newProductsSeeAll: "See all",
   allNewProductsTitle: "All new products",
   topRatedHeading: "Top rated",
   popularHeading: "Popular",
