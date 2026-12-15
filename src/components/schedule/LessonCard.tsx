@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { lessonTone } from "./lessonTone";
 
-// "индивидуально · 1/1" / "группа · 2/10". With colour: an empty slot is gray, some places
-// taken is orange, full is green.
+// "индивидуально · 1/1" / "группа · 2/10". Mockup «Перенос уроков», step 6: nobody booked is
+// light red, some places taken light orange, full light green. Only the label is coloured.
 export function LessonFillLabel({
   isGroup,
   booked,
@@ -21,13 +21,15 @@ export function LessonFillLabel({
   const { t } = useLanguage();
   const cap = capacity >= 9999 ? "∞" : String(capacity);
   const fill = lessonTone(booked, capacity);
-  const tone = !colored || fill === "free"
-    ? "bg-muted text-muted-foreground"
-    : fill === "partial"
-        ? "bg-orange-50 text-orange-600 dark:bg-orange-950/30 dark:text-orange-400"
-        : "bg-green-50 text-green-700 dark:bg-green-950/30 dark:text-green-400";
+  const tone = !colored
+    ? "border-border bg-muted text-muted-foreground"
+    : fill === "free"
+      ? "border-red-200 bg-red-50 text-red-600 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400"
+      : fill === "partial"
+        ? "border-orange-200 bg-orange-50 text-orange-600 dark:border-orange-900/50 dark:bg-orange-950/30 dark:text-orange-400"
+        : "border-green-200 bg-green-50 text-green-700 dark:border-green-900/50 dark:bg-green-950/30 dark:text-green-400";
   return (
-    <span className={cn("inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium", tone)}>
+    <span className={cn("inline-flex shrink-0 items-center rounded-full border bg-clip-padding px-2 py-0.5 text-[11px] font-semibold", tone)}>
       {isGroup ? t("lessonGroupLabel") : t("lessonIndividual")} · {booked}/{cap}
     </span>
   );
@@ -62,6 +64,7 @@ export default function LessonCard({
   unavailable = false,
   openLabel,
   compactTitle = false,
+  confirmDelete = false,
 }: {
   timeLabel: string;
   title?: string | null;
@@ -81,9 +84,12 @@ export default function LessonCard({
   unavailable?: boolean;
   openLabel?: string;
   compactTitle?: boolean;
+  /** The cross asks «Точно отменить занятие?» with one «Да» first; a click outside closes it. */
+  confirmDelete?: boolean;
 }) {
   const { t } = useLanguage();
   const [namesOpen, setNamesOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const booked = bookedCount ?? students.length;
   const showActions = !past && !unavailable;
 
@@ -167,16 +173,43 @@ export default function LessonCard({
               <Clock className="w-4 h-4" />
             </button>
           )}
-          {showActions && onDelete && (
+          {showActions && onDelete && !confirmDelete && (
             <button
               type="button"
               onClick={onDelete}
               title={deleteLabel ?? t("delete")}
               aria-label={deleteLabel ?? t("delete")}
-              className={cn(iconButton, "text-destructive hover:bg-destructive/10")}
+              className={cn(iconButton, "text-foreground/70 hover:bg-muted hover:text-foreground")}
             >
               <X className="w-4 h-4" />
             </button>
+          )}
+          {showActions && onDelete && confirmDelete && (
+            <Popover open={confirmOpen} onOpenChange={setConfirmOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  title={deleteLabel ?? t("delete")}
+                  aria-label={deleteLabel ?? t("delete")}
+                  className={cn(iconButton, confirmOpen ? "bg-muted text-foreground" : "text-foreground/70 hover:bg-muted hover:text-foreground")}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="flex w-auto items-center gap-3 rounded-xl p-3">
+                <span className="text-sm font-medium text-foreground">{t("lessonCancelConfirm")}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmOpen(false);
+                    onDelete();
+                  }}
+                  className="h-8 shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-transform hover:scale-105"
+                >
+                  {t("yes")}
+                </button>
+              </PopoverContent>
+            </Popover>
           )}
         </div>
       </div>

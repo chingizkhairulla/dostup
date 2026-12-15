@@ -10,6 +10,9 @@ import SlotCreationWizard from "@/components/schedule/SlotCreationWizard";
 import SlotDetailsDialog from "@/components/schedule/SlotDetailsDialog";
 import LessonCard, { LessonFillLabel } from "@/components/schedule/LessonCard";
 import { lessonDot } from "@/components/schedule/lessonTone";
+import { calendarDayClass, calendarDayNumberClass } from "@/components/schedule/calendarDay";
+import DayDots from "@/components/schedule/DayDots";
+import { isOverlayClick } from "@/components/schedule/outsideClick";
 import { useScheduleNow } from "@/hooks/useScheduleNow";
 import { slotInterval } from "../../../supabase/functions/_shared/lessonMove";
 import MoveLessonDialog, { type MoveLessonTarget } from "@/components/schedule/MoveLessonDialog";
@@ -127,17 +130,8 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
-      // Ignore clicks if a dialog is open or if clicking inside a dialog/overlay/portal
-      if (
-        document.querySelector('[role="dialog"]') ||
-        document.querySelector('.login-modal-backdrop') ||
-        target.closest('[role="dialog"]') ||
-        target.closest('.login-modal-backdrop') ||
-        target.closest('[data-radix-portal]') ||
-        target.closest('[data-radix-popper-content-wrapper]')
-      ) {
-        return;
-      }
+      // A dialog, a confirmation or a popover handles its own clicks.
+      if (isOverlayClick(target)) return;
 
       if (dayBookingsRef.current && dayBookingsRef.current.contains(target)) {
         return;
@@ -1329,9 +1323,12 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                 if (!raw) return;
                 setMoveTarget({ slotId: raw.id, date: raw.date, startTime: raw.start_time, endTime: raw.end_time });
               }}
+              // «Точно отменить занятие?» → «Да», right at the cross; no reason is asked for.
+              confirmDelete
+              deleteLabel={t("lessonCancel")}
               onDelete={() => {
-                if (slotBookings.length > 0) setDeletingSlotWithBookings(slot);
-                else setDeletingSlot(slot);
+                if (slotBookings.length > 0) deleteSlotWithBookings.mutate({ slotId: slot.id, reasons: [], comment: "" });
+                else deleteTimeSlot.mutate(slot.id);
               }}
             />
           );
@@ -1708,31 +1705,15 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                         setSelectedDate(day);
                       }
                     }}
-                    className={`p-2 sm:p-2.5 rounded-xl text-center transition-all relative border flex flex-col justify-start gap-1 items-center min-h-[56px] sm:min-h-[68px] ${
-                      isSelected
-                        ? "bg-primary/15 text-primary border-primary/40"
-                        : isTodayDate
-                          ? "bg-primary/5 border-primary/40 text-foreground font-semibold hover:bg-primary/10"
-                          : "bg-card border-border/40 text-foreground hover:bg-muted/60"
-                    }`}
+                    className={cn(
+                      "p-2 sm:p-2.5 rounded-xl text-center transition-all relative border flex flex-col justify-start gap-1 items-center min-h-[56px] sm:min-h-[68px]",
+                      calendarDayClass({ selected: !!isSelected, today: isTodayDate }),
+                    )}
                   >
-                    <span className={`text-sm sm:text-base font-semibold ${isSelected ? "text-primary" : "text-foreground"}`}>
+                    <span className={cn("text-sm sm:text-base font-semibold", calendarDayNumberClass({ selected: !!isSelected, today: isTodayDate }))}>
                       {format(day, "d")}
                     </span>
-                    <div className="flex items-start justify-center gap-0.5 flex-wrap max-w-full px-0.5">
-                      {daySlots.map((slot) => {
-                        const slotStatus = getSlotStatus(slot.id);
-                        return (
-                          <span
-                            key={slot.id}
-                            className={cn(
-                              "w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full shrink-0",
-                              lessonDot[slotStatus]
-                            )}
-                          />
-                        );
-                      })}
-                    </div>
+                    <DayDots dots={daySlots.map((slot) => ({ id: slot.id, className: lessonDot[getSlotStatus(slot.id)] }))} />
                   </button>
                 );
               })}
@@ -1848,35 +1829,17 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                       setSelectedDate(day);
                       setIsDayScheduleDialogOpen(true);
                     }}
-                    className={`min-h-[56px] sm:min-h-[68px] p-1.5 rounded-xl flex flex-col justify-start gap-1 items-center transition-all relative border text-center ${
-                      isSelected
-                        ? "bg-primary/15 text-primary border-primary/40"
-                        : isTodayDate
-                          ? "bg-primary/5 border-primary/40 text-foreground font-semibold hover:bg-primary/10"
-                          : inMonth
-                            ? "bg-card border-border/40 text-foreground hover:bg-muted/60"
-                            : "bg-muted/10 border-transparent text-muted-foreground/40 hover:bg-muted/30"
-                    }`}
+                    className={cn(
+                      "min-h-[56px] sm:min-h-[68px] p-1.5 rounded-xl flex flex-col justify-start gap-1 items-center transition-all relative border text-center",
+                      calendarDayClass({ selected: !!isSelected, today: isTodayDate, outside: !inMonth }),
+                    )}
                   >
-                    <span className={`text-sm sm:text-base font-semibold ${isSelected ? "text-primary" : ""}`}>
+                    <span className={cn("text-sm sm:text-base font-semibold", calendarDayNumberClass({ selected: !!isSelected, today: isTodayDate, outside: !inMonth }))}>
                       {format(day, "d")}
                     </span>
                     
                     {/* Indicators */}
-                    <div className="flex items-start justify-center gap-0.5 flex-wrap max-w-full px-0.5">
-                      {daySlots.map((slot) => {
-                        const slotStatus = getSlotStatus(slot.id);
-                        return (
-                          <span
-                            key={slot.id}
-                            className={cn(
-                              "w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full shrink-0",
-                              lessonDot[slotStatus]
-                            )}
-                          />
-                        );
-                      })}
-                    </div>
+                    <DayDots dots={daySlots.map((slot) => ({ id: slot.id, className: lessonDot[getSlotStatus(slot.id)] }))} />
                   </button>
                 );
               })}

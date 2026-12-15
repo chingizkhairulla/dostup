@@ -155,6 +155,8 @@ export const englishTranslations = {
   confirmCancelBookingStudent: "Cancel this booking?",
   confirmCancelBookingStudentDescription: "You will need to book again if you change your mind.",
   yes: "Yes",
+  lessonCancel: "Cancel lesson",
+  lessonCancelConfirm: "Cancel this lesson?",
   no: "No",
   profile: "Profile",
   memberSince: "Member since",

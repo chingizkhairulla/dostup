@@ -12,6 +12,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
 
 import { lessonDot } from "./lessonTone";
+import { calendarDayClass, calendarDayNumberClass } from "./calendarDay";
+import DayDots from "./DayDots";
 
 export default function BuyerScheduleCalendar({
   today,
@@ -105,18 +107,13 @@ export default function BuyerScheduleCalendar({
                   onClick={() => setSelected(mode === "week" && isSelected ? null : day)}
                   className={cn(
                     "flex min-h-14 flex-col items-center gap-1 rounded-xl border px-0.5 py-2 text-center text-sm font-semibold transition-colors sm:min-h-[68px] sm:px-2 sm:text-base",
-                    isSelected ? "border-primary/40 bg-primary/15 text-primary"
-                      : isSameDay(day, today) ? "border-primary/40 bg-primary/5 hover:bg-primary/10"
-                        : inPeriod ? "border-border/40 bg-card hover:bg-muted/60"
-                          : "border-transparent bg-muted/10 text-muted-foreground/50 hover:bg-muted/30",
+                    calendarDayClass({ selected: isSelected, today: isSameDay(day, today), outside: !inPeriod }),
                   )}
                 >
-                  {day.getDate()}
-                  <span className="flex max-w-full flex-wrap justify-center gap-0.5" aria-hidden="true">
-                    {entriesByDate.get(date)?.map(({ id, tone }) => (
-                      <span key={id} className={cn("h-1 w-1 rounded-full sm:h-1.5 sm:w-1.5", lessonDot[tone])} />
-                    ))}
+                  <span className={calendarDayNumberClass({ selected: isSelected, today: isSameDay(day, today), outside: !inPeriod })}>
+                    {day.getDate()}
                   </span>
+                  <DayDots dots={(entriesByDate.get(date) ?? []).map(({ id, tone }) => ({ id, className: lessonDot[tone] }))} />
                 </button>
               );
             })}

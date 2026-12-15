@@ -216,6 +216,8 @@ export const translations = {
     confirmCancelBookingStudent: "Вы уверены, что хотите отменить запись?",
     confirmCancelBookingStudentDescription: "Это действие нельзя отменить. Вам придется записаться заново.",
     yes: "Да",
+    lessonCancel: "Отменить занятие",
+    lessonCancelConfirm: "Точно отменить занятие?",
     no: "Нет",
     
     // Account Tab
@@ -1038,6 +1040,8 @@ export const translations = {
     confirmCancelBookingStudent: "Жазылуды болдырмағыңыз келетініне сенімдісіз бе?",
     confirmCancelBookingStudentDescription: "Бұл әрекетті қайтару мүмкін емес. Қайтадан жазылуға тура келеді.",
     yes: "Иә",
+    lessonCancel: "Сабақты болдырмау",
+    lessonCancelConfirm: "Сабақты шынымен болдырмау керек пе?",
     no: "Жоқ",
     
     // Account Tab
