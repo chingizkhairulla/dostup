@@ -223,13 +223,6 @@ function MaterialsTab() {
                     }).format(new Date(material.available_at!))}
                   </span>
                 )}
-                {viewer && (
-                  <BookmarkStars
-                    viewerType="student"
-                    state={bookmark}
-                    onToggleMine={() => toggleBookmark.mutate({ materialId: material.id, existingId: bookmark?.mine?.id ?? null })}
-                  />
-                )}
                 {download ? (
                   <a href={download} download className={materialActionClass} aria-label={t("materialsDownload")} title={t("materialsDownload")}>
                     <Download className="h-4 w-4" />
@@ -261,6 +254,14 @@ function MaterialsTab() {
                   >
                     <Copy className="h-4 w-4" />
                   </button>
+                )}
+                {/* The star comes last, after «Скачать» / «Скопировать». */}
+                {viewer && (
+                  <BookmarkStars
+                    viewerType="student"
+                    state={bookmark}
+                    onToggleMine={() => toggleBookmark.mutate({ materialId: material.id, existingId: bookmark?.mine?.id ?? null })}
+                  />
                 )}
               </Card>
             );

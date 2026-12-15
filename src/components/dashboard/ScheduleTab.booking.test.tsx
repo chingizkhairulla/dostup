@@ -87,3 +87,38 @@ it("books one slot, disables alternatives in the same interval, and opens read-o
   expect(within(details).queryByRole("textbox")).not.toBeInTheDocument();
   expect(fixtures.book).toHaveBeenCalledTimes(1);
 });
+
+// Ticket: booking takes one tap, for a single slot and for a group of slots at the same time.
+const renderTab = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><LanguageProvider><ScheduleTab /></LanguageProvider></QueryClientProvider>);
+};
+
+it("books a single slot with one tap", async () => {
+  renderTab();
+  // One product shown: its slot is signed with the seller's name.
+  fireEvent.click(await screen.findByRole("button", { name: /Записаться.*Анна К\./ }));
+
+  await waitFor(() => expect(fixtures.book).toHaveBeenCalledWith("slot-1", "schedule-1"));
+  expect(fixtures.book).toHaveBeenCalledTimes(1);
+});
+
+it("books a group's only free slot with one tap, without opening the list", async () => {
+  fixtures.slots = fixtures.slots.map((slot) => slot.id === "slot-1" ? { ...slot, booked_count: 1 } : slot);
+  renderTab();
+  fireEvent.click(await screen.findByRole("button", { name: "Все продукты" }));
+  fireEvent.click(screen.getByRole("button", { name: /1 свободный слот/ }));
+
+  await waitFor(() => expect(fixtures.book).toHaveBeenCalledWith("slot-2", "schedule-2"));
+  expect(fixtures.book).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("still opens the list when the group has several free slots to choose from", async () => {
+  renderTab();
+  fireEvent.click(await screen.findByRole("button", { name: "Все продукты" }));
+  fireEvent.click(screen.getByRole("button", { name: /2 свободных слота/ }));
+
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(fixtures.book).not.toHaveBeenCalled();
+});

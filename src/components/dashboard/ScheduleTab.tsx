@@ -385,13 +385,17 @@ const ScheduleTab = () => {
                   // A single slot at this time is shown as is: one tap books it.
                   if (group.length === 1) return renderSlot(group[0]);
                   const booked = group.some((entry) => entry.isMine);
-                  const free = group.filter((entry) => entry.available).length;
+                  const freeEntries = group.filter((entry) => entry.available);
+                  const free = freeEntries.length;
+                  // One tap books: with a single free slot there is nothing to choose, so the list
+                  // opens only when there is a choice or a booking to look at.
+                  const onlyFree = !booked && free === 1 ? freeEntries[0] : null;
                   const plural = new Intl.PluralRules(language).select(free);
                   const description = booked ? t("scheduleRecordedOnOne") : group.every((entry) => entry.past) ? t("schedulePast")
                     : t(plural === "one" ? "scheduleSlotsOne" : plural === "few" ? "scheduleSlotsFew" : "scheduleSlotsMany").replace("{count}", String(free));
                   return (
                     <button key={key} type="button" className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-border px-3 py-3 text-left text-sm transition-colors hover:bg-primary/10"
-                      onClick={() => setOpenedGroup({ date, key })}>
+                      onClick={() => (onlyFree ? void book(onlyFree) : setOpenedGroup({ date, key }))}>
                       <span className="font-semibold tabular-nums">{group[0].formatted.timeRange}</span>
                       <span aria-hidden="true">·</span>
                       <span className={booked ? "text-green-700 dark:text-green-400" : "text-muted-foreground"}>{description}</span>
