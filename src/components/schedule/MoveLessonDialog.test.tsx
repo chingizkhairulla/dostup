@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { invokeApi } from "@/lib/sessionApi";
@@ -46,24 +46,58 @@ describe("Move lesson dialog", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("shows the original time without Done and gives free and busy times different outlines", async () => {
-    vi.mocked(invokeApi).mockResolvedValue({ ...context, busy: [slotInterval(date, "11:30", "12:30")] });
+  // Mockup «Перенос уроков», step 0: nothing changed yet, the same time, a gray «Готово».
+  it("opens on the lesson's time with a gray Done and no colour", async () => {
+    vi.mocked(invokeApi).mockResolvedValue(context);
     openMoveDialog();
 
-    expect(screen.getByRole("button", { name: "10:00" })).toHaveClass("border-border");
-    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(screen.getByTestId("move-time")).toHaveAttribute("data-tone", "neutral");
+    expect(screen.getByRole("button", { name: "10:00" })).toBeVisible();
+  });
+
+  // Ticket: «Загрузка» in place of «Готово» made every change wait. The day is loaded once,
+  // when the window opens, and each change is checked on the spot.
+  it("loads the day when it opens and checks each change at once, never showing Loading", async () => {
+    vi.mocked(invokeApi).mockResolvedValue({ ...context, busy: [slotInterval(date, "11:30", "12:30")] });
+    openMoveDialog();
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(invokeApi).mock.calls[0][1]).toMatchObject({ action: "move_context", slotId: "slot" });
 
     fireEvent.click(screen.getByRole("button", { name: "+30 min" }));
-    expect(await screen.findByRole("button", { name: "Done" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "10:30" })).toHaveClass("border-green-600/60");
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(screen.getByTestId("move-time")).toHaveAttribute("data-tone", "free");
+    expect(screen.queryByText(/Loading/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "+1 hour" }));
-    expect(await screen.findByRole("button", { name: "Busy" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "11:00" })).toHaveClass("border-red-500/70");
+    expect(screen.getByRole("button", { name: "Busy" })).toBeDisabled();
+    expect(screen.getByTestId("move-time")).toHaveAttribute("data-tone", "busy");
 
     fireEvent.click(screen.getByRole("button", { name: "+1 hour" }));
-    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "10:00" })).toHaveClass("border-border");
+    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(screen.getByTestId("move-time")).toHaveAttribute("data-tone", "neutral");
+    // One load for the whole day: the changes above asked the server nothing.
+    expect(invokeApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a gray Done, not Loading, while the day is still on its way", async () => {
+    vi.mocked(invokeApi).mockReturnValue(new Promise(() => {}));
+    openMoveDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "+30 min" }));
+    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(screen.queryByText(/Loading/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("lights the chosen shift light orange", async () => {
+    vi.mocked(invokeApi).mockResolvedValue(context);
+    openMoveDialog();
+    const shift = screen.getByRole("button", { name: "+30 min" });
+
+    fireEvent.click(shift);
+    expect(shift).toHaveAttribute("aria-pressed", "true");
+    expect(shift).toHaveClass("bg-primary/10", "text-primary");
   });
 
   it("renders the empty day and shows the next day's free slot when navigating", async () => {

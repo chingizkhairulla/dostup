@@ -124,7 +124,9 @@ export default function MoveLessonDialog({
   const candidateDay = candidate ? dayStartOf(candidate.start, offset) : null;
   const changed = !!candidate && !!original &&
     (candidate.start !== original.start || candidate.end !== original.end);
-  const context = useMoveContext(changed ? target : null, creds, candidateDay);
+  // The day is loaded as soon as the window opens, so each +/- or picked time is checked on the
+  // spot instead of waiting for the server (the server checks again on «Готово»).
+  const context = useMoveContext(target, creds, candidateDay);
 
   const status = useMemo(() => {
     if (!candidate || !original) return "same";
@@ -186,13 +188,15 @@ export default function MoveLessonDialog({
           : t("moveOnDate").replace("{date}", label);
   }
 
+  const tone = status === "free" || status === "busy" ? status : "neutral";
   const rangeTone = {
-    free: "bg-green-500/10 text-green-700 dark:text-green-400",
-    busy: "bg-red-500/10 text-red-700 dark:text-red-400",
-  };
+    free: "bg-green-50 dark:bg-green-950/30",
+    busy: "bg-red-50 dark:bg-red-950/30",
+    neutral: "bg-muted/70",
+  }[tone];
   const timeButton = cn(
-    "rounded-lg border bg-background px-2 py-1 text-foreground transition-colors hover:bg-muted sm:px-3",
-    status === "free" ? "border-green-600/60" : status === "busy" ? "border-red-500/70" : "border-border",
+    "min-w-[5.5rem] rounded-lg border-2 bg-background bg-clip-padding px-3 py-1 text-center text-foreground transition-colors hover:bg-muted/60",
+    tone === "free" ? "border-green-600 dark:border-green-500" : tone === "busy" ? "border-red-500" : "border-transparent",
   );
 
   const setStart = (time: string) => {
@@ -214,8 +218,10 @@ export default function MoveLessonDialog({
     return d === 60 ? `${sign}${t("moveHour").replace("{n}", "1")}` : `${sign}${t("moveMinutes").replace("{n}", String(d))}`;
   };
 
-  const pillBase = "h-8 px-3 rounded-lg text-sm font-medium transition-colors";
-  const idle = "bg-card text-muted-foreground hover:bg-muted hover:text-foreground";
+  // A gray, disabled «Готово» until there is a free new time: the same time (step 0) or a day
+  // still loading. No «Загрузка»: the button stays where it is.
+  const doneButton = "h-10 px-6 rounded-xl text-sm font-semibold transition-transform";
+  const grayButton = cn(doneButton, "bg-muted text-muted-foreground");
 
   return (
     <>
@@ -223,21 +229,22 @@ export default function MoveLessonDialog({
         <DialogContent
           hideCloseButton
           aria-describedby={undefined}
-          overlayClassName="bg-black/60"
-          className="w-[calc(100%-2rem)] max-w-sm rounded-2xl p-5 gap-5"
+          overlayClassName="bg-black/25"
+          className="w-[calc(100%-2rem)] max-w-md rounded-2xl p-5 gap-5 shadow-xl sm:p-6"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <DialogTitle className="text-lg font-semibold">{t("rescheduleLesson")}</DialogTitle>
-            <div className="flex rounded-lg border border-border p-0.5 text-xs">
+            <div className="inline-flex rounded-full bg-muted p-0.5 text-xs">
               {[false, true].map((isBack) => (
                 <button
                   key={String(isBack)}
                   type="button"
+                  aria-pressed={back === isBack}
                   onClick={() => setBack(isBack)}
                   className={cn(
-                    "h-6 px-2 rounded-md font-medium transition-colors",
-                    back === isBack ? "bg-primary/10 text-primary" : idle,
+                    "h-7 px-3 rounded-full font-semibold transition-colors",
+                    back === isBack ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {isBack ? t("moveBack") : t("moveForward")}
@@ -246,19 +253,22 @@ export default function MoveLessonDialog({
             </div>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             {DELTAS.map((d) => {
               const disabled = back && base.start - d <= nowMinutes();
+              const active = delta === d;
               return (
                 <button
                   key={d}
                   type="button"
                   disabled={disabled}
-                  onClick={() => setDelta(delta === d ? null : d)}
+                  aria-pressed={active}
+                  onClick={() => setDelta(active ? null : d)}
                   className={cn(
-                    pillBase,
-                    "flex-1 border border-border",
-                    delta === d ? "bg-muted text-foreground" : idle,
+                    "h-9 px-4 rounded-full border bg-clip-padding text-sm font-semibold transition-colors",
+                    active
+                      ? "border-primary/30 bg-primary/10 text-primary"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
                     disabled && "opacity-40 pointer-events-none",
                   )}
                 >
@@ -268,12 +278,13 @@ export default function MoveLessonDialog({
             })}
           </div>
 
-          <div className="flex flex-col items-center gap-1">
+          <div className="flex flex-col items-center gap-1.5">
             {dayLine && <span className="text-xs text-muted-foreground">{dayLine}</span>}
-            <div className={cn(
-              "flex items-center gap-2 rounded-xl p-1 text-2xl font-semibold tabular-nums",
-              status === "free" || status === "busy" ? rangeTone[status] : "bg-muted/50",
-            )}>
+            <div
+              data-testid="move-time"
+              data-tone={tone}
+              className={cn("flex items-center gap-2 rounded-xl p-1.5 text-2xl font-bold tabular-nums transition-colors", rangeTone)}
+            >
               <HourMinutePicker
                 value={startLocal.time}
                 onChange={setStart}
@@ -283,7 +294,7 @@ export default function MoveLessonDialog({
                   {startLocal.time}
                 </button>
               </HourMinutePicker>
-              <span>–</span>
+              <span className="text-muted-foreground">–</span>
               <HourMinutePicker value={endLocal.time} onChange={setEnd}>
                 <button type="button" className={timeButton}>
                   {endLocal.time}
@@ -296,12 +307,12 @@ export default function MoveLessonDialog({
             <button
               type="button"
               onClick={() => setSuggestionsOpen(true)}
-              className="h-9 px-3 rounded-lg border border-border bg-card text-sm font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary hover:border-primary/40"
+              className="h-10 px-4 rounded-xl border border-border bg-background bg-clip-padding text-sm font-semibold text-foreground transition-colors hover:bg-primary/10 hover:text-primary hover:border-primary/40"
             >
               {t("moveOtherTime")}
             </button>
             {status === "busy" ? (
-              <button type="button" disabled className="h-9 px-4 rounded-lg bg-muted text-sm font-semibold text-muted-foreground">
+              <button type="button" disabled className={grayButton}>
                 {t("moveBusy")}
               </button>
             ) : status === "free" ? (
@@ -309,12 +320,10 @@ export default function MoveLessonDialog({
                 type="button"
                 disabled={move.isPending}
                 onClick={() => move.mutate(candidate)}
-                className="h-9 px-4 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-transform hover:scale-105 disabled:opacity-60"
+                className={cn(doneButton, "bg-primary text-primary-foreground hover:scale-105 disabled:opacity-60 disabled:hover:scale-100")}
               >
                 {t("moveDone")}
               </button>
-            ) : status === "pending" ? (
-              <span role="status" className="text-xs text-muted-foreground">{t("loading")}</span>
             ) : status === "error" ? (
               <button
                 type="button"
@@ -324,7 +333,11 @@ export default function MoveLessonDialog({
               >
                 {t("moveRetry")}
               </button>
-            ) : null}
+            ) : (
+              <button type="button" disabled className={grayButton}>
+                {t("moveDone")}
+              </button>
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -400,8 +413,8 @@ function MoveSuggestionsDialog({
       <DialogContent
         hideCloseButton
         aria-describedby={undefined}
-        overlayClassName="bg-transparent backdrop-blur-[2px]"
-        className="w-[calc(100%-2rem)] max-w-md rounded-2xl p-5 gap-4"
+        overlayClassName="bg-background/30 backdrop-blur-[3px]"
+        className="w-[calc(100%-2rem)] max-w-md rounded-2xl p-5 gap-4 shadow-xl"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <DialogTitle className="sr-only">{t("moveOtherTime")}</DialogTitle>
@@ -411,18 +424,18 @@ function MoveSuggestionsDialog({
             aria-label={t("movePrevDay")}
             disabled={day <= today}
             onClick={() => setDay(day - 1440)}
-            className="h-8 w-8 flex items-center justify-center rounded-lg text-foreground hover:bg-muted transition-colors disabled:text-muted-foreground/40 disabled:hover:bg-transparent"
+            className="h-9 w-9 flex items-center justify-center rounded-full border border-border bg-background bg-clip-padding text-foreground hover:bg-muted transition-colors disabled:text-muted-foreground/40 disabled:hover:bg-background"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="min-w-[8rem] text-center text-base font-semibold">{title}</span>
+          <span className="h-9 min-w-[7rem] px-4 flex items-center justify-center rounded-full border border-border bg-background bg-clip-padding text-sm font-semibold">{title}</span>
           <button
             type="button"
             aria-label={t("moveNextDay")}
             onClick={() => setDay(day + 1440)}
-            className="h-8 w-8 flex items-center justify-center rounded-lg text-foreground hover:bg-muted transition-colors"
+            className="h-9 w-9 flex items-center justify-center rounded-full border border-border bg-background bg-clip-padding text-foreground hover:bg-muted transition-colors"
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
@@ -445,12 +458,12 @@ function MoveSuggestionsDialog({
                   key={`${s.start}-${s.end}`}
                   type="button"
                   onClick={() => onPick(s)}
-                  className="flex flex-col items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                  className="flex min-w-[7.5rem] flex-col items-center justify-center rounded-xl border border-border bg-background bg-clip-padding px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/10 hover:border-primary/40"
                 >
                   <span className="tabular-nums">
                     {fromInstant(s.start, offset).time} – {fromInstant(s.end, offset).time}
                   </span>
-                  {s.slotId && <span className="text-[10px] font-normal text-muted-foreground">{t("moveFreeSlot")}</span>}
+                  {s.slotId && <span className="text-[11px] font-normal text-muted-foreground">{t("moveFreeSlot")}</span>}
                 </button>
               ))}
             </div>
