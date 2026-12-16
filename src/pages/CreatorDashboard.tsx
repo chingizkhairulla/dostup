@@ -8,6 +8,7 @@ import CreatorNotificationsTab from "@/components/creator/CreatorNotificationsTa
 import CreatorAccountTab from "@/components/creator/CreatorAccountTab";
 import CreatorMessagesTab from "@/components/creator/CreatorMessagesTab";
 import CreatorMobileNav from "@/components/layout/CreatorMobileNav";
+import PushPermissionCard from "@/components/notifications/PushPermissionCard";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import CreatorMaterialsTab from "@/components/creator/CreatorMaterialsTab";
 import { useCreatorPendingPurchases } from "@/components/creator/CreatorPendingPayments";
@@ -334,6 +335,7 @@ const CreatorDashboard = () => {
           />
         }
       >
+        <PushPermissionCard userId={creatorName || undefined} role="creator" />
         <CreatorNotificationsTab
           creatorName={creatorName}
           lastViewedAt={lastViewedAt}

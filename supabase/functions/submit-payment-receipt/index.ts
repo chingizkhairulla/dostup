@@ -171,7 +171,12 @@ Deno.serve(async (req) => {
     })
 
     if (decision === 'manual_review') {
-      await notifySellerAboutReceipt(purchase.id, product?.title ?? null, Number(purchase.amount))
+      await notifySellerAboutReceipt(
+        (product as { creator_account_id?: string | null }).creator_account_id ?? null,
+        purchase.id,
+        product?.title ?? null,
+        Number(purchase.amount),
+      )
     }
 
     const submission = await latestSubmissionForPurchase(supabase, purchase.id)
@@ -291,7 +296,8 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 }
 
 /** Пуш продавцу: «Новая покупка!» — по клику открывается раздел «Пользователи». */
-async function notifySellerAboutReceipt(purchaseId: string, productTitle: string | null, amount: number) {
+async function notifySellerAboutReceipt(creatorAccountId: string | null, purchaseId: string, productTitle: string | null, amount: number) {
+  if (!creatorAccountId) return
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -305,6 +311,7 @@ async function notifySellerAboutReceipt(purchaseId: string, productTitle: string
       },
       body: JSON.stringify({
         targetRole: 'creator',
+        creatorAccountId,
         title: 'Новая покупка!',
         body: `После проверки оплаты, откройте доступ.${productPart} · ${amount}₸`,
         data: { type: 'payment', purchaseId },

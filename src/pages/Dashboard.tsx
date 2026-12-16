@@ -9,6 +9,7 @@ import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
 import { HeaderAccountControl, HeaderNotificationsButton, HeaderSupportButton } from "@/components/layout/HeaderControls";
 import NotificationsTab from "@/components/dashboard/NotificationsTab";
+import PushPermissionCard from "@/components/notifications/PushPermissionCard";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import HomeTab from "@/components/dashboard/HomeTab";
 import MessagesTab from "@/components/dashboard/MessagesTab";
@@ -284,6 +285,7 @@ const Dashboard = () => {
         onOpenChange={setNotificationsOpen}
         mobileNav={<BuyerMobileNav onNavigate={closeOverlays} />}
       >
+        <PushPermissionCard userId={user.id || undefined} role="student" />
         <NotificationsTab
           lastViewedAt={lastViewedAt}
           purchasedProductIds={purchasedProductIds}

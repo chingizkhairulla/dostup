@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { addressTokens, creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -122,7 +123,7 @@ async function getAccessToken(): Promise<string> {
 
 /**
  * Send FCM notification to a user by user_id and role.
- * For creators (no user_id), pass userId=null to match by role only.
+ * For creators, userId is the seller's account id.
  */
 async function sendFCMToUser(
   supabase: any,
@@ -138,14 +139,12 @@ async function sendFCMToUser(
     return 0;
   }
 
-  let query = supabase
-    .from("push_tokens")
-    .select("id, fcm_token")
-    .eq("user_role", userRole);
-
-  if (userId) {
-    query = query.eq("user_id", userId);
-  }
+  const query = addressTokens(
+    supabase.from("push_tokens").select("id, fcm_token").eq("user_role", userRole),
+    userId,
+    userRole,
+  );
+  if (!query) return 0;
 
   const { data: tokens, error } = await query;
 
@@ -280,10 +279,10 @@ serve(async (req) => {
         totalSent += sent;
       }
 
-      // 2. Notify creator — no user_id, match by role only
+      // 2. Notify the seller who owns the product
       const sent = await sendFCMToUser(
         supabase,
-        null,
+        await creatorAccountForSchedule(supabase, booking.schedule?.id),
         "creator",
         title,
         description,
@@ -362,10 +361,10 @@ serve(async (req) => {
         }
       }
 
-      // 2. Notify creator — by role only
+      // 2. Notify the seller who owns the product
       const sent = await sendFCMToUser(
         supabase,
-        null,
+        await creatorAccountForSchedule(supabase, cancellation.schedule_id),
         "creator",
         title,
         description,

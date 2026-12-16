@@ -197,9 +197,8 @@ export async function notify(
     params: input.params ?? {},
   })
   if (error) console.error('notification insert failed', error)
-  // Seller push tokens carry no account id (a push to "creator" reaches every seller), so
-  // sellers get the notification in the app only; buyers also get a push.
-  if (!to.buyerProfileId) return
+  // A push too, to that person's own devices only (a seller by account).
+  if (!to.buyerProfileId && !to.creatorAccountId) return
   try {
     const url = Deno.env.get('SUPABASE_URL')
     const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -208,7 +207,9 @@ export async function notify(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        userId: to.buyerProfileId,
+        ...(to.buyerProfileId
+          ? { userId: to.buyerProfileId }
+          : { creatorAccountId: to.creatorAccountId, targetRole: 'creator' }),
         title: input.title,
         body: input.body ?? '',
         data: { type: input.kind, productId: input.productId ?? '' },
