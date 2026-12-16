@@ -1,5 +1,6 @@
 import { getServiceKey } from '../_shared/keys.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
     const { data: account } = await supabase
       .from('creator_accounts')
       .select('id, login')
-      .ilike('login', creatorName)
+      .ilike('login', escapeIlike(creatorName))
       .maybeSingle()
     if (!account) return json({ error: 'Unauthorized' }, 401)
 

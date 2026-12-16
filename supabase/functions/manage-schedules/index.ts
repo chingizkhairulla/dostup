@@ -9,6 +9,7 @@ import {
   forbidden,
 } from '../_shared/session.ts'
 import { buyerScheduleScope, buyerUsableScheduleIds } from '../_shared/subscription.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 async function ownsSchedule(supabase: ReturnType<typeof serviceClient>, caller: Awaited<ReturnType<typeof resolveCaller>>, scheduleId: string) {
   if (!caller) return false
@@ -33,7 +34,7 @@ Deno.serve(async (req) => {
         const { data } = await supabase
           .from('product_teachers')
           .select('product_id')
-          .ilike('teacher_name', caller.name)
+          .ilike('teacher_name', escapeIlike(caller.name))
         return (data ?? []).map((r: { product_id: string }) => r.product_id)
       }
       return []

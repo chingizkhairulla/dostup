@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
+  escapeIlike,
   findOrCreateProfile,
   issueAppSession,
   issueOnboardingSession,
@@ -139,7 +140,7 @@ serve(async (req) => {
         const { data: acc } = await supabase
           .from('creator_accounts')
           .select('profile_id, auth_user_id, display_name, account_type')
-          .ilike('login', session.creator_name)
+          .ilike('login', escapeIlike(session.creator_name))
           .maybeSingle()
         if (acc?.profile_id) {
           profileId = acc.profile_id
