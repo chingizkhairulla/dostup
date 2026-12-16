@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { escapeIlike } from '../_shared/profiles.ts'
 import { presignPut } from '../_shared/s3.ts'
 
 const corsHeaders = {
@@ -28,7 +29,6 @@ Deno.serve(async (req) => {
     const contentType = req.headers.get('content-type') || ''
 
     let productId = ''
-    let creatorName = ''
     let creatorToken = ''
     let kind: 'image' | 'video' | 'file' = 'image'
     let fileName = ''
@@ -39,7 +39,6 @@ Deno.serve(async (req) => {
     if (urlAction === 'stream_s3' || req.headers.get('x-upload-mode') === 'stream_s3') {
       action = 'stream_s3'
       productId = url.searchParams.get('productId') || req.headers.get('x-product-id') || ''
-      creatorName = url.searchParams.get('creatorName') || req.headers.get('x-creator-name') || ''
       creatorToken = url.searchParams.get('token') || req.headers.get('x-creator-token') || ''
       kind = (url.searchParams.get('kind') as any) || 'video'
       fileName = url.searchParams.get('fileName') || 'video.mp4'
@@ -48,7 +47,6 @@ Deno.serve(async (req) => {
       const formData = await req.formData()
       file = formData.get('file') as File | null
       productId = String(formData.get('productId') || '')
-      creatorName = String(formData.get('creatorName') || '')
       creatorToken = String(formData.get('creatorToken') || '')
       kind = (formData.get('kind') as any) || 'image'
       fileName = file?.name || ''
@@ -58,20 +56,10 @@ Deno.serve(async (req) => {
       const body = await req.json().catch(() => ({}))
       action = String(body.action || 'get_upload_url')
       productId = String(body.productId || '')
-      creatorName = String(body.creatorName || '')
       creatorToken = String(body.creatorToken || body.token || '')
       kind = (body.kind as any) || 'image'
       fileName = String(body.fileName || (kind === 'video' ? 'video.mp4' : 'cover.jpg'))
       fileType = String(body.fileType || (kind === 'video' ? 'video/mp4' : 'image/jpeg'))
-    }
-
-    if (action === 'set_s3_cors') {
-      const { setBucketCors } = await import('../_shared/s3.ts')
-      const result = await setBucketCors()
-      if (!result.ok) {
-        return json({ error: `PutBucketCors failed (${result.status}): ${result.text}` }, 500)
-      }
-      return json({ success: true, message: 'CORS configured on S3 bucket' })
     }
 
     if (!creatorToken) {
@@ -99,12 +87,11 @@ Deno.serve(async (req) => {
         .maybeSingle()
       if (acc) account = acc
     }
-    if (!account && (creatorName || session.creator_name)) {
-      const nameToMatch = creatorName || session.creator_name
+    if (!account && session.creator_name) {
       const { data: acc } = await supabase
         .from('creator_accounts')
         .select('id, login')
-        .ilike('login', nameToMatch)
+        .ilike('login', escapeIlike(session.creator_name))
         .maybeSingle()
       if (acc) account = acc
     }
