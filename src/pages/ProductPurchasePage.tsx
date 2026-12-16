@@ -19,6 +19,7 @@ import { formatPriceTenge } from "@/lib/catalog";
 import ReceiptUploadCard, { ReceiptSubmission } from "@/components/checkout/ReceiptUploadCard";
 import { cn } from "@/lib/utils";
 import { resolvePaymentMethods, formatCardNumber } from "@/lib/paymentMethods";
+import { openLink } from "@/lib/safeLink";
 
 function getOptionDisplay(opt: any) {
   const priceStr = formatPriceTenge(Number(opt.price));
@@ -235,7 +236,7 @@ const ProductPurchasePage = () => {
 
   const handleKaspiPayment = () => {
     if (!activeKaspiLink) return;
-    window.open(activeKaspiLink, "_blank");
+    openLink(activeKaspiLink);
   };
 
   const copyToClipboard = async (value: string, successKey: "kaspiPhoneCopied" | "cardNumberCopied") => {

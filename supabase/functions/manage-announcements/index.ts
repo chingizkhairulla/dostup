@@ -1,5 +1,7 @@
 import { getServiceKey } from '../_shared/keys.ts'
+import { isAllowedLink } from '../_shared/links.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
     const { data: account } = await supabase
       .from('creator_accounts')
       .select('id, login')
-      .ilike('login', creatorName)
+      .ilike('login', escapeIlike(creatorName))
       .maybeSingle()
     if (!account) return json({ error: 'Unauthorized' }, 401)
 
@@ -103,6 +105,7 @@ Deno.serve(async (req) => {
 
     if (action === 'set_group_link') {
       if (!productId) return json({ error: 'Bad input' }, 400)
+      if (!isAllowedLink(groupLinkUrl)) return json({ error: 'Invalid link' }, 400)
       if (!(await ensureOwnsProduct(productId))) return json({ error: 'Forbidden' }, 403)
       const { error } = await supabase
         .from('products')

@@ -1,6 +1,7 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import {
   PROFILE_COLUMNS,
+  escapeIlike,
   isDisplayNameTaken,
   issueAppSession,
   listProfiles,
@@ -84,7 +85,7 @@ async function resolveAuthUserId(
         const { data: acc } = await supabase
           .from('creator_accounts')
           .select('auth_user_id, profile_id')
-          .ilike('login', session.creator_name)
+          .ilike('login', escapeIlike(session.creator_name))
           .maybeSingle()
         if (acc?.auth_user_id) return acc.auth_user_id
         if (acc?.profile_id) {

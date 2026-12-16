@@ -21,6 +21,7 @@ import {
 } from "@/hooks/useMaterialBookmarks";
 import { rememberLastOpenedMaterial, touchRecentProduct } from "@/lib/buyerActivity";
 import { isMaterialFile } from "@/lib/materialStorage";
+import { openLink } from "@/lib/safeLink";
 
 const getIcon = (type: string) => {
   switch (type) {
@@ -520,7 +521,7 @@ const MaterialsTab = () => {
                 variant="ghost" 
                 size="icon" 
                 className="flex-shrink-0"
-                onClick={() => window.open(material.file_url!, "_blank")}
+                onClick={() => openLink(material.file_url)}
               >
                 <ExternalLink className="w-5 h-5" />
               </Button>
@@ -531,7 +532,7 @@ const MaterialsTab = () => {
                 variant="ghost" 
                 size="icon" 
                 className="flex-shrink-0"
-                onClick={() => window.open(material.file_url!, "_blank")}
+                onClick={() => openLink(material.file_url)}
               >
                 <ExternalLink className="w-5 h-5" />
               </Button>

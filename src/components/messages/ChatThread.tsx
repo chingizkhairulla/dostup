@@ -42,6 +42,7 @@ import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { cn } from "@/lib/utils";
+import { safeHref } from "@/lib/safeLink";
 
 export interface ChatMessage {
   id: string;
@@ -692,7 +693,7 @@ const MessageAttachment = ({
   }
   return (
     <a
-      href={attachment.url}
+      href={safeHref(attachment.url)}
       target="_blank"
       rel="noopener noreferrer"
       className={cn(

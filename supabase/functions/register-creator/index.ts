@@ -2,6 +2,7 @@ import { getServiceKey } from '../_shared/keys.ts'
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { hashPassword } from '../_shared/password.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -58,7 +59,7 @@ serve(async (req) => {
     const { data: existing } = await supabase
       .from('creator_accounts')
       .select('id')
-      .ilike('login', trimmedLogin)
+      .ilike('login', escapeIlike(trimmedLogin))
       .maybeSingle()
 
     if (existing) {

@@ -8,6 +8,7 @@ import { ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
+import { openLink, safeHref } from "@/lib/safeLink";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import CancellationReasonDialog from "@/components/CancellationReasonDialog";
 import StudentRescheduleDialog from "@/components/StudentRescheduleDialog";
@@ -463,7 +464,7 @@ const ScheduleTab = () => {
                       onClick={(e) => {
                         e.stopPropagation();
                         if (booking.time_slot?.lesson_link) {
-                          window.open(booking.time_slot.lesson_link, "_blank");
+                          openLink(booking.time_slot.lesson_link);
                         }
                       }}
                       className="text-muted-foreground hover:text-primary hover:bg-primary/10"
@@ -527,7 +528,7 @@ const ScheduleTab = () => {
                       </Button>
                     </div>
                     <a 
-                      href={booking.time_slot.lesson_link} 
+                      href={safeHref(booking.time_slot.lesson_link)} 
                       target="_blank" 
                       rel="noopener noreferrer"
                       className="text-blue-600 dark:text-blue-400 hover:underline text-sm break-all"
