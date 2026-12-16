@@ -1,3 +1,4 @@
+import { getServiceKey } from '../_shared/keys.ts'
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { constantTimeCompare, verifyPassword } from '../_shared/password.ts'
@@ -50,7 +51,7 @@ serve(async (req) => {
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+      getServiceKey()
     )
 
     const trimmedName = creatorName.trim()
