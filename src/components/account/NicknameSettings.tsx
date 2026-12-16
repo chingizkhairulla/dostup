@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,29 +10,16 @@ import { invokeApi } from "@/lib/sessionApi";
 /** One nickname per person: the same field for buyer and seller profiles. */
 const NicknameSettings = () => {
   const { t, language } = useLanguage();
-  const [current, setCurrent] = useState<string | null>(null);
-  const [value, setValue] = useState("");
+  const { nickname: current, setNickname } = useSimpleAuth();
+  const [value, setValue] = useState(current ?? "");
   const [ok, setOk] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
+  // Every opening starts from the saved nickname (an unsaved edit is dropped).
   useEffect(() => {
-    let active = true;
-    invokeApi<{ nickname?: string | null }>("manage-profile", {
-      action: "get_handle",
-      profileId: localStorage.getItem("profile_id"),
-      token: localStorage.getItem("creator_token") || "",
-    })
-      .then((data) => {
-        if (!active || !data.nickname) return;
-        setCurrent(data.nickname);
-        setValue(data.nickname);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
+    setValue(current ?? "");
+  }, [current]);
 
   const save = async () => {
     setSaving(true);
@@ -43,7 +31,7 @@ const NicknameSettings = () => {
         profileId: localStorage.getItem("profile_id"),
         token: localStorage.getItem("creator_token") || "",
       });
-      setCurrent(value);
+      setNickname(value);
       toast.success(t("nicknameSaved"));
     } catch (err: unknown) {
       if ((err as Error)?.message?.includes("nickname_taken")) setServerError(t("nicknameTaken"));

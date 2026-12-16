@@ -12,6 +12,13 @@ describe("nicknameError", () => {
     expect(nicknameError(".ivan")).toBe("nicknameDots");
     expect(nicknameError("ivan.")).toBe("nicknameDots");
     expect(nicknameError("iv..an")).toBe("nicknameDots");
+    expect(nicknameError("_ivan")).toBe("nicknameDots");
+    expect(nicknameError("ivan_")).toBe("nicknameDots");
+    expect(nicknameError("iv__an")).toBe("nicknameDots");
+    expect(nicknameError("iv._an")).toBe("nicknameDots");
+    expect(nicknameError("___")).toBe("nicknameDots");
+    expect(nicknameError("._.")).toBe("nicknameDots");
+    expect(nicknameError("iv_an.ok")).toBeNull();
   });
 });
 

@@ -5,7 +5,6 @@ import {
   displayNameFrom,
   ensureCreatorAccount,
   isDisplayNameTaken,
-  isGoogleOAuthUser,
   listProfiles,
   normalizeEmail,
   parseOnboardingAuthUserId,
@@ -98,16 +97,14 @@ Deno.serve(async (req) => {
 
     const { data: userData } = await supabase.auth.admin.getUserById(authUserId)
     const email = normalizeEmail(userData?.user?.email) || ''
-    const buyerFallbackName = userData?.user && isGoogleOAuthUser(userData.user)
-      ? displayNameFrom(userData.user)
-      : ''
 
     const { data: created, error: insertError } = await supabase
       .from('profiles')
       .insert({
         auth_user_id: authUserId,
         type: profileType,
-        display_name: customName || buyerFallbackName,
+        // A buyer without a name starts with their nickname (DB trigger profiles_ensure_nickname).
+        display_name: customName,
         last_used_at: new Date().toISOString(),
       })
       .select(PROFILE_COLUMNS)

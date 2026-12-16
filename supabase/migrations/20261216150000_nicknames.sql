@@ -1,5 +1,5 @@
 -- Nicknames: one per person (auth user), shared by all of their profiles.
--- Rules: a-z 0-9 . _ ; 3–30 chars; no leading/trailing dot, no "..";
+-- Rules: a-z 0-9 . _ ; 3–30 chars; "." and "_" not at the start/end and never two in a row;
 -- reserved words cannot be taken. Uniqueness is enforced here, not only in the UI.
 
 CREATE OR REPLACE FUNCTION public.nickname_is_valid(p_nickname text)
@@ -11,7 +11,7 @@ SET search_path = public, pg_temp
 AS $$
   SELECT coalesce(
     p_nickname ~ '^[a-z0-9._]{3,30}$'
-    AND p_nickname !~ '(^\.|\.$|\.\.)'
+    AND p_nickname !~ '(^[._]|[._]$|[._]{2})'
     AND p_nickname NOT IN ('admin', 'administrator', 'support', 'help', 'dostup', 'moderator'),
     false
   )
@@ -51,10 +51,10 @@ DECLARE
   n int := 0;
 BEGIN
   base := regexp_replace(base, '[^a-z0-9._]', '', 'g');
-  base := regexp_replace(base, '\.{2,}', '.', 'g');
-  base := btrim(base, '.');
+  base := regexp_replace(base, '([._])[._]+', '\1', 'g');
+  base := btrim(base, '._');
   -- ponytail: 25 leaves room for up to 5 digits of suffix
-  base := rtrim(left(base, 25), '.');
+  base := rtrim(left(base, 25), '._');
   IF NOT public.nickname_is_valid(base) THEN
     base := 'user';
   END IF;
@@ -81,6 +81,7 @@ $$;
 
 -- Any profile that gets an auth user also gets that person's nickname
 -- (covers every path that creates or links a profile, not just onboarding).
+-- A buyer profile without a name starts with the nickname as its name.
 CREATE OR REPLACE FUNCTION public.profiles_ensure_nickname()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -88,13 +89,18 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
-  IF NEW.auth_user_id IS NOT NULL
-     AND NOT EXISTS (SELECT 1 FROM public.nicknames WHERE auth_user_id = NEW.auth_user_id) THEN
+  IF NEW.auth_user_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.nicknames WHERE auth_user_id = NEW.auth_user_id) THEN
     INSERT INTO public.nicknames (auth_user_id, nickname)
     SELECT u.id, public.suggest_nickname(u.email)
     FROM auth.users u
     WHERE u.id = NEW.auth_user_id
     ON CONFLICT (auth_user_id) DO NOTHING;
+  END IF;
+  IF NEW.type = 'buyer' AND btrim(coalesce(NEW.display_name, '')) = '' THEN
+    SELECT nickname INTO NEW.display_name FROM public.nicknames WHERE auth_user_id = NEW.auth_user_id;
   END IF;
   RETURN NEW;
 END;
@@ -102,7 +108,7 @@ $$;
 
 DROP TRIGGER IF EXISTS profiles_ensure_nickname ON public.profiles;
 CREATE TRIGGER profiles_ensure_nickname
-  AFTER INSERT OR UPDATE OF auth_user_id
+  BEFORE INSERT OR UPDATE OF auth_user_id
   ON public.profiles
   FOR EACH ROW
   EXECUTE FUNCTION public.profiles_ensure_nickname();
@@ -120,7 +126,27 @@ BEGIN
     INSERT INTO public.nicknames (auth_user_id, nickname)
     VALUES (u.id, public.suggest_nickname(u.email));
   END LOOP;
+
+  -- Nicknames given under older, looser rules ("_" at the edges, "._") get re-issued.
+  FOR u IN
+    SELECT n.auth_user_id AS id, au.email
+    FROM public.nicknames n
+    JOIN auth.users au ON au.id = n.auth_user_id
+    WHERE NOT public.nickname_is_valid(n.nickname)
+  LOOP
+    UPDATE public.nicknames
+    SET nickname = public.suggest_nickname(u.email), updated_at = now()
+    WHERE auth_user_id = u.id;
+  END LOOP;
 END $$;
+
+-- Buyer profiles without a real name (empty, or a leaked session string "buyer:<id>") get the nickname.
+UPDATE public.profiles p
+SET display_name = n.nickname
+FROM public.nicknames n
+WHERE n.auth_user_id = p.auth_user_id
+  AND p.type = 'buyer'
+  AND (btrim(coalesce(p.display_name, '')) = '' OR p.display_name LIKE 'buyer:%');
 
 REVOKE ALL ON FUNCTION public.nickname_is_valid(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.nickname_is_valid(text) TO anon, authenticated, service_role;

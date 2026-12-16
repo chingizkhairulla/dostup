@@ -107,6 +107,8 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
       return mockPaid;
     },
     enabled: !!creatorName,
+    // Same pace as «Ожидающие»: a decision made on another device shows up here by itself.
+    refetchInterval: 8000,
   });
 
   // Получить учителей для продуктов автора
@@ -170,7 +172,10 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
       purchaseId,
       mode,
     });
-    await queryClient.invalidateQueries({ queryKey: ["creator-purchases"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["creator-purchases"] }),
+      queryClient.invalidateQueries({ queryKey: ["creator-pending-purchases"] }),
+    ]);
   };
 
   // Мутация для изменения назначенного учителя

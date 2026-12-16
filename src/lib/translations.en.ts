@@ -51,7 +51,7 @@ export const englishTranslations = {
   nicknameLabel: "Nickname",
   nicknameChars: "Only Latin letters, digits, dot and underscore",
   nicknameShort: "At least 3 characters",
-  nicknameDots: "A dot can't be at the start, at the end or twice in a row",
+  nicknameDots: "A dot or underscore can't be at the start, at the end or twice in a row",
   nicknameTaken: "A profile with this nickname already exists",
   nicknameSaved: "Nickname saved",
   sellerPhotoOptional: "Profile photo (optional)",

@@ -287,7 +287,7 @@ export const AccountSettingsView = ({
                         }}
                         placeholder={t("profileName")}
                         maxLength={100}
-                        className={cn("rounded-xl max-w-sm", nameError && "border-destructive focus-visible:ring-destructive")}
+                        className={cn("rounded-xl max-w-sm focus-visible:ring-offset-0", nameError && "border-destructive focus-visible:ring-destructive")}
                       />
                       {nameInput.trim() !== displayName && nameInput.trim().length > 0 && (
                         <Button
@@ -506,7 +506,7 @@ export const AccountSettingsView = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t("searchSettings")}
-                className="pl-9 pr-8 h-9 text-sm rounded-xl bg-muted/40 border-border/70"
+                className="pl-9 pr-8 h-9 text-sm rounded-xl bg-muted/40 border-border/70 focus-visible:ring-offset-0"
               />
               {searchQuery && (
                 <button

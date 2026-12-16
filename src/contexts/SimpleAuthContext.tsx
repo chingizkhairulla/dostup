@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeApi } from "@/lib/sessionApi";
 import {
   buyerUserFromSession,
   clearAppSession,
@@ -53,6 +54,9 @@ interface SimpleAuthContextType {
   }) => Promise<{ path: string } | { error: string }>;
   setProfileAvatar: (url: string | null) => void;
   setProfileName: (name: string) => void;
+  /** The person's nickname (one per account); null until known. */
+  nickname: string | null;
+  setNickname: (nickname: string) => void;
   removeProfile: (deletedId: string, newSession: SessionPayload | null, nextProfiles?: AppProfile[]) => void;
   logout: () => Promise<void>;
 }
@@ -148,6 +152,25 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   const [profileType, setProfileType] = useState<ProfileType | null>(initial.profileType);
   const [profiles, setProfiles] = useState<AppProfile[]>(initial.profiles);
   const [needsOnboarding, setNeedsOnboarding] = useState(Boolean(initial.needsOnboarding));
+  // Cached so settings show it at once; refreshed from the server on every sign-in.
+  const [nickname, setNicknameState] = useState<string | null>(() => localStorage.getItem("nickname"));
+  const setNickname = useCallback((next: string) => {
+    localStorage.setItem("nickname", next);
+    setNicknameState(next);
+  }, []);
+
+  useEffect(() => {
+    if (status !== "authenticated" || needsOnboarding || !sessionToken) return;
+    let active = true;
+    invokeApi<{ nickname?: string | null }>("manage-profile", { action: "get_handle", token: sessionToken })
+      .then((data) => {
+        if (active && data.nickname) setNickname(data.nickname);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [needsOnboarding, sessionToken, setNickname, status]);
   const validating = useRef(false);
 
   const setGuest = useCallback(() => {
@@ -480,6 +503,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
 
   const logout = async () => {
     clearAppSession();
+    setNicknameState(null);
     setGuest();
     try {
       await supabase.auth.signOut({ scope: "local" });
@@ -539,6 +563,8 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
       createProfile,
       setProfileAvatar,
       setProfileName,
+      nickname,
+      setNickname,
       removeProfile,
       logout,
     }}>

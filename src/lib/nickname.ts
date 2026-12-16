@@ -6,7 +6,7 @@ export type NicknameError = "nicknameChars" | "nicknameShort" | "nicknameDots";
 export function nicknameError(nickname: string): NicknameError | null {
   if (!/^[a-z0-9._]*$/.test(nickname)) return "nicknameChars";
   if (nickname.length < 3) return "nicknameShort";
-  if (/^\.|\.$|\.\./.test(nickname)) return "nicknameDots";
+  if (/^[._]|[._]$|[._]{2}/.test(nickname)) return "nicknameDots";
   return null;
 }
 

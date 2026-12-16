@@ -36,7 +36,7 @@ const SellerProfileSetupScreen = ({
   const { t } = useLanguage();
   const inputRef = useRef<HTMLInputElement>(null);
   const crop = useAvatarCrop();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(suggestedNickname ?? "");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -48,7 +48,10 @@ const SellerProfileSetupScreen = ({
   const [nickServerError, setNickServerError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (suggestedNickname != null) setNickname(suggestedNickname);
+    if (suggestedNickname == null) return;
+    setNickname(suggestedNickname);
+    // The public name starts as the nickname; the seller may change it.
+    setValue((prev) => prev || suggestedNickname);
   }, [suggestedNickname]);
 
   useEffect(() => {
@@ -188,7 +191,7 @@ const SellerProfileSetupScreen = ({
             maxLength={100}
             autoFocus
             disabled={saving}
-            className={cn(localError && "border-destructive focus-visible:ring-destructive")}
+            className={cn("focus-visible:ring-offset-0", localError && "border-destructive focus-visible:ring-destructive")}
           />
           {localError && (
             <p className="text-xs text-destructive font-medium animate-in fade-in">{localError}</p>
@@ -216,7 +219,7 @@ const SellerProfileSetupScreen = ({
           type="button"
           className="w-full rounded-2xl"
           disabled={!valid || saving}
-          onClick={() => onContinue(value.trim(), avatarFile, askNickname ? nickname : "")}
+          onClick={() => onContinue(askName ? value.trim() : "", avatarFile, askNickname ? nickname : "")}
         >
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           {t("continue")}

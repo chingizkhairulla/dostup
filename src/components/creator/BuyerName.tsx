@@ -20,9 +20,10 @@ const BuyerName = ({ name, nickname, short, className }: BuyerNameProps) => {
   }
   return (
     <span className={cn("flex min-w-0 items-baseline gap-1.5", className)}>
-      <span className="truncate">{shown}</span>
+      {/* The name stays whole (up to 70%); the nickname gives way first and ends with "…". */}
+      <span className="max-w-[70%] shrink-0 truncate">{shown}</span>
       {nickname && (
-        <span className="min-w-0 shrink-[3] truncate font-normal text-muted-foreground">@{nickname}</span>
+        <span className="min-w-0 truncate font-normal text-muted-foreground">@{nickname}</span>
       )}
     </span>
   );
