@@ -17,6 +17,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { readLastOpenedMaterial, readRecentProductIds } from "@/lib/buyerActivity";
 import { buildPurchaseRows } from "@/lib/purchasePayment";
+import { safeHref } from "@/lib/safeLink";
 import {
   Calendar,
   ExternalLink,
@@ -149,7 +150,7 @@ const HomeTab = () => {
               {nextLesson.booking.time_slot?.lesson_link ? (
                 <Button asChild className="w-full sm:w-auto">
                   <a
-                    href={nextLesson.booking.time_slot.lesson_link}
+                    href={safeHref(nextLesson.booking.time_slot.lesson_link)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

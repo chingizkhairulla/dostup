@@ -1,4 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { hasAllowedProductLinks } from '../_shared/links.ts'
 import {
   CHECKOUT_COLUMNS,
   CREATOR_PRODUCT_COLUMNS,
@@ -62,6 +63,7 @@ Deno.serve(async (req) => {
       if (!product.category_id || !product.subcategory_id) {
         return json({ error: 'Missing category' }, 400)
       }
+      if (!hasAllowedProductLinks(product)) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase
         .from('products')
         .insert({
@@ -108,6 +110,7 @@ Deno.serve(async (req) => {
       const id = String(body.id || '')
       const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
       if (!id || !updates) return json({ error: 'Bad input' }, 400)
+      if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
       delete updates.id
       delete updates.creator_account_id

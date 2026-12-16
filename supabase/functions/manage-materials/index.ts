@@ -1,4 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { isAllowedLink } from '../_shared/links.ts'
 import {
   assertCanManageProduct,
   creatorOwnsProduct,
@@ -118,6 +119,7 @@ Deno.serve(async (req) => {
       if (material.type === 'text' ? typeof material.content !== 'string' || !material.content.trim() : !title) {
         return json({ error: 'Bad input' }, 400)
       }
+      if (!isAllowedLink(material.file_url)) return json({ error: 'Invalid link' }, 400)
       const productId = String(material.product_id)
       if (!(await assertCanManageProduct(supabase, caller, productId))) return forbidden()
       const row: Record<string, unknown> = {
@@ -152,6 +154,7 @@ Deno.serve(async (req) => {
       delete updates.id
       delete updates.product_id
       delete updates.teacher_id
+      if (!isAllowedLink(updates.file_url)) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase.from('materials').update(updates).eq('id', id).select().single()
       if (error) return json({ error: error.message }, 500)
       return json({ material: data })
