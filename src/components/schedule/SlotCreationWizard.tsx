@@ -12,7 +12,7 @@ import { Clock, ChevronDown, ChevronUp, Settings, ChevronLeft, ChevronRight, Tra
 import { cn } from "@/lib/utils";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { format, addDays, startOfWeek, isSameDay, parseISO, isValid, differenceInCalendarWeeks } from "date-fns";
-import { ru, kk } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { Calendar } from "@/components/ui/calendar";
 import CoverCropEditor from "@/components/creator/CoverCropEditor";
 import { useCoverCrop } from "@/hooks/useCoverCrop";
@@ -47,7 +47,7 @@ interface SlotSettings {
 export interface SlotCreationWizardProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  language: "ru" | "kk";
+  language: "ru" | "kk" | "en";
   existingSlots?: {
     id: string;
     date: string;
@@ -159,8 +159,10 @@ function EditableTime({
   availableHours?: string[];
   minTime?: string;
   isTimeInPast?: (timeStr: string) => boolean;
-  language?: "ru" | "kk";
+  language?: "ru" | "kk" | "en";
 }) {
+  const tr = (ruText: string, kkText: string, enText: string) =>
+    language === "kk" ? kkText : language === "en" ? enText : ruText;
   const [hProp, mProp] = (time || "00:00").split(":");
   const [hVal, setHVal] = useState(hProp || "00");
   const [mVal, setMVal] = useState(mProp || "00");
@@ -258,7 +260,7 @@ function EditableTime({
             "inline-flex items-center justify-center h-6.5 sm:h-7 w-[58px] sm:w-[62px] bg-background/90 hover:bg-background border border-border/80 hover:border-primary/50 focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 rounded-md px-1 font-mono text-[13px] sm:text-sm font-semibold text-foreground transition-colors cursor-pointer select-none",
             isOpen && "border-primary ring-1 ring-primary/30 bg-background"
           )}
-          title={language === "ru" ? "Нажмите, чтобы выбрать время" : "Уақытты таңдау үшін басыңыз"}
+          title={tr("Нажмите, чтобы выбрать время", "Уақытты таңдау үшін басыңыз", "Click to choose a time")}
         >
           <span>{hVal}</span>
           <span className="text-foreground/70 select-none font-bold text-xs sm:text-sm leading-none mx-0.5">
@@ -275,8 +277,8 @@ function EditableTime({
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
         <div className="grid grid-cols-2 gap-3 pb-1.5 mb-1.5 border-b border-border/50 text-[11px] font-semibold text-muted-foreground px-1">
-          <span className="text-left">{language === "ru" ? "Часы" : "Сағат"}</span>
-          <span className="text-left">{language === "ru" ? "Минуты" : "Минут"}</span>
+          <span className="text-left">{tr("Часы", "Сағат", "Hours")}</span>
+          <span className="text-left">{tr("Минуты", "Минут", "Minutes")}</span>
         </div>
         <div className="grid grid-cols-2 gap-3 h-48 py-0.5">
           {/* Hours Column */}
@@ -360,7 +362,7 @@ function EditableTime({
             className="h-7 px-3 text-xs font-semibold text-muted-foreground hover:text-white hover:bg-primary rounded-lg transition-colors cursor-pointer"
             onClick={() => setIsOpen(false)}
           >
-            {language === "ru" ? "Готово" : "Дайын"}
+            {tr("Готово", "Дайын", "Done")}
           </button>
         </div>
       </PopoverContent>
@@ -379,8 +381,10 @@ function TimeRangePickerContent({
   setTempWorkingHours: React.Dispatch<React.SetStateAction<{ start: string; end: string }>>;
   onApply: () => void;
   t: any;
-  language: "ru" | "kk";
+  language: "ru" | "kk" | "en";
 }) {
+  const tr = (ruText: string, kkText: string, enText: string) =>
+    language === "kk" ? kkText : language === "en" ? enText : ruText;
   const [activeField, setActiveField] = useState<"start" | "end">("start");
   const hoursRef = useRef<HTMLDivElement>(null);
   const minutesRef = useRef<HTMLDivElement>(null);
@@ -448,8 +452,8 @@ function TimeRangePickerContent({
 
       {/* Hours & Minutes Header */}
       <div className="grid grid-cols-2 gap-2 pb-1 border-b border-border/50 text-[11px] font-semibold text-muted-foreground px-1">
-        <span className="text-left">{language === "ru" ? "Часы" : "Сағат"}</span>
-        <span className="text-left">{language === "ru" ? "Минуты" : "Минут"}</span>
+        <span className="text-left">{tr("Часы", "Сағат", "Hours")}</span>
+        <span className="text-left">{tr("Минуты", "Минут", "Minutes")}</span>
       </div>
 
       {/* Hours & Minutes Scroll Columns */}
@@ -552,6 +556,9 @@ export default function SlotCreationWizard({
 }: SlotCreationWizardProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedCells, setSelectedCells] = useState<Set<string>>(new Set());
+  const tr = (ruText: string, kkText: string, enText: string) =>
+    language === "kk" ? kkText : language === "en" ? enText : ruText;
+  const dateLocale = { en: enUS, kk, ru }[language];
   const [showLateHours, setShowLateHours] = useState(false);
   const [workingHours, setWorkingHours] = useState(() => {
     const isMob = typeof window !== "undefined" && window.innerWidth < 640;
@@ -562,7 +569,7 @@ export default function SlotCreationWizard({
     return { start: "09:00", end: isMob ? "19:00" : "21:00" };
   });
   const [isRangeOpen, setIsRangeOpen] = useState(false);
-  const { t: tr } = useLanguage();
+  const { t: tl } = useLanguage();
 
   // The working range is kept per teacher: the "Move lesson" suggestions use it.
   const applyWorkingHours = (hours: { start: string; end: string }) => {
@@ -943,6 +950,61 @@ export default function SlotCreationWizard({
       conferenceLink: "Конференцияға сілтеме",
       conferenceLinkPlaceholder: "Zoom, Google Meet, Яндекс Телемост…",
     },
+    en: {
+      wizTitleStep1: "Create and delete slots",
+      wizTitleStep2: "Slot settings",
+      step1: "Slots",
+      step2: "Settings",
+      showLateHours: "Show late hours",
+      hideLateHours: "Hide late hours",
+      timeRangeBtn: "Hour range",
+      timeRangeTitle: "Hours shown on the left:",
+      timezone: "Time zone",
+      start: "From",
+      end: "To",
+      apply: "Apply",
+      weekDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      weekDaysFull: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+      oneWeek: "1 week",
+      oneMonth: "1 month",
+      twoWeeks: "2 weeks",
+      custom: "Custom",
+      customValue: "Custom",
+      everyWeek: "Repeat lessons",
+      repeatScheduleTitle: "Schedule",
+      slotParams: "Slots",
+      repeatPeriodLabel: "Repeat for:",
+      repeatDaysLabel: "Repeat on:",
+      repeatUntilLabel: "Repeat until:",
+      lessonDuration: "Lesson duration",
+      min: "min",
+      participants: "Number of participants",
+      details: "Lesson details",
+      detailsHint: "Title, description, cover…",
+      noSlotsForDay: "No slots on this day",
+      cover: "Cover",
+      titleLabel: "Title",
+      description: "Description",
+      location: "Location",
+      ready: "Done",
+      clearAll: "Delete all slots",
+      confirmClearRemainingTitle: "Delete the remaining slots for this week?",
+      confirmClearAllTitle: "Delete all slots for this week?",
+      cancel: "Cancel",
+      confirm: "Delete",
+      yes: "Yes",
+      no: "No",
+      noSlotsWarning: "Select at least one cell",
+      repeatSummary: "Selected time",
+      selectTime: "Select time",
+      slotsHint: "We recommend adding slots for several hours in a row, so students can choose a convenient time.",
+      selectAll: "Select all",
+      unselectAll: "Clear selection",
+      different: "Mixed",
+      forProduct: "Product",
+      conferenceLink: "Conference link",
+      conferenceLinkPlaceholder: "Zoom, Google Meet, Yandex Telemost…",
+    },
   };
   const t = dict[language];
 
@@ -1007,7 +1069,7 @@ export default function SlotCreationWizard({
     const [dStr, tStr] = cellId.split("_");
     const dayIdx = Number(dStr);
     if (isCellInPast(dayIdx, tStr)) {
-      toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
+      toast.info(tr("Нельзя выбрать прошедшее время", "Өткен уақытты таңдау мүмкін емес", "You can't choose a past time"));
       return;
     }
     if (customDayIntervals[dayIdx]) {
@@ -1032,7 +1094,7 @@ export default function SlotCreationWizard({
     const [dStr, tStr] = cellId.split("_");
     const dayIdx = Number(dStr);
     if (isCellInPast(dayIdx, tStr)) {
-      toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
+      toast.info(tr("Нельзя выбрать прошедшее время", "Өткен уақытты таңдау мүмкін емес", "You can't choose a past time"));
       return;
     }
     setIsMouseDown(true);
@@ -1314,7 +1376,7 @@ export default function SlotCreationWizard({
     if (isStartChanged) {
       if (isCellInPast(dayIdx, newStart)) {
         if (!isSilent) {
-          toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
+          toast.info(tr("Нельзя выбрать прошедшее время", "Өткен уақытты таңдау мүмкін емес", "You can't choose a past time"));
         }
         return false;
       }
@@ -1342,7 +1404,7 @@ export default function SlotCreationWizard({
       isIntervalUnderGrid(dayIdx, { start: finalStart, end: finalEnd })
     ) {
       if (!isSilent) {
-        toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
+        toast.info(tr("Нельзя выбрать прошедшее время", "Өткен уақытты таңдау мүмкін емес", "You can't choose a past time"));
       }
       return false;
     }
@@ -1558,10 +1620,10 @@ export default function SlotCreationWizard({
     try {
       await navigator.clipboard.writeText(link);
       setCopiedLink(true);
-      toast.success(language === "ru" ? "Ссылка скопирована!" : "Сілтеме көшірілді!");
+      toast.success(tr("Ссылка скопирована!", "Сілтеме көшірілді!", "Link copied!"));
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
-      toast.error(language === "ru" ? "Не удалось скопировать" : "Көшіру мүмкін болмады");
+      toast.error(tr("Не удалось скопировать", "Көшіру мүмкін болмады", "Failed to copy"));
     }
   };
 
@@ -1839,7 +1901,7 @@ export default function SlotCreationWizard({
 
   const formattedMobileDayTitle = useMemo(() => {
     const raw = format(currentMobileDate, "EEEE, d MMMM", {
-      locale: language === "ru" ? ru : kk,
+      locale: dateLocale,
     });
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }, [currentMobileDate, language]);
@@ -1868,7 +1930,7 @@ export default function SlotCreationWizard({
     const [dStr, tStr] = cellId.split("_");
     const dayIdx = Number(dStr);
     if (isCellInPast(dayIdx, tStr)) {
-      toast.info(language === "ru" ? "Нельзя выбрать прошедшее время" : "Өткен уақытты таңдау мүмкін емес");
+      toast.info(tr("Нельзя выбрать прошедшее время", "Өткен уақытты таңдау мүмкін емес", "You can't choose a past time"));
       return;
     }
 
@@ -2151,7 +2213,7 @@ export default function SlotCreationWizard({
   // "Неделя" label with previous / next week arrows side by side, in the time column header
   const renderWeekArrows = () => (
     <div className="flex flex-col items-center justify-center gap-1">
-      <span className="text-[11px] font-semibold text-muted-foreground">{language === "ru" ? "Неделя" : "Апта"}</span>
+      <span className="text-[11px] font-semibold text-muted-foreground">{tr("Неделя", "Апта", "Week")}</span>
       <div className="flex items-center justify-center gap-1">
       <button
         type="button"
@@ -2161,8 +2223,8 @@ export default function SlotCreationWizard({
         }}
         disabled={weekOffset === 0}
         className="w-6 h-6 rounded-full bg-card border border-border/80 hover:border-primary/40 hover:bg-primary/10 hover:text-primary flex items-center justify-center text-foreground/80 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-card disabled:hover:text-foreground/80 disabled:hover:border-border/80"
-        title={language === "ru" ? "Предыдущая неделя" : "Алдыңғы апта"}
-        aria-label={language === "ru" ? "Предыдущая неделя" : "Алдыңғы апта"}
+        title={tr("Предыдущая неделя", "Алдыңғы апта", "Previous week")}
+        aria-label={tr("Предыдущая неделя", "Алдыңғы апта", "Previous week")}
       >
         <ChevronLeft className="w-3.5 h-3.5" />
       </button>
@@ -2173,8 +2235,8 @@ export default function SlotCreationWizard({
           changeWeek(weekOffset + 1);
         }}
         className="w-6 h-6 rounded-full bg-card border border-border/80 hover:border-primary/40 hover:bg-primary/10 hover:text-primary flex items-center justify-center text-foreground/80 transition-colors cursor-pointer"
-        title={language === "ru" ? "Следующая неделя" : "Келесі апта"}
-        aria-label={language === "ru" ? "Следующая неделя" : "Келесі апта"}
+        title={tr("Следующая неделя", "Келесі апта", "Next week")}
+        aria-label={tr("Следующая неделя", "Келесі апта", "Next week")}
       >
         <ChevronRight className="w-3.5 h-3.5" />
       </button>
@@ -2288,7 +2350,7 @@ export default function SlotCreationWizard({
   // Step switcher: two numbered circles joined by a grey line. Hovering the other step's circle
   // turns that circle and the line light orange.
   const renderStepSwitcher = () => {
-    const stepLabel = (n: 1 | 2) => (language === "ru" ? `Шаг ${n}` : `${n}-қадам`);
+    const stepLabel = (n: 1 | 2) => (tr(`Шаг ${n}`, `${n}-қадам`, `Step ${n}`));
     const circle = (n: 1 | 2) => {
       const isActive = step === n;
       const isHovered = hoveredStep === n && !isActive;
@@ -2387,7 +2449,7 @@ export default function SlotCreationWizard({
                     onClick={handlePrevMobileDay}
                     disabled={isPrevMobileDayDisabled}
                     className="h-9 w-9 shrink-0 rounded-lg hover:bg-muted active:bg-muted/80 disabled:opacity-30 cursor-pointer"
-                    aria-label={language === "ru" ? "Предыдущий день" : "Алдыңғы күн"}
+                    aria-label={tr("Предыдущий день", "Алдыңғы күн", "Previous day")}
                   >
                     <ChevronLeft className="w-5 h-5 text-foreground" />
                   </Button>
@@ -2404,7 +2466,7 @@ export default function SlotCreationWizard({
                     size="icon"
                     onClick={handleNextMobileDay}
                     className="h-9 w-9 shrink-0 rounded-lg hover:bg-muted active:bg-muted/80 cursor-pointer"
-                    aria-label={language === "ru" ? "Следующий день" : "Келесі күн"}
+                    aria-label={tr("Следующий день", "Келесі күн", "Next day")}
                   >
                     <ChevronRight className="w-5 h-5 text-foreground" />
                   </Button>
@@ -2421,13 +2483,13 @@ export default function SlotCreationWizard({
                   <div className="grid grid-cols-[64px_1fr] bg-muted/50 border-b border-border sticky top-0 z-10">
                     <div className="py-2 text-center border-r border-border/60 flex items-center justify-center">
                       <span className="text-[11px] font-semibold text-muted-foreground">
-                        {language === "ru" ? "Время" : "Уақыт"}
+                        {tr("Время", "Уақыт", "Time")}
                       </span>
                     </div>
                     <div className="py-2 px-2 text-center flex items-center justify-center">
                       {isCurrentDayToday && (
                         <span className="text-xs font-semibold text-primary">
-                          {language === "ru" ? "Сегодня" : "Бүгін"}
+                          {tr("Сегодня", "Бүгін", "Today")}
                         </span>
                       )}
                     </div>
@@ -2524,7 +2586,7 @@ export default function SlotCreationWizard({
                               isMobileRangeOpen && "text-white group-hover:text-white"
                             )}
                           />
-                          <span>{language === "ru" ? "Диапазон" : "Ауқым"}</span>
+                          <span>{tr("Диапазон", "Ауқым", "Range")}</span>
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent
@@ -2564,12 +2626,8 @@ export default function SlotCreationWizard({
                       />
                       <span className="group-hover:text-primary group-active:text-primary transition-colors">
                         {showLateHours
-                          ? language === "ru"
-                            ? "Скрыть"
-                            : "Жасыру"
-                          : language === "ru"
-                          ? "Показать"
-                          : "Көрсету"}
+                          ? tr("Скрыть", "Жасыру", "Hide")
+                          : tr("Показать", "Көрсету", "Show")}
                       </span>
                     </Button>
                   ) : (
@@ -2588,7 +2646,7 @@ export default function SlotCreationWizard({
                             title={t.clearAll}
                           >
                             <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                            <span>{language === "ru" ? "Удалить" : "Жою"}</span>
+                            <span>{tr("Удалить", "Жою", "Delete")}</span>
                           </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-72 p-3 shadow-lg" align="end">
@@ -2862,13 +2920,13 @@ export default function SlotCreationWizard({
                 <div className="sticky top-4 space-y-3.5">
                   <div className="flex items-center justify-between">
                     <p className="text-base sm:text-[17px] font-medium text-foreground">
-                      {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
+                      {editableDaysOnDesktop.length === 0 ? tl("slotPickTimeTitle") : t.repeatSummary}
                     </p>
                   </div>
                   <div className="space-y-2">
                     {editableDaysOnDesktop.length === 0 ? (
                       <div className="p-4 border rounded-xl text-center text-xs sm:text-sm text-muted-foreground border-dashed bg-card/50">
-                        {tr("slotPickTimeHint")}
+                        {tl("slotPickTimeHint")}
                       </div>
                     ) : (
                       renderTimesByDay()
@@ -2902,7 +2960,7 @@ export default function SlotCreationWizard({
                     onClick={handlePrevMobileDay}
                     disabled={isPrevMobileDayDisabled}
                     className="h-9 w-9 shrink-0 rounded-lg hover:bg-muted active:bg-muted/80 disabled:opacity-30 cursor-pointer"
-                    aria-label={language === "ru" ? "Предыдущий день" : "Алдыңғы күн"}
+                    aria-label={tr("Предыдущий день", "Алдыңғы күн", "Previous day")}
                   >
                     <ChevronLeft className="w-5 h-5 text-foreground" />
                   </Button>
@@ -2917,7 +2975,7 @@ export default function SlotCreationWizard({
                     size="icon"
                     onClick={handleNextMobileDay}
                     className="h-9 w-9 shrink-0 rounded-lg hover:bg-muted active:bg-muted/80 cursor-pointer"
-                    aria-label={language === "ru" ? "Следующий день" : "Келесі күн"}
+                    aria-label={tr("Следующий день", "Келесі күн", "Next day")}
                   >
                     <ChevronRight className="w-5 h-5 text-foreground" />
                   </Button>
@@ -2928,13 +2986,13 @@ export default function SlotCreationWizard({
                   <div className="grid grid-cols-[64px_1fr] bg-muted/50 border-b border-border">
                     <div className="py-2 text-center border-r border-border/60 flex items-center justify-center">
                       <span className="text-[11px] font-semibold text-muted-foreground">
-                        {language === "ru" ? "Время" : "Уақыт"}
+                        {tr("Время", "Уақыт", "Time")}
                       </span>
                     </div>
                     <div className="py-2 px-2 text-center flex items-center justify-center">
                       {isCurrentDayToday && (
                         <span className="text-xs font-semibold text-primary">
-                          {language === "ru" ? "Сегодня" : "Бүгін"}
+                          {tr("Сегодня", "Бүгін", "Today")}
                         </span>
                       )}
                     </div>
@@ -3020,8 +3078,8 @@ export default function SlotCreationWizard({
                           />
                           <span>
                             {showLateHours
-                              ? language === "ru" ? "Скрыть" : "Жасыру"
-                              : language === "ru" ? "Показать" : "Көрсету"}
+                              ? tr("Скрыть", "Жасыру", "Hide")
+                              : tr("Показать", "Көрсету", "Show")}
                           </span>
                         </Button>
                       ) : (
@@ -3295,7 +3353,7 @@ export default function SlotCreationWizard({
                               type="button"
                               onClick={() => handleCopyConferenceLink(currentPanelSettings?.customConferenceLink || "")}
                               className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
-                              title={language === "ru" ? "Копировать ссылку" : "Сілтемені көшіру"}
+                              title={tr("Копировать ссылку", "Сілтемені көшіру", "Copy link")}
                             >
                               {copiedLink ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
                             </button>
@@ -3306,7 +3364,7 @@ export default function SlotCreationWizard({
                                 setCopiedLink(false);
                               }}
                               className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                              title={language === "ru" ? "Удалить ссылку" : "Сілтемені жою"}
+                              title={tr("Удалить ссылку", "Сілтемені жою", "Delete link")}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -3630,8 +3688,8 @@ export default function SlotCreationWizard({
                               >
                                 <span className="truncate font-semibold text-foreground">
                                   {currentPanelSettings?.repeatUntil
-                                    ? `${language === "ru" ? "До: " : "Дейін: "}${format(parseISO(currentPanelSettings.repeatUntil), "d MMMM yyyy", { locale: language === "ru" ? ru : kk })}`
-                                    : (language === "ru" ? "Выберите дату окончания" : "Аяқталу күнін таңдаңыз")}
+                                    ? `${tr("До: ", "Дейін: ", "Until: ")}${format(parseISO(currentPanelSettings.repeatUntil), "d MMMM yyyy", { locale: dateLocale })}`
+                                    : (tr("Выберите дату окончания", "Аяқталу күнін таңдаңыз", "Select an end date"))}
                                 </span>
                                 <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                               </Button>
@@ -3654,7 +3712,7 @@ export default function SlotCreationWizard({
             {/* Header */}
             <div className="flex items-center justify-between pb-1 border-b border-border/50">
               <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                {language === "ru" ? "Повторять до даты" : "Күнге дейін қайталау"}
+                {tr("Повторять до даты", "Күнге дейін қайталау", "Repeat until")}
               </DialogTitle>
               <Button
                 type="button"
@@ -3675,7 +3733,7 @@ export default function SlotCreationWizard({
                   ref={dayInputRef}
                   type="text"
                   inputMode="numeric"
-                  placeholder={language === "ru" ? "День" : "Күн"}
+                  placeholder={tr("День", "Күн", "Day")}
                   maxLength={2}
                   value={repeatDay}
                   onChange={(e) => {
@@ -3696,7 +3754,7 @@ export default function SlotCreationWizard({
                   ref={monthInputRef}
                   type="text"
                   inputMode="numeric"
-                  placeholder={language === "ru" ? "Месяц" : "Ай"}
+                  placeholder={tr("Месяц", "Ай", "Month")}
                   maxLength={2}
                   value={repeatMonth}
                   onChange={(e) => {
@@ -3722,7 +3780,7 @@ export default function SlotCreationWizard({
                   ref={yearInputRef}
                   type="text"
                   inputMode="numeric"
-                  placeholder={language === "ru" ? "Год" : "Жыл"}
+                  placeholder={tr("Год", "Жыл", "Year")}
                   maxLength={4}
                   value={repeatYear}
                   onChange={(e) => {
@@ -3758,7 +3816,7 @@ export default function SlotCreationWizard({
                 }}
                 fromMonth={new Date()}
                 disabled={isPastOrToday}
-                locale={language === "ru" ? ru : kk}
+                locale={dateLocale}
                 initialFocus
                 classNames={{
                   cell: "h-9 w-9 text-center text-sm p-0 relative flex items-center justify-center bg-transparent",
@@ -3804,7 +3862,7 @@ export default function SlotCreationWizard({
                       <div className="flex items-center gap-2 bg-black/40 hover:bg-black/60 px-3.5 py-2 rounded-xl backdrop-blur-xs transition-colors shadow-sm">
                         <Pencil className="w-4 h-4 text-white shrink-0" />
                         <span className="text-xs sm:text-sm font-medium">
-                          {language === "ru" ? "Поменять обложку" : "Мұқабаны ауыстыру"}
+                          {tr("Поменять обложку", "Мұқабаны ауыстыру", "Change cover")}
                         </span>
                       </div>
                       <input
@@ -3827,7 +3885,7 @@ export default function SlotCreationWizard({
                       size="icon"
                       className="absolute bottom-2 right-2 h-8 w-8 rounded-lg shadow-md z-10"
                       onClick={() => updateSelectedSlotsField("imageUrl", "")}
-                      title={language === "ru" ? "Удалить" : "Жою"}
+                      title={tr("Удалить", "Жою", "Delete")}
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
@@ -3860,7 +3918,7 @@ export default function SlotCreationWizard({
                 </Label>
                 <Input
                   value={currentPanelSettings?.title || ""}
-                  placeholder={language === "ru" ? "Например: Английский для начинающих" : "Мысалы: Бастаушыларға ағылшын тілі"}
+                  placeholder={tr("Например: Английский для начинающих", "Мысалы: Бастаушыларға ағылшын тілі", "E.g.: English for beginners")}
                   onChange={(e) => updateSelectedSlotsField("title", e.target.value)}
                   className="h-9 sm:h-10 text-sm rounded-xl"
                 />
@@ -3874,7 +3932,7 @@ export default function SlotCreationWizard({
                 <Textarea
                   rows={3}
                   value={currentPanelSettings?.description || ""}
-                  placeholder={language === "ru" ? "Кратко опишите тему занятия, план урока или требования к участникам..." : "Сабақтың тақырыбы мен жоспарын жазыңыз..."}
+                  placeholder={tr("Кратко опишите тему занятия, план урока или требования к участникам...", "Сабақтың тақырыбы мен жоспарын жазыңыз...", "Briefly describe the topic, lesson plan or requirements for participants...")}
                   onChange={(e) => updateSelectedSlotsField("description", e.target.value)}
                   className="min-h-[80px] text-sm rounded-xl resize-y"
                 />
@@ -3890,9 +3948,7 @@ export default function SlotCreationWizard({
                   <Input
                     value={currentPanelSettings?.location || ""}
                     placeholder={
-                      language === "ru"
-                        ? "Напишите адрес, если мероприятие пройдет оффлайн"
-                        : "Іс-шара оффлайн өтсе, мекенжайын жазыңыз"
+                      tr("Напишите адрес, если мероприятие пройдет оффлайн", "Іс-шара оффлайн өтсе, мекенжайын жазыңыз", "Enter the address if the event is offline")
                     }
                     onChange={(e) => updateSelectedSlotsField("location", e.target.value)}
                     className="h-9 sm:h-10 text-sm rounded-xl pl-9"
@@ -3919,7 +3975,7 @@ export default function SlotCreationWizard({
           >
             <div className="flex items-center justify-between gap-3 pb-1 border-b border-border/50">
               <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                {language === "ru" ? "Настройка обложки" : "Мұқабаны баптау"}
+                {tr("Настройка обложки", "Мұқабаны баптау", "Cover settings")}
               </DialogTitle>
               <Button
                 type="button"
@@ -3929,8 +3985,8 @@ export default function SlotCreationWizard({
                 onClick={() => {
                   if (!cropSaving) coverCrop.resetCrop();
                 }}
-                title={language === "kk" ? "Өзгерістер сақталмайды" : "Изменения не сохранятся"}
-                aria-label="Закрыть"
+                title={tr("Изменения не сохранятся", "Өзгерістер сақталмайды", "Changes won't be saved")}
+                aria-label={tr("Закрыть", "Жабу", "Close")}
               >
                 <X className="w-4 h-4" />
               </Button>
@@ -3954,6 +4010,7 @@ export default function SlotCreationWizard({
                     coverCrop.resetCrop();
                   }}
                   onSave={() => void handleSaveCrop()}
+                  language={language}
                 />
               )}
             </div>
@@ -3972,7 +4029,7 @@ export default function SlotCreationWizard({
               >
                 <span className="text-base font-semibold text-foreground flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-primary" />
-                  {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
+                  {editableDaysOnDesktop.length === 0 ? tl("slotPickTimeTitle") : t.repeatSummary}
                 </span>
                 <ChevronUp
                   className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileTimesExpanded && "rotate-180")}
@@ -3984,7 +4041,7 @@ export default function SlotCreationWizard({
                     <div className="space-y-2 pb-1">{renderTimesByDay()}</div>
                   </AlwaysScrollArea>
                 ) : (
-                  <div className="py-2 text-xs text-muted-foreground">{tr("slotPickTimeHint")}</div>
+                  <div className="py-2 text-xs text-muted-foreground">{tl("slotPickTimeHint")}</div>
                 ))}
             </div>
           )}
@@ -4039,7 +4096,7 @@ export default function SlotCreationWizard({
                             type="button"
                             onClick={() => handleCopyConferenceLink(currentPanelSettings?.customConferenceLink || "")}
                             className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
-                            title={language === "ru" ? "Копировать ссылку" : "Сілтемені көшіру"}
+                            title={tr("Копировать ссылку", "Сілтемені көшіру", "Copy link")}
                           >
                             {copiedLink ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
                           </button>
@@ -4050,7 +4107,7 @@ export default function SlotCreationWizard({
                               setCopiedLink(false);
                             }}
                             className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                            title={language === "ru" ? "Удалить ссылку" : "Сілтемені жою"}
+                            title={tr("Удалить ссылку", "Сілтемені жою", "Delete link")}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -4339,10 +4396,8 @@ export default function SlotCreationWizard({
                             >
                               <span className="truncate font-semibold text-foreground">
                                 {currentPanelSettings?.repeatUntil
-                                  ? `${language === "ru" ? "До: " : "Дейін: "}${format(parseISO(currentPanelSettings.repeatUntil), "d MMMM yyyy", { locale: language === "ru" ? ru : kk })}`
-                                  : language === "ru"
-                                  ? "Выберите дату окончания"
-                                  : "Аяқталу күнін таңдаңыз"}
+                                  ? `${tr("До: ", "Дейін: ", "Until: ")}${format(parseISO(currentPanelSettings.repeatUntil), "d MMMM yyyy", { locale: dateLocale })}`
+                                  : tr("Выберите дату окончания", "Аяқталу күнін таңдаңыз", "Select an end date")}
                               </span>
                               <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                             </Button>

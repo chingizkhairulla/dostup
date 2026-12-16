@@ -56,7 +56,7 @@ interface SlotDetailsDialogProps {
     image_url?: string | null;
     location?: string | null;
   }) => Promise<void>;
-  language?: "ru" | "kk";
+  language?: "ru" | "kk" | "en";
 }
 
 export const SlotDetailsDialog = ({
@@ -215,6 +215,8 @@ export const SlotDetailsDialog = ({
       delete: "Удалить",
       saving: "Сохранение...",
       saved: "Сохранено",
+      unsaved: "Изменения не сохранятся",
+      close: "Закрыть",
     },
     kk: {
       details: "Сабақ мәліметтері",
@@ -231,6 +233,26 @@ export const SlotDetailsDialog = ({
       delete: "Жою",
       saving: "Сақталуда...",
       saved: "Сақталды",
+      unsaved: "Өзгерістер сақталмайды",
+      close: "Жабу",
+    },
+    en: {
+      details: "Lesson details",
+      cover: "Cover",
+      coverSettings: "Cover settings",
+      titleLabel: "Title",
+      titlePlaceholder: "E.g.: English for beginners",
+      description: "Description",
+      descriptionPlaceholder: "Briefly describe the topic, lesson plan or requirements for participants...",
+      location: "Location",
+      locationPlaceholder: "Enter the address if the event is offline",
+      replace: "Replace",
+      changeCover: "Change cover",
+      delete: "Delete",
+      saving: "Saving...",
+      saved: "Saved",
+      unsaved: "Changes won't be saved",
+      close: "Close",
     },
   }[language];
 
@@ -431,8 +453,8 @@ export const SlotDetailsDialog = ({
               onClick={() => {
                 if (!cropSaving) coverCrop.resetCrop();
               }}
-              title={language === "kk" ? "Өзгерістер сақталмайды" : "Изменения не сохранятся"}
-              aria-label="Закрыть"
+              title={t.unsaved}
+              aria-label={t.close}
             >
               <X className="w-4 h-4" />
             </Button>
@@ -456,6 +478,7 @@ export const SlotDetailsDialog = ({
                   coverCrop.resetCrop();
                 }}
                 onSave={() => void handleSaveCrop()}
+                language={language}
               />
             )}
           </div>
