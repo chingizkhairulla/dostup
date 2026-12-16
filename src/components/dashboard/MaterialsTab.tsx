@@ -344,7 +344,9 @@ const MaterialsTab = () => {
     const isVideo = material.type === "video" && material.file_url;
     const isExpanded = expandedVideos.has(material.id);
     const canPlay = isVideo && canPlayInline(material.file_url!);
-    const isLocked = material.available_at && new Date(material.available_at) > new Date();
+    // On a trial: listed, dimmed, with a lock, and does not open.
+    const trialLocked = Boolean(material.trial_locked);
+    const isLocked = trialLocked || (material.available_at && new Date(material.available_at) > new Date());
     const isFolder = material.type === "folder";
     const isFolderExpanded = !isLocked && expandedFolders.has(material.id);
     const title = material.title.trim();
@@ -386,7 +388,7 @@ const MaterialsTab = () => {
       return (
         <div key={material.id} className="animate-fade-in" style={{ animationDelay: `${index * 50}ms` }}>
           <Card
-            className={`cursor-pointer transition-colors hover:bg-muted/70 ${isChild ? 'ml-6' : ''}`}
+            className={`transition-colors ${trialLocked ? "opacity-50" : "cursor-pointer hover:bg-muted/70"} ${isChild ? 'ml-6' : ''}`}
             onClick={() => { if (!isLocked) toggleFolder(material.id); }}
           >
             <CardContent className="p-4">
@@ -402,7 +404,7 @@ const MaterialsTab = () => {
                       : (children.length === 1 ? "файл" : "файл")}
                   </p>
                 </div>
-                {isLocked ? <span className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="w-4 h-4" />{formatAvailableDate(material.available_at!)}</span> : isFolderExpanded ? <ChevronDown className="w-5 h-5 text-muted-foreground" /> : <ChevronRight className="w-5 h-5 text-muted-foreground" />}
+                {isLocked ? <span className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="w-4 h-4" />{!trialLocked && formatAvailableDate(material.available_at!)}</span> : isFolderExpanded ? <ChevronDown className="w-5 h-5 text-muted-foreground" /> : <ChevronRight className="w-5 h-5 text-muted-foreground" />}
               </div>
             </CardContent>
           </Card>
@@ -418,7 +420,7 @@ const MaterialsTab = () => {
     return (
       <Card 
         key={material.id} 
-        className={`animate-fade-in transition-colors hover:bg-muted/70 ${material.type === "text" && !isLocked ? "cursor-pointer" : ""} ${isChild ? 'ml-2' : ''}`}
+        className={`animate-fade-in transition-colors ${trialLocked ? "opacity-50" : "hover:bg-muted/70"} ${material.type === "text" && !isLocked ? "cursor-pointer" : ""} ${isChild ? 'ml-2' : ''}`}
         onClick={() => {
           if (material.type !== "text" || isLocked) return;
           trackMaterialOpen({ ...material, title: visibleTitle });
@@ -492,7 +494,7 @@ const MaterialsTab = () => {
               </div>
             )}
 
-            {!isFolder && viewer && (
+            {!isFolder && viewer && !trialLocked && (
               <BookmarkStars
                 viewerType="student"
                 state={bookmarkIndex.get(material.id)}
@@ -540,9 +542,11 @@ const MaterialsTab = () => {
             {isLocked && (
               <div className="flex items-center gap-1.5 text-muted-foreground flex-shrink-0">
                 <Lock className="w-4 h-4" />
-                <span className="text-xs whitespace-nowrap">
-                  {formatAvailableDate(material.available_at!)}
-                </span>
+                {!trialLocked && (
+                  <span className="text-xs whitespace-nowrap">
+                    {formatAvailableDate(material.available_at!)}
+                  </span>
+                )}
               </div>
             )}
           </div>

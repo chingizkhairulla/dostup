@@ -352,6 +352,11 @@ const ProductPurchasePage = () => {
   };
 
   const handleBackToPayment = async () => {
+    // The receipt is already with the seller: leaving must keep the purchase for both sides.
+    if (receiptSubmission?.verification_status === "manual_review") {
+      navigate("/dashboard");
+      return;
+    }
     // Удалить pending покупку чтобы можно было вернуться к оплате
     if (purchaseId) {
       const token = sessionToken || localStorage.getItem("simple_session_token") || "";

@@ -42,6 +42,8 @@ interface SimpleMaterial {
   allow_download?: boolean;
   teacher_id: string | null;
   available_at: string | null;
+  /** On a trial: the seller did not mark it "show on trial", so it is listed locked. */
+  trial_locked?: boolean;
   parent_id: string | null;
   product?: { id: string; title: string; telegram_link: string | null } | null;
   teacher_name: string | null;
@@ -459,13 +461,13 @@ export const useCreateSimpleBooking = () => {
     mutationFn: async ({ timeSlotId, scheduleId }: { timeSlotId: string; scheduleId: string }) => {
       if (!user) throw new Error("Not authenticated");
 
-      const data = await invokeApi<{ booking: unknown }>("manage-bookings", {
+      // `moved`: a trial lesson was moved to this slot from the one booked before.
+      return await invokeApi<{ booking: unknown; moved?: boolean }>("manage-bookings", {
         action: "create",
         ...studentCreds(),
         timeSlotId,
         scheduleId,
       });
-      return data.booking;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });

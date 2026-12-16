@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Loader2, Upload, CheckCircle2, XCircle, Clock, ImagePlus, Info } from "lucide-react";
+import { Loader2, Upload, CheckCircle2, XCircle, ImagePlus, Info } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { FunctionInvokeError, invokeForm } from "@/lib/sessionApi";
 import { allowsReceiptRetry } from "@/lib/paymentReview";
 import { toast } from "sonner";
+import { RECEIPT_MAX_BYTES, shrinkReceiptImage } from "@/lib/receiptImage";
 
 export type ReceiptSubmission = {
   id: string
@@ -15,7 +16,6 @@ export type ReceiptSubmission = {
 }
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,application/pdf"
-const MAX_BYTES = 4 * 1024 * 1024
 
 type Props = {
   purchaseId: string
@@ -52,9 +52,10 @@ const ReceiptUploadCard = ({ purchaseId, sessionToken, expectedAmount, submissio
     };
   }, [preview]);
 
-  const takeFile = useCallback((next: File | null) => {
-    if (!next) return;
-    if (next.size > MAX_BYTES) {
+  const takeFile = useCallback(async (picked: File | null) => {
+    if (!picked) return;
+    const next = await shrinkReceiptImage(picked);
+    if (next.size > RECEIPT_MAX_BYTES) {
       toast.error(t("receiptTooLarge"));
       return;
     }
@@ -74,7 +75,7 @@ const ReceiptUploadCard = ({ purchaseId, sessionToken, expectedAmount, submissio
       const blob = item?.getAsFile();
       if (blob) {
         e.preventDefault();
-        takeFile(new File([blob], "pasted-receipt.png", { type: blob.type || "image/png" }));
+        void takeFile(new File([blob], "pasted-receipt.png", { type: blob.type || "image/png" }));
       }
     };
     window.addEventListener("paste", onPaste);
@@ -137,17 +138,8 @@ const ReceiptUploadCard = ({ purchaseId, sessionToken, expectedAmount, submissio
     );
   }
 
-  if (status === "manual_review") {
-    return (
-      <div className="rounded-lg border border-warning/30 bg-warning/5 p-4 text-left">
-        <div className="flex items-center gap-2 text-warning font-medium">
-          <Clock className="w-5 h-5" />
-          {t("receiptManualReviewTitle")}
-        </div>
-        <p className="text-sm text-muted-foreground mt-2">{t("receiptManualReviewBody")}</p>
-      </div>
-    );
-  }
+  // The page heading above already says the receipt is with the seller.
+  if (status === "manual_review") return null;
 
   const showRetryBanner = status === "rejected" || status === "payment_qr_or_invoice" || status === "unreadable";
 
@@ -182,7 +174,10 @@ const ReceiptUploadCard = ({ purchaseId, sessionToken, expectedAmount, submissio
           type="file"
           accept={ACCEPT}
           className="hidden"
-          onChange={(e) => takeFile(e.target.files?.[0] || null)}
+          onChange={(e) => {
+            void takeFile(e.target.files?.[0] || null);
+            e.target.value = "";
+          }}
         />
         {preview && (
           <img src={preview} alt="" className="w-full max-h-48 object-contain rounded-md mb-3 bg-background" />

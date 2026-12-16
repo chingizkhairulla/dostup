@@ -15,7 +15,6 @@ import { BUYER_PERIODS, periodStart, accessUrgency, getGrantedAccessPeriod, type
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { useSelectedCreatorProduct } from "@/hooks/useSelectedCreatorProduct";
 import { cn } from "@/lib/utils";
-import { getMockPaidPurchases } from "@/lib/mockBuyersData";
 
 type PurchaseWithUser = BuyerPurchase & {
   latest_submission?: {
@@ -96,16 +95,11 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
           subscription: purchase.subscription ?? null,
         })) as PurchaseWithUser[];
 
-      const mockPaid = getMockPaidPurchases(products) as unknown as PurchaseWithUser[];
-
-      if (realPaid.length > 0) {
-        const hasTempAccess = realPaid.some((p) => p.access_expires_at || p.trial_ends_at || p.subscription);
-        if (hasTempAccess) return realPaid;
-        return [...realPaid, ...mockPaid];
-      }
-      return mockPaid;
+      return realPaid;
     },
     enabled: !!creatorName,
+    // A new trial or purchase shows up without reloading the page.
+    refetchInterval: 8000,
   });
 
   // Получить учителей для продуктов автора
@@ -159,10 +153,6 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
   });
 
   const setAccess = async (purchaseId: string, mode: "forever" | "until" | "revoke", until?: Date) => {
-    if (purchaseId.startsWith("demo-")) {
-      toast.success(t("buyerAccessSaved"));
-      return;
-    }
     await invokeApi("manage-products", {
       action: "set_purchase_access",
       ...creatorCreds(),
@@ -196,10 +186,6 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
 
   // Обработчик выбора учителя
   const handleTeacherChange = (purchaseId: string, value: string) => {
-    if (purchaseId.startsWith("demo-")) {
-      toast.success(language === "ru" ? "Расписание изменено" : "Кесте өзгертілді");
-      return;
-    }
     if (value === "author") {
       updateTeacherAssignment.mutate({ purchaseId, teacherId: null, canChoose: false });
     } else if (value === "choose") {
@@ -275,11 +261,8 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
 
   const renderBuyerCard = (purchase: PurchaseWithUser, index: number) => {
     const grantedPeriod = getGrantedAccessPeriod(purchase, language);
-    const isClosedOrExpired =
-      grantedPeriod === "Закрыт" ||
-      grantedPeriod === "Жабық" ||
-      grantedPeriod === "Не оплачено" ||
-      grantedPeriod === "Төленбеген";
+    const { urgency } = accessUrgency(purchase);
+    const isClosedOrExpired = purchase.status === "revoked" || urgency === "closed" || urgency === "expired";
 
     return (
       <Card
@@ -441,6 +424,9 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         )}
       </div>
 
+      {/* Between "Активные" and "Неактивные". */}
+      <WaitlistSection applications={waitlist} productTitle={productTitle} settingsProduct={waitlistSettingsProduct} />
+
       {/* List "Неактивные" */}
       <div className="space-y-3 pt-2">
         <button
@@ -471,7 +457,6 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         )}
       </div>
 
-      <WaitlistSection applications={waitlist} productTitle={productTitle} settingsProduct={waitlistSettingsProduct} />
 
       <BuyerDetailsDialog
         purchase={opened}

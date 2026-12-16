@@ -12,8 +12,6 @@ import { toast } from "sonner";
 import MediaViewer from "@/components/media/MediaViewer";
 import { cn } from "@/lib/utils";
 
-import { getDemoAselPendingPurchase, getMockPendingPurchases, setDemoDecision } from "@/lib/mockBuyersData";
-
 export type CreatorPendingPurchase = {
   id: string;
   amount: number;
@@ -25,6 +23,7 @@ export type CreatorPendingPurchase = {
   latest_submission?: {
     id: string;
     verification_status: string;
+    created_at?: string;
   } | null;
 };
 
@@ -32,40 +31,25 @@ export function useCreatorPendingPurchases(creatorName: string | null) {
   return useQuery({
     queryKey: ["creator-pending-purchases", creatorName],
     queryFn: async () => {
-      let products: { id: string; title: string }[] = [];
-      let purchasesData: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string } | null })[] = [];
-
-      try {
-        const [productsRes, purchasesRes] = await Promise.all([
-          invokeApi<{ products: { id: string; title: string }[] }>("manage-products", {
-            action: "list",
-            ...creatorCreds(),
-          }),
-          invokeApi<{
-            purchases: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string } | null })[];
-          }>("manage-products", {
-            action: "list_purchases",
-            ...creatorCreds(),
-          }),
-        ]);
-        products = productsRes.products ?? [];
-        purchasesData = purchasesRes.purchases ?? [];
-      } catch (err) {
-        console.warn("Could not load real purchases for pending list, using demo data", err);
-      }
-
-      const realPending = purchasesData
+      const [productsRes, purchasesRes] = await Promise.all([
+        invokeApi<{ products: { id: string; title: string }[] }>("manage-products", {
+          action: "list",
+          ...creatorCreds(),
+        }),
+        invokeApi<{
+          purchases: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string } | null })[];
+        }>("manage-products", {
+          action: "list_purchases",
+          ...creatorCreds(),
+        }),
+      ]);
+      const products = productsRes.products ?? [];
+      return (purchasesRes.purchases ?? [])
         .filter(needsCreatorReview)
         .map((purchase) => ({
           ...purchase,
           product: products.find((p) => p.id === purchase.product_id) || purchase.product || { title: "Unknown" },
         }));
-
-      if (realPending.length > 0) {
-        const asel = getDemoAselPendingPurchase(products);
-        return asel ? [asel, ...realPending] : realPending;
-      }
-      return getMockPendingPurchases(products);
     },
     enabled: !!creatorName,
     refetchInterval: 8000,
@@ -140,10 +124,6 @@ export default function CreatorPendingPayments({
 
   const confirmPayment = useMutation({
     mutationFn: async (purchaseId: string) => {
-      if (purchaseId.startsWith("demo-")) {
-        setDemoDecision(purchaseId, "approved");
-        return;
-      }
       const data = await invokeApi<{ success?: boolean; error?: string }>("approve-purchase", {
         purchaseId,
         ...creatorCreds(),
@@ -160,10 +140,6 @@ export default function CreatorPendingPayments({
 
   const rejectPayment = useMutation({
     mutationFn: async (purchaseId: string) => {
-      if (purchaseId.startsWith("demo-")) {
-        setDemoDecision(purchaseId, "rejected");
-        return;
-      }
       await invokeApi("manage-products", {
         action: "update_purchase",
         ...creatorCreds(),

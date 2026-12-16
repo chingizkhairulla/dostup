@@ -334,11 +334,11 @@ const ScheduleTab = () => {
     if (!selectedScheduleId) return;
     
     try {
-      await createBooking.mutateAsync({
+      const result = await createBooking.mutateAsync({
         timeSlotId: slotId,
         scheduleId: selectedScheduleId,
       });
-      toast.success(t("bookingConfirmed"));
+      toast.success(t(result.moved ? "trialBookingMoved" : "bookingConfirmed"));
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       // On a "period" trial a slot after the trial ends needs the product paid first.

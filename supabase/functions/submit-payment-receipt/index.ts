@@ -3,7 +3,7 @@ import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { latestSubmissionForPurchase, recordVerificationEvent } from '../_shared/purchase.ts'
 import { buyerProductState, paymentDecision, TRIAL_PRODUCT_COLUMNS } from '../_shared/trial.ts'
 
-const MAX_BYTES = 4_194_304
+const MAX_BYTES = 20 * 1024 * 1024
 const ALLOWED_MIME = new Set([
   'image/jpeg',
   'image/jpg',
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
       return fail('file_validation', 'EMPTY_FILE', 'Файл пустой. Выберите другой чек.', 400)
     }
     if (parsed.bytes.byteLength > MAX_BYTES) {
-      return fail('file_validation', 'FILE_TOO_LARGE', 'Файл слишком большой (макс. 4 МБ).', 413)
+      return fail('file_validation', 'FILE_TOO_LARGE', 'Файл слишком большой (макс. 20 МБ).', 413)
     }
 
     const { data: product, error: productError } = await supabase

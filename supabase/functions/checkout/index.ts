@@ -121,7 +121,17 @@ Deno.serve(async (req) => {
         is_trial?: boolean | null
         trial_ends_at?: string | null
       }
-      const all = (data ?? []) as Row[]
+      // Removed from the waiting list or left it: the product is gone from "Покупки" (a paid,
+      // open purchase stays).
+      const { data: gone } = await supabase
+        .from('product_applications')
+        .select('product_id')
+        .eq('buyer_profile_id', user.userId)
+        .in('status', ['removed', 'left'])
+      const goneProducts = new Set(((gone ?? []) as { product_id: string }[]).map((g) => g.product_id))
+      const all = ((data ?? []) as Row[]).filter(
+        (p) => !(goneProducts.has(p.product_id) && (p.is_trial || (p as { status?: string }).status !== 'completed')),
+      )
       if (!all.length) return json({ purchases: [] })
 
       const productIds = [...new Set(all.map((p) => p.product_id))]
@@ -168,12 +178,25 @@ Deno.serve(async (req) => {
         for (const p of latestExpired.values()) rows.push({ ...p, has_access: false })
       }
 
+      // A trial lesson has no length in days; a trial period does.
+      const trialProductIds = [...new Set(rows.filter((p) => p.is_trial).map((p) => p.product_id))]
+      const lessonTrials = new Set<string>()
+      if (trialProductIds.length) {
+        const { data: trials } = await supabase
+          .from('product_trials')
+          .select('product_id, trial_days')
+          .eq('buyer_profile_id', user.userId)
+          .in('product_id', trialProductIds)
+        for (const t of trials ?? []) if (t.trial_days == null) lessonTrials.add(t.product_id)
+      }
+
       return json({
         purchases: rows.map((purchase) => {
           const product = productById.get(purchase.product_id)
           const period = status === 'completed' ? periodOf(purchase) : null
           return {
             ...purchase,
+            trial_lesson: Boolean(purchase.is_trial && lessonTrials.has(purchase.product_id)),
             period_days: period?.days ?? null,
             period_interval: period?.interval ?? null,
             product: product
@@ -341,6 +364,14 @@ Deno.serve(async (req) => {
     if (action === 'cancel_pending') {
       const purchaseId = String(body.purchaseId || '').trim()
       if (!purchaseId) return json({ error: 'Missing purchaseId' }, 400)
+      // A receipt the seller has to review keeps the order: leaving the page must not drop it.
+      const { data: waiting } = await supabase
+        .from('payment_submissions')
+        .select('id')
+        .eq('purchase_id', purchaseId)
+        .in('verification_status', ['manual_review', 'confirmed'])
+        .limit(1)
+      if (waiting?.length) return json({ ok: true, kept: true })
       const { error } = await supabase
         .from('simple_purchases')
         .delete()
@@ -428,10 +459,19 @@ Deno.serve(async (req) => {
       if (!application || !['allowed', 'closed', 'pending'].includes(application.status)) {
         return json({ error: 'Not in the waiting list' }, 409)
       }
+      const leftAt = new Date().toISOString()
       await supabase
         .from('product_applications')
-        .update({ status: 'left', decided_at: new Date().toISOString(), pay_until: null })
+        .update({ status: 'left', decided_at: leftAt, pay_until: null })
         .eq('id', application.id)
+      // As with removal by the seller: a trial still on ends with it.
+      await supabase
+        .from('simple_purchases')
+        .update({ trial_ends_at: leftAt, trial_end_notified_at: leftAt })
+        .eq('product_id', productId)
+        .eq('buyer_profile_id', user.userId)
+        .eq('is_trial', true)
+        .or(`trial_ends_at.is.null,trial_ends_at.gt."${leftAt}"`)
       const { data: product } = await supabase.from('products').select('id, title, creator_account_id').eq('id', productId).maybeSingle()
       const { data: me } = await supabase.from('profiles').select('display_name').eq('id', user.userId).maybeSingle()
       if (product?.creator_account_id) {

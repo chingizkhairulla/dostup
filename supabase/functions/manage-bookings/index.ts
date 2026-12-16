@@ -90,13 +90,16 @@ Deno.serve(async (req) => {
         .select()
         .single()
       if (error) return json({ error: error.message }, 500)
-      return json({ booking: data })
+      // A trial lesson moved to another time: the earlier booking goes once the new one is in.
+      const replaced = trialCheck.replaceBookingIds?.filter((id) => id !== data.id) ?? []
+      if (replaced.length) await supabase.from('simple_bookings').delete().in('id', replaced)
+      return json({ booking: data, moved: replaced.length > 0 })
     }
 
     // "Пробный урок прошёл?": the seller's open questions and their answers.
     if (action === 'trial_lesson_checks') {
       if (caller.kind !== 'creator') return forbidden()
-      return json({ checks: await pendingTrialLessonChecks(supabase, caller.accountId) })
+      return json(await pendingTrialLessonChecks(supabase, caller.accountId))
     }
 
     if (action === 'answer_trial_lesson') {

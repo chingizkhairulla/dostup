@@ -25,7 +25,7 @@ import { creatorTabFromPath, SELLER_NAV_ITEMS } from "@/lib/navigation";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { useCreatorSimpleBookings } from "@/hooks/useSimplePurchases";
 import { useRealtimeBookingNotifications } from "@/hooks/useRealtimeBookings";
-import { useRealtimePurchaseNotifications } from "@/hooks/useRealtimePurchases";
+import { useNewBuyerAlerts } from "@/hooks/useNewBuyerAlerts";
 import { useFCMRegistration } from "@/hooks/useFCMRegistration";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
@@ -93,7 +93,7 @@ const CreatorDashboard = () => {
   const productIds = useMemo(() => products?.map(p => p.id) || [], [products]);
   const { data: bookings } = useCreatorSimpleBookings(productIds);
   
-  const { data: pendingPurchases = [] } = useCreatorPendingPurchases(creatorName);
+  const { data: pendingPurchases = [], isFetched: pendingFetched } = useCreatorPendingPurchases(creatorName);
 
   // Получаем отменённые записи для подсчёта
   const { data: cancellations } = useQuery({
@@ -137,8 +137,9 @@ const CreatorDashboard = () => {
       return createdAt > compareDate;
     }).length || 0;
     
+    // A buyer counts as new once the receipt is attached, not when the order was opened.
     const newPurchasesCount = pendingPurchases?.filter(p => {
-      const createdAt = new Date(p.created_at);
+      const createdAt = new Date(p.latest_submission?.created_at || p.created_at);
       return createdAt > compareDate;
     }).length || 0;
 
@@ -165,7 +166,7 @@ const CreatorDashboard = () => {
 
   // Enable real-time notifications for new bookings and purchases (with badge count)
   useRealtimeBookingNotifications(productIds, productIds.length > 0, newNotificationsCount);
-  useRealtimePurchaseNotifications(productIds, productIds.length > 0);
+  useNewBuyerAlerts(pendingPurchases, pendingFetched);
 
   // Register FCM token for push notifications
   useFCMRegistration({

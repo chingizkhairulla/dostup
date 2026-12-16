@@ -29,6 +29,7 @@ const TEXTS: Record<string, Texts> = {
   seats_auto_opened: { title: "notif_seats_title", body: "notif_seats_auto_opened_body" },
   seats_free: { title: "notif_seats_title", body: "notif_seats_free_body" },
   trial_ended: { title: "notif_trial_ended_title", body: "product" },
+  trial_ending: { title: "notif_trial_ending_title", body: "product" },
 };
 
 function localized(

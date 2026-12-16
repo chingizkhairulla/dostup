@@ -252,10 +252,12 @@ Deno.serve(async (req) => {
         .eq('id', app.id)
       await supabase
         .from('simple_purchases')
-        .update({ trial_ends_at: now })
+        // Marked as told: "Вас убрали из листа ожидания" below is the only notice they get.
+        .update({ trial_ends_at: now, trial_end_notified_at: now })
         .eq('product_id', app.product_id)
         .eq('buyer_profile_id', app.buyer_profile_id)
         .eq('is_trial', true)
+        .or(`trial_ends_at.is.null,trial_ends_at.gt."${now}"`)
       await notify(supabase, { buyerProfileId: app.buyer_profile_id }, {
         productId: app.product_id,
         kind: 'waitlist_removed',
@@ -360,12 +362,22 @@ Deno.serve(async (req) => {
       if (caller.kind !== 'creator') return forbidden()
       const ids = await creatorProductIds(supabase, caller.accountId, { includeArchived: true })
       if (!ids.length) return json({ purchases: [] })
-      const { data, error } = await supabase
+      const { data: all, error } = await supabase
         .from('simple_purchases')
         .select('*')
         .in('product_id', ids)
         .order('created_at', { ascending: false })
       if (error) return json({ error: error.message }, 500)
+      // Whoever left the waiting list or was removed from it is gone from the seller's lists
+      // (their trial row would otherwise sit in "Неактивные"); a paid, open purchase stays.
+      const { data: gone } = await supabase
+        .from('product_applications')
+        .select('product_id, buyer_profile_id')
+        .in('product_id', ids)
+        .in('status', ['removed', 'left'])
+      const goneKeys = new Set(((gone ?? []) as { product_id: string; buyer_profile_id: string }[]).map((g) => `${g.product_id}:${g.buyer_profile_id}`))
+      const data = ((all ?? []) as { id: string; product_id: string; simple_user_id?: string | null; buyer_profile_id?: string | null; is_trial?: boolean | null; status: string; [key: string]: unknown }[])
+        .filter((p) => !(p.buyer_profile_id && goneKeys.has(`${p.product_id}:${p.buyer_profile_id}`) && (p.is_trial || p.status !== 'completed')))
       const simpleIds = [...new Set((data ?? []).map((p: { simple_user_id?: string | null }) => p.simple_user_id).filter(Boolean))] as string[]
       const profileIds = [...new Set((data ?? []).map((p: { buyer_profile_id?: string | null }) => p.buyer_profile_id).filter(Boolean))] as string[]
       const { data: users } = simpleIds.length

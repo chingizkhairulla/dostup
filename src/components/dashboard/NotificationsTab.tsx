@@ -32,6 +32,8 @@ interface ConfirmedPurchase {
   product_id: string;
   confirmed_at: string;
   product_title: string;
+  is_trial: boolean;
+  trial_lesson: boolean;
 }
 
 interface MaterialUnlock {
@@ -122,6 +124,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
         product_id: string;
         created_at?: string;
         confirmed_at?: string | null;
+        is_trial?: boolean | null;
+        trial_lesson?: boolean;
         product?: { title?: string } | null;
       }[] }>("checkout", {
         action: "list_my_purchases",
@@ -134,6 +138,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
           product_id: p.product_id,
           confirmed_at: p.confirmed_at || p.created_at || "",
           product_title: p.product?.title || "",
+          is_trial: Boolean(p.is_trial),
+          trial_lesson: Boolean(p.trial_lesson),
         }))
         .filter((p) => !!p.confirmed_at)
         .sort((a, b) => new Date(b.confirmed_at).getTime() - new Date(a.confirmed_at).getTime())
@@ -430,7 +436,11 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-base font-medium text-foreground">
-                          {language === "ru" ? "Оплата подтверждена" : "Төлем расталды"}
+                          {!purchase.is_trial
+                            ? t("notifPaymentConfirmed")
+                            : purchase.trial_lesson
+                              ? t("notifTrialLessonBooked")
+                              : t("notifTrialPeriodOpened")}
                         </p>
                         <p className="text-sm text-muted-foreground mt-1">
                           {purchase.product_title}

@@ -467,7 +467,9 @@ const WaitlistSettingsDialog = ({
                   onClick={() => setDaysValue(d)}
                   className={cn(
                     "h-9 rounded-xl border px-3 text-sm transition-colors",
-                    Number(days) === d ? "border-primary bg-primary text-white" : "border-border bg-background hover:bg-primary/10",
+                    Number(days) === d
+                      ? "border-primary/30 bg-primary/15 font-semibold text-primary"
+                      : "border-input bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
                   {daysLabel(d, language)}

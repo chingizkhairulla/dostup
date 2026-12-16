@@ -415,6 +415,33 @@ export async function processTrialsAndWaitlists(supabase: SupabaseClient) {
     await supabase.from('simple_purchases').update({ trial_end_notified_at: now }).eq('id', t.id)
   }
 
+  // A day before a trial period ends the buyer is reminded (a trial lesson has no end date).
+  const dayAhead = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+  const { data: endingTrials } = await supabase
+    .from('simple_purchases')
+    .select('id, product_id, buyer_profile_id, trial_ends_at')
+    .eq('is_trial', true)
+    .eq('status', 'completed')
+    .gt('trial_ends_at', now)
+    .lte('trial_ends_at', dayAhead)
+    .is('trial_reminder_sent_at', null)
+    .limit(500)
+  const ending = (endingTrials ?? []) as { id: string; product_id: string; buyer_profile_id: string | null; trial_ends_at: string }[]
+  const endingTitles = await productTitles(supabase, ending.map((t) => t.product_id))
+  for (const t of ending) {
+    if (t.buyer_profile_id) {
+      const product = endingTitles.get(t.product_id) ?? ''
+      await notify(supabase, { buyerProfileId: t.buyer_profile_id }, {
+        productId: t.product_id,
+        kind: 'trial_ending',
+        title: 'Пробный доступ закончится завтра',
+        body: product,
+        params: { product, ends_at: t.trial_ends_at },
+      })
+    }
+    await supabase.from('simple_purchases').update({ trial_reminder_sent_at: now }).eq('id', t.id)
+  }
+
   const { data: expired } = await supabase
     .from('product_applications')
     .select('id, product_id, buyer_profile_id')
@@ -435,7 +462,7 @@ export async function processTrialsAndWaitlists(supabase: SupabaseClient) {
       skipBuyerIds: backToList.filter((r) => r.product_id === productId).map((r) => r.buyer_profile_id),
     })
   }
-  return { trialsEnded: (endedTrials ?? []).length, paymentsClosed: backToList.length }
+  return { trialsEnded: (endedTrials ?? []).length, trialsEnding: ending.length, paymentsClosed: backToList.length }
 }
 
 /** Slot times are stored as local Kazakhstan wall-clock time (UTC+5). */
@@ -456,7 +483,7 @@ export async function trialBookingCheck(
   buyerId: string,
   productId: string,
   slot: { date: string; start_time: string },
-): Promise<{ ok: true } | { ok: false; code: string; error: string }> {
+): Promise<{ ok: true; replaceBookingIds?: string[] } | { ok: false; code: string; error: string }> {
   const { data: product } = await supabase.from('products').select(TRIAL_PRODUCT_COLUMNS).eq('id', productId).maybeSingle()
   if (!product) return { ok: true }
   const state = await buyerProductState(supabase, product, buyerId)
@@ -478,36 +505,60 @@ export async function trialBookingCheck(
   if (!scheduleIds.length) return { ok: true }
   const { data: bookings } = await supabase
     .from('simple_bookings')
-    .select('time_slot_id')
+    .select('id, time_slot_id, time_slots (date, start_time)')
     .eq('buyer_profile_id', buyerId)
     .in('schedule_id', scheduleIds)
     .eq('status', 'confirmed')
-  const slotIds = ((bookings ?? []) as { time_slot_id: string }[]).map((b) => b.time_slot_id)
-  if (!slotIds.length) return { ok: true }
+  type Booked = { id: string; time_slot_id: string; time_slots: { date: string; start_time: string } | null }
+  const booked = (bookings ?? []) as unknown as Booked[]
+  if (!booked.length) return { ok: true }
   const { data: answered } = await supabase
     .from('trial_lesson_checks')
     .select('time_slot_id')
     .eq('buyer_profile_id', buyerId)
-    .in('time_slot_id', slotIds)
+    .in('time_slot_id', booked.map((b) => b.time_slot_id))
   const done = new Set(((answered ?? []) as { time_slot_id: string }[]).map((a) => a.time_slot_id))
-  if (slotIds.some((id) => !done.has(id))) {
-    return { ok: false, code: 'trial_one_slot', error: 'На пробном можно записаться только на один слот' }
-  }
-  return { ok: true }
+  const open = booked.filter((b) => !done.has(b.time_slot_id))
+  if (!open.length) return { ok: true }
+  // Still one slot, but a lesson that has not started yet can be moved: picking another slot
+  // replaces it (the buyer chose the wrong time by mistake).
+  const now = new Date()
+  const movable = open.every((b) => b.time_slots && slotMoment(b.time_slots.date, b.time_slots.start_time) > now)
+  if (movable) return { ok: true, replaceBookingIds: open.map((b) => b.id) }
+  return { ok: false, code: 'trial_one_slot', error: 'На пробном можно записаться только на один слот' }
 }
 
 /**
  * "Пробный урок прошёл?" for the seller: lesson-trial bookings whose slot is over, the buyer did
  * not cancel, and the seller has not answered yet.
  */
-export async function pendingTrialLessonChecks(supabase: SupabaseClient, creatorAccountId: string) {
+export type TrialLessonCheck = {
+  product_id: string
+  product_title: string
+  buyer_profile_id: string
+  buyer_name: string
+  time_slot_id: string
+  date: string
+  start_time: string
+  end_time: string
+}
+
+/**
+ * Open "Пробный урок прошёл?" questions, plus `nextAt`: when the next booked trial lesson ends,
+ * so the seller's app can ask right at that moment instead of waiting for the next poll.
+ */
+export async function pendingTrialLessonChecks(
+  supabase: SupabaseClient,
+  creatorAccountId: string,
+): Promise<{ checks: TrialLessonCheck[]; nextAt: string | null }> {
+  const none = { checks: [] as TrialLessonCheck[], nextAt: null }
   const { data: products } = await supabase
     .from('products')
     .select('id, title')
     .eq('creator_account_id', creatorAccountId)
     .eq('trial_mode', 'lesson')
   const productList = (products ?? []) as { id: string; title: string }[]
-  if (!productList.length) return []
+  if (!productList.length) return none
   const productIds = productList.map((p) => p.id)
 
   const { data: trials } = await supabase
@@ -522,18 +573,18 @@ export async function pendingTrialLessonChecks(supabase: SupabaseClient, creator
       .filter((t) => t.buyer_profile_id)
       .map((t) => `${t.product_id}:${t.buyer_profile_id}`),
   )
-  if (!onTrial.size) return []
+  if (!onTrial.size) return none
 
   const { data: schedules } = await supabase.from('schedules').select('id, product_id').in('product_id', productIds)
   const productBySchedule = new Map(((schedules ?? []) as { id: string; product_id: string }[]).map((s) => [s.id, s.product_id]))
-  if (!productBySchedule.size) return []
+  if (!productBySchedule.size) return none
   const { data: bookings } = await supabase
     .from('simple_bookings')
     .select('buyer_profile_id, schedule_id, time_slot_id, time_slots (date, start_time, end_time)')
     .in('schedule_id', [...productBySchedule.keys()])
     .eq('status', 'confirmed')
   const now = new Date()
-  const candidates = ((bookings ?? []) as unknown as {
+  const trialBookings = ((bookings ?? []) as unknown as {
     buyer_profile_id: string | null
     schedule_id: string
     time_slot_id: string
@@ -541,9 +592,13 @@ export async function pendingTrialLessonChecks(supabase: SupabaseClient, creator
   }[]).filter((b) => {
     if (!b.buyer_profile_id || !b.time_slots) return false
     const productId = productBySchedule.get(b.schedule_id)!
-    return onTrial.has(`${productId}:${b.buyer_profile_id}`) && slotMoment(b.time_slots.date, b.time_slots.end_time) <= now
+    return onTrial.has(`${productId}:${b.buyer_profile_id}`)
   })
-  if (!candidates.length) return []
+  const ends = (b: (typeof trialBookings)[number]) => slotMoment(b.time_slots!.date, b.time_slots!.end_time)
+  const upcoming = trialBookings.map(ends).filter((d) => d > now).sort((x, y) => x.getTime() - y.getTime())
+  const nextAt = upcoming[0]?.toISOString() ?? null
+  const candidates = trialBookings.filter((b) => ends(b) <= now)
+  if (!candidates.length) return { checks: [], nextAt }
 
   const { data: answered } = await supabase
     .from('trial_lesson_checks')
@@ -551,7 +606,7 @@ export async function pendingTrialLessonChecks(supabase: SupabaseClient, creator
     .in('time_slot_id', candidates.map((c) => c.time_slot_id))
   const done = new Set(((answered ?? []) as { time_slot_id: string; buyer_profile_id: string }[]).map((a) => `${a.time_slot_id}:${a.buyer_profile_id}`))
   const open = candidates.filter((c) => !done.has(`${c.time_slot_id}:${c.buyer_profile_id}`))
-  if (!open.length) return []
+  if (!open.length) return { checks: [], nextAt }
 
   const { data: profiles } = await supabase
     .from('profiles')
@@ -559,7 +614,7 @@ export async function pendingTrialLessonChecks(supabase: SupabaseClient, creator
     .in('id', [...new Set(open.map((c) => c.buyer_profile_id!))])
   const nameById = new Map(((profiles ?? []) as { id: string; display_name: string | null }[]).map((p) => [p.id, p.display_name]))
   const titleById = new Map(productList.map((p) => [p.id, p.title]))
-  return open.map((c) => {
+  const checks = open.map((c) => {
     const productId = productBySchedule.get(c.schedule_id)!
     return {
       product_id: productId,
@@ -572,6 +627,7 @@ export async function pendingTrialLessonChecks(supabase: SupabaseClient, creator
       end_time: c.time_slots!.end_time,
     }
   })
+  return { checks, nextAt }
 }
 
 /** The seller's answer. "Да" closes the lesson trial; "Нет" lets the buyer book another slot. */

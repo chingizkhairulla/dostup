@@ -35,6 +35,9 @@ const DeleteProductDialog = ({ product, onClose }: Props) => {
       invokeApi<DeleteStatus>("manage-products", { action: "delete_status", ...creatorCreds(), id: product!.id }),
     enabled: !!product,
     staleTime: 0,
+    // Each opening asks afresh: an answer kept from the last time showed "End sales" for a moment
+    // before switching to "Delete for sure?".
+    gcTime: 0,
     refetchInterval: (query) => {
       const current = query.state.data;
       return current?.salesClosed && current.activeBuyers > 0 ? 8000 : false;

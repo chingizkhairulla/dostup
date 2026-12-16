@@ -28,13 +28,19 @@ const TrialLessonCheckDialog = () => {
   const { t, language } = useLanguage();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"yes" | "no" | null>(null);
-  const { data: checks = [] } = useQuery({
+  const { data } = useQuery({
     queryKey: ["trial-lesson-checks"],
-    queryFn: async () =>
-      (await invokeApi<{ checks: Check[] }>("manage-bookings", { action: "trial_lesson_checks", ...creatorCreds() })).checks ?? [],
-    refetchInterval: 5 * 60 * 1000,
+    queryFn: () =>
+      invokeApi<{ checks: Check[]; nextAt: string | null }>("manage-bookings", { action: "trial_lesson_checks", ...creatorCreds() }),
+    // Ask again right when the next trial lesson ends (a second later), at most every 5 minutes.
+    refetchInterval: (query) => {
+      const nextAt = query.state.data?.nextAt;
+      const wait = nextAt ? new Date(nextAt).getTime() - Date.now() + 1000 : Infinity;
+      return Math.max(1000, Math.min(wait, 5 * 60 * 1000));
+    },
+    refetchIntervalInBackground: true,
   });
-  const check = checks[0];
+  const check = data?.checks?.[0];
 
   const answer = async (held: boolean) => {
     if (!check) return;
