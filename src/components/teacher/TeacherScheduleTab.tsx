@@ -41,7 +41,7 @@ import {
   parse, 
   parseISO 
 } from "date-fns";
-import { ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -109,6 +109,9 @@ interface Booking {
 
 const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps) => {
   const { t, language } = useLanguage();
+  const tr = (ruText: string, kkText: string, enText: string) =>
+    language === "kk" ? kkText : language === "en" ? enText : ruText;
+  const dateLocale = { en: enUS, kk, ru }[language];
   const { timezone, convertSlotToUser, formatSlotTime } = useTimezone();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
@@ -367,7 +370,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teacher-outgoing-reschedules"] });
-      toast.success(language === "ru" ? "Запрос на перенос отменён" : "Ауыстыру сұранысы жойылды");
+      toast.success(tr("Запрос на перенос отменён", "Ауыстыру сұранысы жойылды", "Reschedule request cancelled"));
     },
   });
 
@@ -388,13 +391,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teacher-schedules-list"] });
-      toast.success(language === "ru" ? "Расписание создано!" : "Кесте жасалды!");
+      toast.success(tr("Расписание создано!", "Кесте жасалды!", "Schedule created!"));
       setIsAddingSchedule(false);
       setScheduleForm({ title: "", productId: "", maxParticipants: "10" });
     },
     onError: (error: any) => {
       console.error("Schedule creation error:", error);
-      toast.error(error?.message || (language === "ru" ? "Ошибка при создании" : "Жасау кезінде қате"));
+      toast.error(error?.message || (tr("Ошибка при создании", "Жасау кезінде қате", "Failed to create")));
     },
   });
 
@@ -409,10 +412,10 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teacher-schedules-list"] });
-      toast.success(language === "ru" ? "Расписание удалено!" : "Кесте жойылды!");
+      toast.success(tr("Расписание удалено!", "Кесте жойылды!", "Schedule deleted!"));
       setDeletingSchedule(null);
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при удалении" : "Жою кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при удалении", "Жою кезінде қате", "Failed to delete")),
   });
 
   // Update schedule title mutation
@@ -427,16 +430,16 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teacher-schedules-list"] });
-      toast.success(language === "ru" ? "Название обновлено!" : "Атауы жаңартылды!");
+      toast.success(tr("Название обновлено!", "Атауы жаңартылды!", "Title updated!"));
       setEditingSchedule(null);
       setEditScheduleTitle("");
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при обновлении" : "Жаңарту кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при обновлении", "Жаңарту кезінде қате", "Failed to update")),
   });
 
   const ensureScheduleId = async (targetProductId?: string): Promise<string> => {
     const activeProductId = targetProductId || selectedProductId || productIds[0] || "";
-    if (!activeProductId) throw new Error(language === "ru" ? "Продукт не найден" : "Өнім табылмады");
+    if (!activeProductId) throw new Error(tr("Продукт не найден", "Өнім табылмады", "Product not found"));
 
     const existingInState = schedules.find((s) => s.product_id === activeProductId);
     if (existingInState) return existingInState.id;
@@ -459,7 +462,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       action: "create_schedule",
       ...studentCreds(),
       productId: activeProductId,
-      title: prod?.title || (language === "ru" ? "Расписание" : "Кесте"),
+      title: prod?.title || (tr("Расписание", "Кесте", "Schedule")),
       eventType: "individual",
       maxParticipants: null,
     });
@@ -483,7 +486,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         (s) => s.date === dateStr && parseInt(s.start_time.split(":")[0], 10) === hour
       );
       if (alreadyExists) {
-        throw new Error(language === "ru" ? "На это время уже есть слот!" : "Бұл уақытқа слот бар!");
+        throw new Error(tr("На это время уже есть слот!", "Бұл уақытқа слот бар!", "There is already a slot at this time!"));
       }
 
       await invokeApi("manage-schedules", {
@@ -513,13 +516,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     onSuccess: () => {
       invalidateSlotsAndBookings();
       queryClient.invalidateQueries({ queryKey: ["teacher-schedules-list"] });
-      toast.success(language === "ru" ? "Слот создан!" : "Слот жасалды!");
+      toast.success(tr("Слот создан!", "Слот жасалды!", "Slot created!"));
       setQuickAddSlotHour(null);
       setQuickAddParticipants("1");
       setQuickAddLessonLink("");
     },
     onError: (error: any) => {
-      toast.error(error?.message || (language === "ru" ? "Ошибка при создании слота" : "Слот жасау кезінде қате"));
+      toast.error(error?.message || (tr("Ошибка при создании слота", "Слот жасау кезінде қате", "Failed to create slot")));
     },
   });
 
@@ -571,7 +574,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       }
 
       if (slots.length === 0) {
-        throw new Error(language === "ru" ? "На выбранное время слоты уже существуют" : "Таңдалған уақытқа слоттар бар");
+        throw new Error(tr("На выбранное время слоты уже существуют", "Таңдалған уақытқа слоттар бар", "Slots already exist at the selected time"));
       }
 
       await invokeApi("manage-schedules", {
@@ -585,13 +588,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     onSuccess: (count) => {
       invalidateSlotsAndBookings();
       queryClient.invalidateQueries({ queryKey: ["teacher-schedules-list"] });
-      toast.success(language === "ru" ? `Создано ${count} слотов!` : `${count} слот жасалды!`);
+      toast.success(tr(`Создано ${count} слотов!`, `${count} слот жасалды!`, `${count} slots created!`));
       setIsAddingSlots(false);
       setSelectedScheduleForSlots(null);
     },
     onError: (error) => {
       console.error("Slot creation error:", error);
-      toast.error(language === "ru" ? "Ошибка при создании слотов" : "Слоттарды жасау кезінде қате");
+      toast.error(tr("Ошибка при создании слотов", "Слоттарды жасау кезінде қате", "Failed to create slots"));
     },
   });
 
@@ -692,10 +695,10 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         reasons,
         comment,
       });
-      toast.success(language === "ru" ? "Запись отменена!" : "Жазба бас тартылды!");
+      toast.success(tr("Запись отменена!", "Жазба бас тартылды!", "Booking canceled!"));
       setCancelingBooking(null);
     } catch {
-      toast.error(language === "ru" ? "Ошибка при отмене" : "Бас тарту кезінде қате");
+      toast.error(tr("Ошибка при отмене", "Бас тарту кезінде қате", "Failed to cancel"));
     }
   };
 
@@ -710,10 +713,10 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       invalidateSlotsAndBookings();
-      toast.success(language === "ru" ? "Слот удалён!" : "Слот жойылды!");
+      toast.success(tr("Слот удалён!", "Слот жойылды!", "Slot deleted!"));
       setDeletingSlot(null);
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при удалении" : "Жою кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при удалении", "Жою кезінде қате", "Failed to delete")),
   });
 
   // Delete time slot with bookings (force delete)
@@ -729,10 +732,10 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       invalidateSlotsAndBookings();
-      toast.success(language === "ru" ? "Слот и записи удалены!" : "Слот пен жазбалар жойылды!");
+      toast.success(tr("Слот и записи удалены!", "Слот пен жазбалар жойылды!", "Slot and bookings deleted!"));
       setDeletingSlotWithBookings(null);
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при удалении" : "Жою кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при удалении", "Жою кезінде қате", "Failed to delete")),
   });
 
   // Expand slot (increase max_participants for specific slot)
@@ -751,10 +754,10 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: (newMax) => {
       invalidateSlotsAndBookings();
-      toast.success(language === "ru" ? `Слот расширен до ${newMax} мест!` : `Слот ${newMax} орынға дейін кеңейтілді!`);
+      toast.success(tr(`Слот расширен до ${newMax} мест!`, `Слот ${newMax} орынға дейін кеңейтілді!`, `Slot expanded to ${newMax} spots!`));
       setExpandingSlot(null);
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при расширении" : "Кеңейту кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при расширении", "Кеңейту кезінде қате", "Failed to expand")),
   });
 
   // Delete multiple time slots mutation
@@ -769,12 +772,12 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       invalidateSlotsAndBookings();
-      toast.success(language === "ru" ? "Слоты удалены!" : "Слоттар жойылды!");
+      toast.success(tr("Слоты удалены!", "Слоттар жойылды!", "Slots deleted!"));
       setIsDeletingSlots(false);
       setSelectedScheduleForDelete(null);
       setSlotsToDeleteDates([]);
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при удалении" : "Жою кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при удалении", "Жою кезінде қате", "Failed to delete")),
   });
 
   // Fetch available dates for delete dialog
@@ -810,24 +813,24 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       invalidateSlotsAndBookings();
-      toast.success(language === "ru" ? "Ссылка добавлена!" : "Сілтеме қосылды!");
+      toast.success(tr("Ссылка добавлена!", "Сілтеме қосылды!", "Link added!"));
       setIsAddingLink(false);
       setSelectedScheduleForLink(null);
       setSlotsForLinkDates([]);
       setLessonLinkUrl("");
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при добавлении ссылки" : "Сілтемені қосу кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при добавлении ссылки", "Сілтемені қосу кезінде қате", "Failed to add link")),
   });
 
   // Reschedule all slots of a date to another date
   const rescheduleDateSlots = useMutation({
     mutationFn: async () => {
       if (!manageRescheduleFromDate || !manageRescheduleToDate) {
-        throw new Error(language === "ru" ? "Выберите исходную и новую дату" : "Бастапқы және жаңа күнді таңдаңыз");
+        throw new Error(tr("Выберите исходную и новую дату", "Бастапқы және жаңа күнді таңдаңыз", "Select the original and new date"));
       }
       const slotsToMove = timeSlots.filter(s => s.date === manageRescheduleFromDate);
       if (slotsToMove.length === 0) {
-        throw new Error(language === "ru" ? "На выбранную дату нет слотов" : "Таңдалған күнге слоттар жоқ");
+        throw new Error(tr("На выбранную дату нет слотов", "Таңдалған күнге слоттар жоқ", "No slots on the selected date"));
       }
       for (const slot of slotsToMove) {
         await invokeApi("manage-schedules", {
@@ -841,13 +844,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: (count) => {
       invalidateSlotsAndBookings();
-      toast.success(language === "ru" ? `Перенесено ${count} слотов на ${manageRescheduleToDate}` : `${count} слот ауыстырылды`);
+      toast.success(tr(`Перенесено ${count} слотов на ${manageRescheduleToDate}`, `${count} слот ауыстырылды`, `${count} slots moved to ${manageRescheduleToDate}`));
       setIsManagingSlots(false);
       setManageRescheduleFromDate("");
       setManageRescheduleToDate("");
     },
     onError: (err: any) => {
-      toast.error(err?.message || (language === "ru" ? "Ошибка при переносе" : "Ауыстыру кезінде қате"));
+      toast.error(err?.message || (tr("Ошибка при переносе", "Ауыстыру кезінде қате", "Failed to move")));
     },
   });
 
@@ -863,9 +866,9 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     },
     onSuccess: () => {
       invalidateSlotsAndBookings();
-      toast.success(language === "ru" ? "Ссылка обновлена!" : "Сілтеме жаңартылды!");
+      toast.success(tr("Ссылка обновлена!", "Сілтеме жаңартылды!", "Link updated!"));
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при обновлении ссылки" : "Сілтемені жаңарту кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при обновлении ссылки", "Сілтемені жаңарту кезінде қате", "Failed to update link")),
   });
 
   const updateSlotMeta = useMutation({
@@ -890,7 +893,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       });
       invalidateSlotsAndBookings();
     },
-    onError: () => toast.error(language === "ru" ? "Ошибка при обновлении" : "Жаңарту кезінде қате"),
+    onError: () => toast.error(tr("Ошибка при обновлении", "Жаңарту кезінде қате", "Failed to update")),
   });
 
   const createWizardSlots = useMutation({
@@ -1162,6 +1165,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       await queryClient.refetchQueries({ queryKey: ["teacher-slots"] });
       const getCreatedPhrase = (c: number) => {
         if (language === "kk") return `${c} слот жасалды`;
+        if (language === "en") return `${c} slot${c === 1 ? "" : "s"} created`;
         const mod10 = c % 10;
         const mod100 = c % 100;
         if (mod100 >= 11 && mod100 <= 19) return `Создано ${c} слотов`;
@@ -1172,6 +1176,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
 
       const getDeletedPhrase = (c: number) => {
         if (language === "kk") return `${c} слот жойылды`;
+        if (language === "en") return `deleted ${c} slot${c === 1 ? "" : "s"}`;
         const mod10 = c % 10;
         const mod100 = c % 100;
         if (mod100 >= 11 && mod100 <= 19) return `удалено ${c} слотов`;
@@ -1184,7 +1189,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         if (language === "kk") {
           toast.success(`${createdCount} слот жасалды және ${deletedCount} слот жойылды!`);
         } else {
-          toast.success(`${getCreatedPhrase(createdCount)} и ${getDeletedPhrase(deletedCount)}!`);
+          toast.success(`${getCreatedPhrase(createdCount)} ${language === "en" ? "and" : "и"} ${getDeletedPhrase(deletedCount)}!`);
         }
       } else if (createdCount > 0) {
         toast.success(`${getCreatedPhrase(createdCount)}!`);
@@ -1193,12 +1198,12 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         const capitalized = delPhrase.charAt(0).toUpperCase() + delPhrase.slice(1);
         toast.success(`${capitalized}!`);
       } else {
-        toast.info(language === "ru" ? "Новых слотов не добавлено" : "Жаңа слоттар қосылмады");
+        toast.info(tr("Новых слотов не добавлено", "Жаңа слоттар қосылмады", "No new slots added"));
       }
       setIsWizardOpen(false);
     },
     onError: (error: any) => {
-      toast.error(error?.message || (language === "ru" ? "Ошибка при создании слотов" : "Слоттарды жасау кезінде қате"));
+      toast.error(error?.message || (tr("Ошибка при создании слотов", "Слоттарды жасау кезінде қате", "Failed to create slots")));
     },
   });
 
@@ -1294,7 +1299,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     if (daySlots.length === 0) {
       return (
         <div className="text-center py-8 text-muted-foreground text-sm">
-          {language === "ru" ? "На этот день слотов нет" : "Бұл күні слоттар жоқ"}
+          {tr("На этот день слотов нет", "Бұл күні слоттар жоқ", "No slots on this day")}
         </div>
       );
     }
@@ -1322,7 +1327,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                   setViewingLinkSlot(slot);
                   return;
                 }
-                const newLink = prompt(language === "ru" ? "Введите ссылку на урок:" : "Сабаққа сілтемені енгізіңіз:");
+                const newLink = prompt(tr("Введите ссылку на урок:", "Сабаққа сілтемені енгізіңіз:", "Enter the lesson link:"));
                 if (newLink) updateSlotLink.mutate({ slotId: slot.id, link: newLink });
               }}
               onMove={() => {
@@ -1371,7 +1376,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               setQuickAddParticipants("1");
               setQuickAddLessonLink("");
             }}
-            title={language === "ru" ? "Добавить слот" : "Слот қосу"}
+            title={tr("Добавить слот", "Слот қосу", "Add slot")}
           >
             <Plus className="w-4 h-4" />
           </Button>
@@ -1418,13 +1423,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                   </div>
                   {isGroup ? (
                     <Badge variant="outline" className="text-[11px] font-medium ml-1">
-                      {slotBookings.length}/{maxParticipants >= 9999 ? "∞" : maxParticipants} {language === "ru" ? "мест" : "орын"}
+                      {slotBookings.length}/{maxParticipants >= 9999 ? "∞" : maxParticipants} {tr("мест", "орын", "spots")}
                     </Badge>
                   ) : (
                     <span className={`text-xs font-medium ${styles.text}`}>
                       {slotBookings.length > 0
-                        ? (language === "ru" ? "Занято" : "Жазылған")
-                        : (language === "ru" ? "Свободно" : "Бос")}
+                        ? (tr("Занято", "Жазылған", "Booked"))
+                        : (tr("Свободно", "Бос", "Free"))}
                     </span>
                   )}
                 </div>
@@ -1439,13 +1444,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                       if (slot.lesson_link) {
                         setViewingLinkSlot(slot);
                       } else {
-                        const newLink = prompt(language === "ru" ? "Введите ссылку на урок:" : "Сабаққа сілтемені енгізіңіз:");
+                        const newLink = prompt(tr("Введите ссылку на урок:", "Сабаққа сілтемені енгізіңіз:", "Enter the lesson link:"));
                         if (newLink) {
                           updateSlotLink.mutate({ slotId: slot.id, link: newLink });
                         }
                       }
                     }}
-                    title={slot.lesson_link ? (language === "ru" ? "Просмотреть ссылку" : "Сілтемені көру") : (language === "ru" ? "Добавить ссылку" : "Сілтеме қосу")}
+                    title={slot.lesson_link ? (tr("Просмотреть ссылку", "Сілтемені көру", "View link")) : (tr("Добавить ссылку", "Сілтеме қосу", "Add link"))}
                   >
                     <Link className="w-4 h-4" />
                   </Button>
@@ -1457,7 +1462,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                       size="icon"
                       className="h-7 w-7 text-primary hover:text-primary hover:bg-primary/10"
                       onClick={() => setExpandingSlot({ slot, schedule: schedule || (schedules[0] as Schedule) })}
-                      title={language === "ru" ? "Добавить место" : "Орын қосу"}
+                      title={tr("Добавить место", "Орын қосу", "Add spot")}
                     >
                       <UserPlus className="w-4 h-4" />
                     </Button>
@@ -1480,7 +1485,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                         size="icon"
                         className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
                         onClick={() => setDeletingSlot(slot)}
-                        title={language === "ru" ? "Удалить слот" : "Слотты жою"}
+                        title={tr("Удалить слот", "Слотты жою", "Delete slot")}
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -1492,7 +1497,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                         size="icon"
                         className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted/50"
                         onClick={() => setReschedulingSlot({ slot, schedule })}
-                        title={language === "ru" ? "Перенести" : "Ауыстыру"}
+                        title={tr("Перенести", "Ауыстыру", "Move")}
                       >
                         <Clock className="w-4 h-4" />
                       </Button>
@@ -1501,7 +1506,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                         size="icon"
                         className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
                         onClick={() => setDeletingSlotWithBookings(slot)}
-                        title={language === "ru" ? "Удалить слот" : "Слотты жою"}
+                        title={tr("Удалить слот", "Слотты жою", "Delete slot")}
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -1528,7 +1533,9 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                             <span className="text-orange-500 text-xs font-medium">
                               {language === "ru" 
                                 ? `Ожидание переноса на ${format(parseISO(pendingReq.new_date), "d MMM", { locale: ru })} ${pendingReq.new_time?.slice(0, 5)}`
-                                : `Ауыстыруды күту ${format(parseISO(pendingReq.new_date), "d MMM", { locale: ru })} ${pendingReq.new_time?.slice(0, 5)}`}
+                                : language === "en"
+                                  ? `Waiting to move to ${format(parseISO(pendingReq.new_date), "d MMM", { locale: enUS })} ${pendingReq.new_time?.slice(0, 5)}`
+                                  : `Ауыстыруды күту ${format(parseISO(pendingReq.new_date), "d MMM", { locale: ru })} ${pendingReq.new_time?.slice(0, 5)}`}
                             </span>
                             <button
                               className="text-orange-500 hover:text-destructive p-0.5 rounded"
@@ -1559,7 +1566,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         <div className="space-y-2">
           <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 pb-1 border-b border-border/50">
             <Sun className="w-3.5 h-3.5 text-amber-500" />
-            <span>{language === "ru" ? "06:00 – 18:00 (Утро и день)" : "06:00 – 18:00 (Күндіз)"}</span>
+            <span>{tr("06:00 – 18:00 (Утро и день)", "06:00 – 18:00 (Күндіз)", "06:00 – 18:00 (Day)")}</span>
           </div>
           <div className="space-y-2">
             {leftColumnHours.map((h) => renderHourRow(h))}
@@ -1570,7 +1577,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         <div className="space-y-2">
           <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 pb-1 border-b border-border/50">
             <Moon className="w-3.5 h-3.5 text-indigo-400" />
-            <span>{language === "ru" ? "18:00 – 06:00 (Вечер и ночь)" : "18:00 – 06:00 (Түн)"}</span>
+            <span>{tr("18:00 – 06:00 (Вечер и ночь)", "18:00 – 06:00 (Түн)", "18:00 – 06:00 (Night)")}</span>
           </div>
           <div className="space-y-2">
             {rightColumnHours.map((h) => renderHourRow(h))}
@@ -1595,7 +1602,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       {/* Header row: title + product switcher & actions */}
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-lg font-semibold text-foreground leading-7">
-          {language === "kk" ? "Кесте" : "Расписание"}
+          {tr("Расписание", "Кесте", "Schedule")}
         </h2>
         <div className="flex items-center gap-2 flex-wrap justify-end">
           {products.length > 0 ? (
@@ -1625,7 +1632,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-base font-semibold text-foreground">
-                  {language === "kk" ? "Күнтізбе:" : "Календарь на"}
+                  {tr("Календарь на", "Күнтізбе:", "Calendar for")}
                 </span>
                 <div className="inline-flex items-center rounded-lg bg-muted p-0.5 text-muted-foreground">
                   <button
@@ -1636,7 +1643,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     }}
                     className="rounded-md px-2.5 py-1 text-xs font-medium transition-all bg-background text-foreground shadow-sm"
                   >
-                    {language === "kk" ? "аптаға" : "неделю"}
+                    {tr("неделю", "аптаға", "week")}
                   </button>
                   <button
                     type="button"
@@ -1646,7 +1653,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     }}
                     className="rounded-md px-2.5 py-1 text-xs font-medium transition-all hover:text-foreground"
                   >
-                    {language === "kk" ? "айға" : "месяц"}
+                    {tr("месяц", "айға", "month")}
                   </button>
                 </div>
               </div>
@@ -1665,8 +1672,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 </Button>
                 <span className="text-xs sm:text-sm font-medium min-w-[140px] text-center">
                   {isSameMonth(currentWeekStart, weekEnd)
-                    ? `${format(currentWeekStart, "d")} - ${format(weekEnd, "d MMM yyyy", { locale: ru })}`
-                    : `${format(currentWeekStart, "d MMM", { locale: ru })} - ${format(weekEnd, "d MMM yyyy", { locale: ru })}`}
+                    ? `${format(currentWeekStart, "d")} - ${format(weekEnd, "d MMM yyyy", { locale: dateLocale })}`
+                    : `${format(currentWeekStart, "d MMM", { locale: dateLocale })} - ${format(weekEnd, "d MMM yyyy", { locale: dateLocale })}`}
                 </span>
                 <Button
                   variant="ghost"
@@ -1688,6 +1695,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center">
               {(language === "kk"
                 ? ["Дс", "Сс", "Ср", "Бс", "Жм", "Сн", "Жс"]
+                : language === "en"
+                ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
                 : ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
               ).map((wd, i) => (
                 <div key={wd} className={`text-xs font-semibold py-1 ${i >= 5 ? "text-muted-foreground/70" : "text-muted-foreground"}`}>
@@ -1748,8 +1757,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             <div className="flex items-center justify-between flex-wrap gap-2">
               <CardTitle className="text-base flex items-center gap-2">
                 <Users className="w-4 h-4 text-primary" />
-                {language === "ru" ? "Записи на " : ""}{(() => {
-                  const dayTitle = format(selectedDate, "d MMMM, EEEE", { locale: ru });
+                {tr("Записи на ", "", "Bookings for ")}{(() => {
+                  const dayTitle = format(selectedDate, language === "en" ? "EEEE, MMMM d" : "d MMMM, EEEE", { locale: dateLocale });
                   return dayTitle.charAt(0).toUpperCase() + dayTitle.slice(1);
                 })()}
               </CardTitle>
@@ -1769,7 +1778,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               <div className="flex items-center gap-3">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-primary" />
-                  {language === "kk" ? "Күнтізбе:" : "Календарь на"}
+                  {tr("Календарь на", "Күнтізбе:", "Calendar for")}
                 </CardTitle>
                 <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5 text-xs text-muted-foreground">
                   <button
@@ -1780,7 +1789,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     }}
                     className="rounded-md px-2.5 py-1 text-xs font-medium transition-all hover:text-foreground"
                   >
-                    {language === "kk" ? "аптаға" : "неделю"}
+                    {tr("неделю", "аптаға", "week")}
                   </button>
                   <button
                     type="button"
@@ -1790,7 +1799,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     }}
                     className="rounded-md px-2.5 py-1 text-xs font-medium transition-all bg-background text-foreground shadow-sm"
                   >
-                    {language === "kk" ? "айға" : "месяц"}
+                    {tr("месяц", "айға", "month")}
                   </button>
                 </div>
               </div>
@@ -1804,7 +1813,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                   <ChevronLeft className="w-4 h-4" />
                 </Button>
                 <span className="text-xs sm:text-sm font-medium min-w-[130px] text-center capitalize">
-                  {format(currentMonth, "LLLL yyyy", { locale: ru })}
+                  {format(currentMonth, "LLLL yyyy", { locale: dateLocale })}
                 </span>
                 <Button
                   variant="ghost"
@@ -1822,6 +1831,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center">
               {(language === "kk"
                 ? ["Дс", "Сс", "Ср", "Бс", "Жм", "Сн", "Жс"]
+                : language === "en"
+                ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
                 : ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
               ).map((wd, i) => (
                 <div key={wd} className={`text-xs font-semibold py-1 ${i >= 5 ? "text-muted-foreground/70" : "text-muted-foreground"}`}>
@@ -1888,8 +1899,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           <DialogHeader>
             <DialogTitle className="text-base flex items-center gap-2">
               <Users className="w-4 h-4 text-primary" />
-              {language === "ru" ? "Записи на " : ""}{selectedDate && (() => {
-                const dayTitle = format(selectedDate, "d MMMM, EEEE", { locale: ru });
+              {tr("Записи на ", "", "Bookings for ")}{selectedDate && (() => {
+                const dayTitle = format(selectedDate, language === "en" ? "EEEE, MMMM d" : "d MMMM, EEEE", { locale: dateLocale });
                 return dayTitle.charAt(0).toUpperCase() + dayTitle.slice(1);
               })()}
             </DialogTitle>
@@ -1941,15 +1952,15 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       <Dialog open={isAddingSchedule} onOpenChange={setIsAddingSchedule}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{language === "ru" ? "Создать расписание" : "Кесте жасау"}</DialogTitle>
+            <DialogTitle>{tr("Создать расписание", "Кесте жасау", "Create schedule")}</DialogTitle>
           </DialogHeader>
           <form onSubmit={(e) => { e.preventDefault(); createSchedule.mutate(); }} className="space-y-4 mt-4">
             {products.length > 1 && (
               <div className="space-y-2">
-                <Label>{language === "ru" ? "Продукт" : "Өнім"} *</Label>
+                <Label>{tr("Продукт", "Өнім", "Product")} *</Label>
                 <Select value={scheduleForm.productId} onValueChange={(v) => setScheduleForm({ ...scheduleForm, productId: v })}>
                   <SelectTrigger>
-                    <SelectValue placeholder={language === "ru" ? "Выберите продукт" : "Өнімді таңдаңыз"} />
+                    <SelectValue placeholder={tr("Выберите продукт", "Өнімді таңдаңыз", "Select a product")} />
                   </SelectTrigger>
                   <SelectContent>
                     {products.map((p) => (
@@ -1961,13 +1972,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             )}
             {products.length === 1 && (
               <div className="text-sm text-muted-foreground">
-                {language === "ru" ? "Продукт" : "Өнім"}: <span className="font-medium text-foreground">{products[0].title}</span>
+                {tr("Продукт", "Өнім", "Product")}: <span className="font-medium text-foreground">{products[0].title}</span>
               </div>
             )}
             <div className="space-y-2">
-              <Label>{language === "ru" ? "Название" : "Атауы"} *</Label>
+              <Label>{tr("Название", "Атауы", "Title")} *</Label>
               <Input
-                placeholder={language === "ru" ? "Например: Индивидуальные консультации" : "Мысалы: Жеке кеңестер"}
+                placeholder={tr("Например: Индивидуальные консультации", "Мысалы: Жеке кеңестер", "E.g. Individual consultations")}
                 value={scheduleForm.title}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, title: e.target.value })}
                 required
@@ -1989,12 +2000,12 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       <Dialog open={isAddingSlots} onOpenChange={(open) => { if (!open) { setIsAddingSlots(false); setSelectedScheduleForSlots(null); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{language === "ru" ? "Добавить слоты" : "Слоттар қосу"}</DialogTitle>
+            <DialogTitle>{tr("Добавить слоты", "Слоттар қосу", "Add slots")}</DialogTitle>
           </DialogHeader>
           <form onSubmit={(e) => { e.preventDefault(); createTimeSlots.mutate(); }} className="space-y-4 mt-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>{language === "ru" ? "Дата начала" : "Басталу күні"}</Label>
+                <Label>{tr("Дата начала", "Басталу күні", "Start date")}</Label>
                 <Input
                   type="date"
                   value={slotsForm.startDate}
@@ -2002,7 +2013,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 />
               </div>
               <div className="space-y-2">
-                <Label>{language === "ru" ? "Дата окончания" : "Аяқталу күні"}</Label>
+                <Label>{tr("Дата окончания", "Аяқталу күні", "End date")}</Label>
                 <Input
                   type="date"
                   value={slotsForm.endDate}
@@ -2012,7 +2023,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>{language === "ru" ? "Время начала" : "Басталу уақыты"}</Label>
+                <Label>{tr("Время начала", "Басталу уақыты", "Start time")}</Label>
                 <Input
                   type="time"
                   value={slotsForm.startTime}
@@ -2028,7 +2039,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 />
               </div>
               <div className="space-y-2">
-                <Label>{language === "ru" ? "Время окончания" : "Аяқталу уақыты"}</Label>
+                <Label>{tr("Время окончания", "Аяқталу уақыты", "End time")}</Label>
                 <Input
                   type="time"
                   value={slotsForm.endTime}
@@ -2037,7 +2048,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               </div>
             </div>
             <div className="space-y-2">
-              <Label>{language === "ru" ? "Длительность (мин)" : "Ұзақтығы (мин)"}</Label>
+              <Label>{tr("Длительность (мин)", "Ұзақтығы (мин)", "Duration (min)")}</Label>
               <div className="flex gap-2">
                 <Input
                   type="number"
@@ -2066,7 +2077,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               </div>
             </div>
             <div className="space-y-2">
-              <Label>{language === "ru" ? "Перерыв (мин)" : "Үзіліс (мин)"}</Label>
+              <Label>{tr("Перерыв (мин)", "Үзіліс (мин)", "Break (min)")}</Label>
               <div className="flex gap-2">
                 <Input
                   type="number"
@@ -2095,7 +2106,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               </div>
             </div>
             <div className="space-y-2">
-              <Label>{language === "ru" ? "Количество участников" : "Қатысушылар саны"}</Label>
+              <Label>{tr("Количество участников", "Қатысушылар саны", "Number of participants")}</Label>
               <Input
                 type="number"
                 min="1"
@@ -2107,9 +2118,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 placeholder="1"
               />
               <p className="text-xs text-muted-foreground">
-                {language === "ru"
-                  ? "По умолчанию 1 (индивидуальное). Если больше 1 — групповое."
-                  : "Әдепкі бойынша 1 (жеке). 1-ден көп болса — топтық."}
+                {tr("По умолчанию 1 (индивидуальное). Если больше 1 — групповое.", "Әдепкі бойынша 1 (жеке). 1-ден көп болса — топтық.", "Default is 1 (individual). More than 1 means group.")}
               </p>
             </div>
             <div className="flex gap-2">
@@ -2117,7 +2126,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 {t("cancel")}
               </Button>
               <Button type="submit" className="flex-1" disabled={createTimeSlots.isPending}>
-                {createTimeSlots.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : language === "ru" ? "Создать слоты" : "Слоттарды жасау"}
+                {createTimeSlots.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : tr("Создать слоты", "Слоттарды жасау", "Create slots")}
               </Button>
             </div>
           </form>
@@ -2128,13 +2137,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       <Dialog open={quickAddSlotHour !== null} onOpenChange={(open) => { if (!open) setQuickAddSlotHour(null); }}>
         <DialogContent className="sm:max-w-md z-[70]">
           <DialogHeader>
-            <DialogTitle>{language === "ru" ? "Добавить слот" : "Слот қосу"}</DialogTitle>
+            <DialogTitle>{tr("Добавить слот", "Слот қосу", "Add slot")}</DialogTitle>
           </DialogHeader>
           {quickAddSlotHour !== null && selectedDate && (
             <div className="space-y-4 pt-2">
               <div className="p-3 bg-muted rounded-lg flex items-center justify-between text-sm">
                 <span className="font-medium text-foreground">
-                  {format(selectedDate, "d MMMM yyyy", { locale: ru })}
+                  {format(selectedDate, "d MMMM yyyy", { locale: dateLocale })}
                 </span>
                 <Badge variant="default" className="text-xs">
                   {quickAddSlotHour}:00 – {quickAddSlotHour + 1 === 24 ? "00:00" : `${quickAddSlotHour + 1}:00`} ({quickAddSlotHour}–{quickAddSlotHour + 1 === 24 ? "0" : quickAddSlotHour + 1})
@@ -2142,7 +2151,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               </div>
 
               <div className="space-y-2">
-                <Label>{language === "ru" ? "Количество участников" : "Қатысушылар саны"}</Label>
+                <Label>{tr("Количество участников", "Қатысушылар саны", "Number of participants")}</Label>
                 <div className="flex gap-2">
                   <Button
                     type="button"
@@ -2151,7 +2160,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     className="flex-1 text-xs"
                     onClick={() => setQuickAddParticipants("1")}
                   >
-                    1 ({language === "ru" ? "Индивидуально" : "Жеке"})
+                    1 ({tr("Индивидуально", "Жеке", "Individual")})
                   </Button>
                   <Button
                     type="button"
@@ -2160,7 +2169,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     className="flex-1 text-xs"
                     onClick={() => setQuickAddParticipants("5")}
                   >
-                    5 ({language === "ru" ? "Группа" : "Топ"})
+                    5 ({tr("Группа", "Топ", "Group")})
                   </Button>
                   <Button
                     type="button"
@@ -2169,7 +2178,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     className="flex-1 text-xs"
                     onClick={() => setQuickAddParticipants("10")}
                   >
-                    10 ({language === "ru" ? "Группа" : "Топ"})
+                    10 ({tr("Группа", "Топ", "Group")})
                   </Button>
                 </div>
                 <Input
@@ -2181,14 +2190,12 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                   className="mt-2"
                 />
                 <p className="text-xs text-muted-foreground">
-                  {language === "ru"
-                    ? "По умолчанию 1 (индивидуальное занятие). Если больше 1 — групповое."
-                    : "Әдепкі бойынша 1 (жеке сабақ). 1-ден көп болса — топтық."}
+                  {tr("По умолчанию 1 (индивидуальное занятие). Если больше 1 — групповое.", "Әдепкі бойынша 1 (жеке сабақ). 1-ден көп болса — топтық.", "Default is 1 (individual lesson). More than 1 means group.")}
                 </p>
               </div>
 
               <div className="space-y-2">
-                <Label>{language === "ru" ? "Ссылка на урок (необязательно)" : "Сабаққа сілтеме (міндетті емес)"}</Label>
+                <Label>{tr("Ссылка на урок (необязательно)", "Сабаққа сілтеме (міндетті емес)", "Lesson link (optional)")}</Label>
                 <Input
                   placeholder="https://zoom.us/j/..."
                   value={quickAddLessonLink}
@@ -2212,7 +2219,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     });
                   }}
                 >
-                  {createSingleSlot.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (language === "ru" ? "Создать слот" : "Слот жасау")}
+                  {createSingleSlot.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (tr("Создать слот", "Слот жасау", "Create slot"))}
                 </Button>
               </div>
             </div>
@@ -2226,7 +2233,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Settings2 className="w-5 h-5 text-primary" />
-              {language === "ru" ? "Управлять расписанием" : "Слоттарды басқару"}
+              {tr("Управлять расписанием", "Слоттарды басқару", "Manage schedule")}
             </DialogTitle>
           </DialogHeader>
 
@@ -2234,15 +2241,15 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             <TabsList className="grid grid-cols-3 w-full">
               <TabsTrigger value="edit" className="gap-1.5 text-xs sm:text-sm">
                 <Pencil className="w-3.5 h-3.5" />
-                {language === "ru" ? "Изменить" : "Өзгерту"}
+                {tr("Изменить", "Өзгерту", "Edit")}
               </TabsTrigger>
               <TabsTrigger value="reschedule" className="gap-1.5 text-xs sm:text-sm">
                 <Clock className="w-3.5 h-3.5" />
-                {language === "ru" ? "Перенести" : "Ауыстыру"}
+                {tr("Перенести", "Ауыстыру", "Move")}
               </TabsTrigger>
               <TabsTrigger value="delete" className="gap-1.5 text-xs sm:text-sm text-destructive data-[state=active]:text-destructive">
                 <Trash2 className="w-3.5 h-3.5" />
-                {language === "ru" ? "Удалить" : "Жою"}
+                {tr("Удалить", "Жою", "Delete")}
               </TabsTrigger>
             </TabsList>
 
@@ -2252,7 +2259,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-primary" />
-                    {language === "ru" ? "Продлить расписание" : "Кестені ұзарту"}
+                    {tr("Продлить расписание", "Кестені ұзарту", "Extend schedule")}
                   </span>
                   <Button
                     size="sm"
@@ -2262,18 +2269,16 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                       setIsWizardOpen(true);
                     }}
                   >
-                    {language === "ru" ? "Добавить / Продлить" : "Қосу / Ұзарту"}
+                    {tr("Добавить / Продлить", "Қосу / Ұзарту", "Add / Extend")}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {language === "ru"
-                    ? "Откройте мастер для добавления слотов на следующие недели или месяцы."
-                    : "Келесі апталарға немесе айларға слоттар қосу үшін шеберді ашыңыз."}
+                  {tr("Откройте мастер для добавления слотов на следующие недели или месяцы.", "Келесі апталарға немесе айларға слоттар қосу үшін шеберді ашыңыз.", "Open the wizard to add slots for the coming weeks or months.")}
                 </p>
               </div>
 
               <div className="space-y-2 pt-2 border-t">
-                <Label className="text-xs font-semibold">{language === "ru" ? "Ссылка на урок (Zoom, Google Meet и др.)" : "Сабаққа сілтеме"}</Label>
+                <Label className="text-xs font-semibold">{tr("Ссылка на урок (Zoom, Google Meet и др.)", "Сабаққа сілтеме", "Lesson link (Zoom, Google Meet, etc.)")}</Label>
                 <Input
                   placeholder="https://zoom.us/j/..."
                   value={lessonLinkUrl}
@@ -2284,7 +2289,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">{language === "ru" ? "Даты для установки ссылки" : "Сілтеме орнататын күндер"}</Label>
+                  <Label className="text-xs">{tr("Даты для установки ссылки", "Сілтеме орнататын күндер", "Dates to set the link for")}</Label>
                   {availableDatesForLink.length > 0 && (
                     <Button
                       type="button"
@@ -2300,14 +2305,14 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                       }}
                     >
                       {slotsForLinkDates.length === availableDatesForLink.length
-                        ? (language === "ru" ? "Снять всё" : "Барлығын алу")
-                        : (language === "ru" ? "Выбрать все даты" : "Барлық күндерді таңдау")}
+                        ? (tr("Снять всё", "Барлығын алу", "Clear all"))
+                        : (tr("Выбрать все даты", "Барлық күндерді таңдау", "Select all dates"))}
                     </Button>
                   )}
                 </div>
                 {availableDatesForLink.length === 0 ? (
                   <p className="text-xs text-muted-foreground py-2 text-center">
-                    {language === "ru" ? "Нет слотов для добавления ссылки" : "Сілтеме қосу үшін слоттар жоқ"}
+                    {tr("Нет слотов для добавления ссылки", "Сілтеме қосу үшін слоттар жоқ", "No slots to add a link to")}
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 border rounded-md">
@@ -2328,7 +2333,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                             }
                           }}
                         >
-                          {format(new Date(date), "d MMM", { locale: ru })}
+                          {format(new Date(date), "d MMM", { locale: dateLocale })}
                         </Button>
                       );
                     })}
@@ -2357,7 +2362,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     }
                   }}
                 >
-                  {addLessonLink.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (language === "ru" ? "Сохранить ссылку" : "Сілтемені сақтау")}
+                  {addLessonLink.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (tr("Сохранить ссылку", "Сілтемені сақтау", "Save link"))}
                 </Button>
               </div>
             </TabsContent>
@@ -2366,15 +2371,15 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             <TabsContent value="reschedule" className="space-y-4 pt-4">
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">{language === "ru" ? "1. Исходная дата (откуда перенести):" : "1. Бастапқы күн:"}</Label>
+                  <Label className="text-xs font-semibold">{tr("1. Исходная дата (откуда перенести):", "1. Бастапқы күн:", "1. Original date (move from):")}</Label>
                   <Select value={manageRescheduleFromDate} onValueChange={setManageRescheduleFromDate}>
                     <SelectTrigger className="h-9 text-xs">
-                      <SelectValue placeholder={language === "ru" ? "Выберите дату со слотами" : "Күнді таңдаңыз"} />
+                      <SelectValue placeholder={tr("Выберите дату со слотами", "Күнді таңдаңыз", "Select a date with slots")} />
                     </SelectTrigger>
                     <SelectContent>
                       {availableDatesForDelete.map((d) => (
                         <SelectItem key={d} value={d}>
-                          {format(new Date(d), "d MMMM yyyy, EEEE", { locale: ru })}
+                          {format(new Date(d), "d MMMM yyyy, EEEE", { locale: dateLocale })}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -2382,7 +2387,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">{language === "ru" ? "2. Новая дата (куда перенести):" : "2. Жаңа күн:"}</Label>
+                  <Label className="text-xs font-semibold">{tr("2. Новая дата (куда перенести):", "2. Жаңа күн:", "2. New date (move to):")}</Label>
                   <Input
                     type="date"
                     value={manageRescheduleToDate}
@@ -2402,7 +2407,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                   disabled={!manageRescheduleFromDate || !manageRescheduleToDate || rescheduleDateSlots.isPending}
                   onClick={() => rescheduleDateSlots.mutate()}
                 >
-                  {rescheduleDateSlots.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (language === "ru" ? "Перенести слоты" : "Слоттарды ауыстыру")}
+                  {rescheduleDateSlots.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (tr("Перенести слоты", "Слоттарды ауыстыру", "Move slots"))}
                 </Button>
               </div>
             </TabsContent>
@@ -2410,7 +2415,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             <TabsContent value="delete" className="space-y-4 pt-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label>{language === "ru" ? "Выберите даты для удаления" : "Жою үшін күндерді таңдаңыз"}</Label>
+                  <Label>{tr("Выберите даты для удаления", "Жою үшін күндерді таңдаңыз", "Select dates to delete")}</Label>
                   {availableDatesForDelete.length > 0 && (
                     <Button
                       type="button"
@@ -2426,14 +2431,14 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                       }}
                     >
                       {slotsToDeleteDates.length === availableDatesForDelete.length
-                        ? (language === "ru" ? "Снять всё" : "Барлығын алу")
-                        : (language === "ru" ? "Выбрать все даты" : "Барлық күндерді таңдау")}
+                        ? (tr("Снять всё", "Барлығын алу", "Clear all"))
+                        : (tr("Выбрать все даты", "Барлық күндерді таңдау", "Select all dates"))}
                     </Button>
                   )}
                 </div>
                 {availableDatesForDelete.length === 0 ? (
                   <p className="text-sm text-muted-foreground py-4 text-center">
-                    {language === "ru" ? "Нет слотов для удаления" : "Жоюға болатын слоттар жоқ"}
+                    {tr("Нет слотов для удаления", "Жоюға болатын слоттар жоқ", "No slots to delete")}
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2 border rounded-md">
@@ -2454,7 +2459,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                             }
                           }}
                         >
-                          {format(new Date(date), "d MMM", { locale: ru })}
+                          {format(new Date(date), "d MMM", { locale: dateLocale })}
                         </Button>
                       );
                     })}
@@ -2462,9 +2467,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 )}
                 {availableDatesForDelete.length > 0 && (
                   <p className="text-xs text-muted-foreground">
-                    {language === "ru"
-                      ? `Выбрано дат: ${slotsToDeleteDates.length} из ${availableDatesForDelete.length}`
-                      : `Таңдалған күндер: ${slotsToDeleteDates.length} / ${availableDatesForDelete.length}`}
+                    {tr(`Выбрано дат: ${slotsToDeleteDates.length} из ${availableDatesForDelete.length}`, `Таңдалған күндер: ${slotsToDeleteDates.length} / ${availableDatesForDelete.length}`, `Dates selected: ${slotsToDeleteDates.length} of ${availableDatesForDelete.length}`)}
                   </p>
                 )}
               </div>
@@ -2489,7 +2492,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     }
                   }}
                 >
-                  {deleteMultipleSlots.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (language === "ru" ? "Удалить слоты" : "Слоттарды жою")}
+                  {deleteMultipleSlots.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : (tr("Удалить слоты", "Слоттарды жою", "Delete slots"))}
                 </Button>
               </div>
             </TabsContent>
@@ -2501,11 +2504,9 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       <AlertDialog open={!!deletingSchedule} onOpenChange={(open) => { if (!open) setDeletingSchedule(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{language === "ru" ? "Удалить расписание?" : "Кестені жою керек пе?"}</AlertDialogTitle>
+            <AlertDialogTitle>{tr("Удалить расписание?", "Кестені жою керек пе?", "Delete schedule?")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {language === "ru" 
-                ? `Вы уверены, что хотите удалить "${deletingSchedule?.title}"? Все связанные слоты будут также удалены.`
-                : `"${deletingSchedule?.title}" жойғыңыз келетініне сенімдісіз бе? Барлық байланысты слоттар да жойылады.`}
+              {tr(`Вы уверены, что хотите удалить "${deletingSchedule?.title}"? Все связанные слоты будут также удалены.`, `"${deletingSchedule?.title}" жойғыңыз келетініне сенімдісіз бе? Барлық байланысты слоттар да жойылады.`, `Are you sure you want to delete "${deletingSchedule?.title}"? All its slots will be deleted too.`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -2526,21 +2527,17 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         onClose={() => setCancelingBooking(null)}
         onConfirm={handleCancelBookingWithReason}
         isPending={teacherCancelBooking.isPending}
-        title={language === "ru" ? "Отменить запись?" : "Жазбаны бас тарту керек пе?"}
-        description={language === "ru"
-          ? `Вы отменяете запись ученика "${cancelingBooking?.user?.name || "—"}". Укажите причину.`
-          : `"${cancelingBooking?.user?.name || "—"}" оқушысының жазбасын бас тартасыз. Себебін көрсетіңіз.`}
+        title={tr("Отменить запись?", "Жазбаны бас тарту керек пе?", "Cancel booking?")}
+        description={tr(`Вы отменяете запись ученика "${cancelingBooking?.user?.name || "—"}". Укажите причину.`, `"${cancelingBooking?.user?.name || "—"}" оқушысының жазбасын бас тартасыз. Себебін көрсетіңіз.`, `You are canceling the booking of "${cancelingBooking?.user?.name || "—"}". Please give a reason.`)}
       />
 
       {/* Delete Time Slot Confirmation */}
       <AlertDialog open={!!deletingSlot} onOpenChange={(open) => { if (!open) setDeletingSlot(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{language === "ru" ? "Удалить слот?" : "Слотты жою керек пе?"}</AlertDialogTitle>
+            <AlertDialogTitle>{tr("Удалить слот?", "Слотты жою керек пе?", "Delete slot?")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {language === "ru"
-                ? `Вы уверены, что хотите удалить слот ${deletingSlot?.start_time.slice(0, 5)} - ${deletingSlot?.end_time.slice(0, 5)}?`
-                : `${deletingSlot?.start_time.slice(0, 5)} - ${deletingSlot?.end_time.slice(0, 5)} слотын жойғыңыз келетініне сенімдісіз бе?`}
+              {tr(`Вы уверены, что хотите удалить слот ${deletingSlot?.start_time.slice(0, 5)} - ${deletingSlot?.end_time.slice(0, 5)}?`, `${deletingSlot?.start_time.slice(0, 5)} - ${deletingSlot?.end_time.slice(0, 5)} слотын жойғыңыз келетініне сенімдісіз бе?`, `Are you sure you want to delete the slot ${deletingSlot?.start_time.slice(0, 5)} - ${deletingSlot?.end_time.slice(0, 5)}?`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -2565,25 +2562,21 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           }
         }}
         isPending={deleteSlotWithBookings.isPending}
-        title={language === "ru" ? "Отменить записи и удалить слот?" : "Жазбаларды жойып, слотты өшіру керек пе?"}
-        description={language === "ru"
-          ? `Слот ${deletingSlotWithBookings?.start_time.slice(0, 5)} - ${deletingSlotWithBookings?.end_time.slice(0, 5)} будет удалён вместе со всеми записями. Укажите причину отмены.`
-          : `${deletingSlotWithBookings?.start_time.slice(0, 5)} - ${deletingSlotWithBookings?.end_time.slice(0, 5)} слоты барлық жазбалармен бірге жойылады. Бас тарту себебін көрсетіңіз.`}
+        title={tr("Отменить записи и удалить слот?", "Жазбаларды жойып, слотты өшіру керек пе?", "Cancel bookings and delete slot?")}
+        description={tr(`Слот ${deletingSlotWithBookings?.start_time.slice(0, 5)} - ${deletingSlotWithBookings?.end_time.slice(0, 5)} будет удалён вместе со всеми записями. Укажите причину отмены.`, `${deletingSlotWithBookings?.start_time.slice(0, 5)} - ${deletingSlotWithBookings?.end_time.slice(0, 5)} слоты барлық жазбалармен бірге жойылады. Бас тарту себебін көрсетіңіз.`, `The slot ${deletingSlotWithBookings?.start_time.slice(0, 5)} - ${deletingSlotWithBookings?.end_time.slice(0, 5)} will be deleted with all its bookings. Please give a reason.`)}
       />
 
       {/* Expand Slot Confirmation */}
       <AlertDialog open={!!expandingSlot} onOpenChange={(open) => { if (!open) setExpandingSlot(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{language === "ru" ? "Добавить место в слот?" : "Слотқа орын қосу керек пе?"}</AlertDialogTitle>
+            <AlertDialogTitle>{tr("Добавить место в слот?", "Слотқа орын қосу керек пе?", "Add a spot to the slot?")}</AlertDialogTitle>
             <AlertDialogDescription>
               {(() => {
                 if (!expandingSlot) return "";
                 const currentMax = expandingSlot.slot.max_participants ?? expandingSlot.schedule.max_participants ?? 1;
                 const newMax = currentMax + 1;
-                return language === "ru"
-                  ? `Максимальное количество участников для слота ${expandingSlot.slot.start_time.slice(0, 5)} - ${expandingSlot.slot.end_time.slice(0, 5)} будет увеличено с ${currentMax} до ${newMax}.`
-                  : `${expandingSlot.slot.start_time.slice(0, 5)} - ${expandingSlot.slot.end_time.slice(0, 5)} слотындағы қатысушылардың максималды саны ${currentMax}-ден ${newMax}-ге дейін артады.`;
+                return tr(`Максимальное количество участников для слота ${expandingSlot.slot.start_time.slice(0, 5)} - ${expandingSlot.slot.end_time.slice(0, 5)} будет увеличено с ${currentMax} до ${newMax}.`, `${expandingSlot.slot.start_time.slice(0, 5)} - ${expandingSlot.slot.end_time.slice(0, 5)} слотындағы қатысушылардың максималды саны ${currentMax}-ден ${newMax}-ге дейін артады.`, `Max participants for the slot ${expandingSlot.slot.start_time.slice(0, 5)} - ${expandingSlot.slot.end_time.slice(0, 5)} will increase from ${currentMax} to ${newMax}.`);
               })()}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2593,7 +2586,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               onClick={() => expandingSlot && expandSlot.mutate(expandingSlot)}
               className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              {expandSlot.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : language === "ru" ? "Добавить место" : "Орын қосу"}
+              {expandSlot.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : tr("Добавить место", "Орын қосу", "Add spot")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2603,13 +2596,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       <Dialog open={isDeletingSchedule} onOpenChange={(open) => { if (!open) { setIsDeletingSchedule(false); setSelectedScheduleForDelete(null); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{language === "ru" ? "Удалить расписание" : "Кестені жою"}</DialogTitle>
+            <DialogTitle>{tr("Удалить расписание", "Кестені жою", "Delete schedule")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 mt-4">
-            <Label>{language === "ru" ? "Выберите расписание для удаления" : "Жою үшін кестені таңдаңыз"}</Label>
+            <Label>{tr("Выберите расписание для удаления", "Жою үшін кестені таңдаңыз", "Select a schedule to delete")}</Label>
             {schedules.length === 0 ? (
               <p className="text-muted-foreground text-center py-4">
-                {language === "ru" ? "Нет расписаний" : "Кестелер жоқ"}
+                {tr("Нет расписаний", "Кестелер жоқ", "No schedules")}
               </p>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto">
@@ -2647,12 +2640,10 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {language === "ru" ? "Удалить расписание?" : "Кестені жою керек пе?"}
+              {tr("Удалить расписание?", "Кестені жою керек пе?", "Delete schedule?")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {language === "ru" 
-                ? `Вы уверены, что хотите удалить расписание "${selectedScheduleForDelete?.title}"? Все слоты и записи будут удалены. Это действие нельзя отменить.`
-                : `"${selectedScheduleForDelete?.title}" кестесін жойғыңыз келетініне сенімдісіз бе? Барлық слоттар мен жазбалар жойылады. Бұл әрекетті болдырмау мүмкін емес.`}
+              {tr(`Вы уверены, что хотите удалить расписание "${selectedScheduleForDelete?.title}"? Все слоты и записи будут удалены. Это действие нельзя отменить.`, `"${selectedScheduleForDelete?.title}" кестесін жойғыңыз келетініне сенімдісіз бе? Барлық слоттар мен жазбалар жойылады. Бұл әрекетті болдырмау мүмкін емес.`, `Are you sure you want to delete the schedule "${selectedScheduleForDelete?.title}"? All slots and bookings will be deleted. This cannot be undone.`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -2684,16 +2675,16 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {language === "ru" ? "Редактировать название" : "Атауын өңдеу"}
+              {tr("Редактировать название", "Атауын өңдеу", "Edit title")}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 pt-4">
             <div className="space-y-2">
-              <Label>{language === "ru" ? "Название расписания" : "Кесте атауы"}</Label>
+              <Label>{tr("Название расписания", "Кесте атауы", "Schedule title")}</Label>
               <Input
                 value={editScheduleTitle}
                 onChange={(e) => setEditScheduleTitle(e.target.value)}
-                placeholder={language === "ru" ? "Введите название" : "Атауын енгізіңіз"}
+                placeholder={tr("Введите название", "Атауын енгізіңіз", "Enter a title")}
               />
             </div>
             <div className="flex justify-end gap-2">
@@ -2732,12 +2723,12 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       <Dialog open={!!viewingLinkSlot} onOpenChange={(open) => { if (!open) setViewingLinkSlot(null); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{language === "ru" ? "Ссылка на урок" : "Сабаққа сілтеме"}</DialogTitle>
+            <DialogTitle>{tr("Ссылка на урок", "Сабаққа сілтеме", "Lesson link")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 mt-4">
             <div className="p-4 bg-muted rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">
-                {viewingLinkSlot?.date && format(new Date(viewingLinkSlot.date), "d MMMM", { locale: ru })}, {viewingLinkSlot?.start_time.slice(0, 5)} - {viewingLinkSlot?.end_time.slice(0, 5)}
+                {viewingLinkSlot?.date && format(new Date(viewingLinkSlot.date), "d MMMM", { locale: dateLocale })}, {viewingLinkSlot?.start_time.slice(0, 5)} - {viewingLinkSlot?.end_time.slice(0, 5)}
               </p>
               <a 
                 href={safeHref(viewingLinkSlot?.lesson_link) || "#"} 
@@ -2755,18 +2746,18 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 onClick={() => {
                   if (viewingLinkSlot?.lesson_link) {
                     navigator.clipboard.writeText(viewingLinkSlot.lesson_link);
-                    toast.success(language === "ru" ? "Ссылка скопирована!" : "Сілтеме көшірілді!");
+                    toast.success(tr("Ссылка скопирована!", "Сілтеме көшірілді!", "Link copied!"));
                   }
                 }}
               >
                 <Copy className="w-4 h-4 mr-2" />
-                {language === "ru" ? "Копировать" : "Көшіру"}
+                {tr("Копировать", "Көшіру", "Copy")}
               </Button>
               <Button
                 variant="outline"
                 className="flex-1"
                 onClick={() => {
-                  const newLink = prompt(language === "ru" ? "Введите новую ссылку:" : "Жаңа сілтемені енгізіңіз:", viewingLinkSlot?.lesson_link || "");
+                  const newLink = prompt(tr("Введите новую ссылку:", "Жаңа сілтемені енгізіңіз:", "Enter a new link:"), viewingLinkSlot?.lesson_link || "");
                   if (newLink !== null && viewingLinkSlot) {
                     updateSlotLink.mutate({ slotId: viewingLinkSlot.id, link: newLink || null });
                     setViewingLinkSlot(null);
@@ -2774,7 +2765,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 }}
               >
                 <Pencil className="w-4 h-4 mr-2" />
-                {language === "ru" ? "Изменить" : "Өзгерту"}
+                {tr("Изменить", "Өзгерту", "Edit")}
               </Button>
             </div>
             <Button
@@ -2788,7 +2779,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               }}
             >
               <Trash2 className="w-4 h-4 mr-2" />
-              {language === "ru" ? "Удалить ссылку" : "Сілтемені жою"}
+              {tr("Удалить ссылку", "Сілтемені жою", "Delete link")}
             </Button>
           </div>
         </DialogContent>
@@ -2818,10 +2809,10 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               requestedBy: "teacher",
               teacherId: teacherId,
             });
-            toast.success(language === "ru" ? "Запрос на перенос отправлен ученику" : "Ауыстыру сұранысы оқушыға жіберілді");
+            toast.success(tr("Запрос на перенос отправлен ученику", "Ауыстыру сұранысы оқушыға жіберілді", "Reschedule request sent to the student"));
             setReschedulingSlot(null);
           } catch {
-            toast.error(language === "ru" ? "Ошибка при отправке запроса" : "Сұраныс жіберу кезінде қате");
+            toast.error(tr("Ошибка при отправке запроса", "Сұраныс жіберу кезінде қате", "Failed to send the request"));
           }
         }}
         slot={reschedulingSlot?.slot || null}
@@ -2843,7 +2834,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             toast.success(t("timeUpdated"));
             setEditingSlotTime(null);
           } catch {
-            toast.error(language === "ru" ? "Ошибка" : "Қате");
+            toast.error(tr("Ошибка", "Қате", "Error"));
           }
         }}
         slot={editingSlotTime}
