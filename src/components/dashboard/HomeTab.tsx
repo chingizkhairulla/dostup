@@ -18,6 +18,7 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { readLastOpenedMaterial, readRecentProductIds } from "@/lib/buyerActivity";
 import { buildPurchaseRows } from "@/lib/purchasePayment";
 import {
+  ArrowRight,
   Calendar,
   ExternalLink,
   GraduationCap,
@@ -159,6 +160,7 @@ const HomeTab = () => {
                 </Button>
               ) : (
                 <Button variant="outline" onClick={() => navigate("/dashboard/schedule")}>
+                  <Calendar className="h-4 w-4" />
                   {t("schedule")}
                 </Button>
               )}
@@ -182,6 +184,7 @@ const HomeTab = () => {
               </div>
               <Button size="sm" onClick={() => navigate("/dashboard/materials")}>
                 {t("continue")}
+                <ArrowRight className="h-4 w-4" />
               </Button>
             </CardContent>
           </Card>

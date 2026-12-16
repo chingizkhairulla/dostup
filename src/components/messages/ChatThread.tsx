@@ -13,6 +13,7 @@ import {
   Check,
   Trash2,
   X,
+  MessageCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import MediaViewer from "@/components/media/MediaViewer";
 import LocalVideoThumb from "@/components/media/LocalVideoThumb";
 import { formatFileSize } from "@/lib/announcementHtml";
 import { ChatUploadError, isVideoFileName, type ChatAttachment, type ChatAttachmentKind } from "@/lib/chatUpload";
+import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { cn } from "@/lib/utils";
@@ -319,7 +321,7 @@ const ChatThread = ({
           {loading ? (
             <div className="flex justify-center pt-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
           ) : messages.length === 0 ? (
-            <div className="text-center text-muted-foreground text-sm pt-8">{t("chatEmpty")}</div>
+            <EmptyState icon={MessageCircle} title={t("chatEmpty")} />
           ) : (
             days.map((day) => (
               // Like the channels: each day is a block, and its date sticks on top while it is on screen.

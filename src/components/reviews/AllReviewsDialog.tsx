@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { Star } from "lucide-react";
+import { SearchX, Star } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { ProductReview } from "@/hooks/useProductReviews";
 import { cn } from "@/lib/utils";
@@ -88,7 +89,7 @@ export default function AllReviewsDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6">
           {visible.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">{t("reviewsNoMatch")}</p>
+            <EmptyState icon={SearchX} title={t("reviewsNoMatch")} />
           ) : (
             <div className="divide-y divide-border">
               {visible.map((review) => (

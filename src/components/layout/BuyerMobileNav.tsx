@@ -45,7 +45,7 @@ const BuyerMobileNav = ({ activeTab, onTabChange, onNavigate }: BuyerMobileNavPr
               >
                 <span
                   className={cn(
-                    "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
+                    "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition duration-200 motion-safe:active:scale-90",
                     active
                       ? "bg-primary/15 text-primary"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -62,7 +62,7 @@ const BuyerMobileNav = ({ activeTab, onTabChange, onNavigate }: BuyerMobileNavPr
             aria-label={t("navProfiles") || "Профиль"}
             className="flex items-center justify-center h-full"
           >
-            <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors text-muted-foreground hover:bg-muted hover:text-foreground">
+            <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition duration-200 motion-safe:active:scale-90 text-muted-foreground hover:bg-muted hover:text-foreground">
               <ActiveProfileAvatar className="h-8 w-8" />
             </span>
           </button>

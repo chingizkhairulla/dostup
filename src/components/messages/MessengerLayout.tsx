@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { BadgeCheck, ChevronLeft, Loader2, MessagesSquare, Search, type LucideIcon } from "lucide-react";
+import { BadgeCheck, ChevronLeft, Loader2, MessagesSquare, Search, SearchX, type LucideIcon } from "lucide-react";
+import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
 
@@ -216,9 +217,10 @@ const MessengerLayout = ({
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           ) : items.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-              {query.trim() ? t("messagesNothingFound") : active?.emptyText ?? t("messagesNoChannels")}
-            </p>
+            <EmptyState
+              icon={query.trim() ? SearchX : active?.icon ?? MessagesSquare}
+              title={query.trim() ? t("messagesNothingFound") : active?.emptyText ?? t("messagesNoChannels")}
+            />
           ) : (
             <ul className="space-y-0.5">
               {items.map((item) => {
