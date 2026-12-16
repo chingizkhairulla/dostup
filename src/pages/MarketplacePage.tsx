@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Loader2, Search } from "lucide-react";
+import { ArrowRight, Loader2, PackageSearch, Search } from "lucide-react";
 import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
 import CategoryMenu from "@/components/marketplace/CategoryMenu";
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import PublicContainer from "@/components/marketplace/PublicContainer";
 import CatalogSectionHeader from "@/components/marketplace/CatalogSectionHeader";
+import EmptyState from "@/components/ui/empty-state";
 import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
 import PublicFooter from "@/components/layout/PublicFooter";
@@ -133,10 +134,12 @@ const MarketplacePage = () => {
     ) : null;
 
   const emptyCatalog = (
-    <div className="rounded-2xl border border-border px-6 py-16 text-center">
-      <p className="text-lg font-medium text-foreground">{t("catalogEmpty")}</p>
-      <p className="public-meta mt-2">{t("catalogEmptyHint")}</p>
-    </div>
+    <EmptyState
+      icon={PackageSearch}
+      title={t("catalogEmpty")}
+      hint={t("catalogEmptyHint")}
+      className="rounded-2xl border border-border py-16"
+    />
   );
 
   // Sellers have their own home; checked after the hooks so they always run in the same order.
@@ -182,12 +185,13 @@ const MarketplacePage = () => {
                     aria-pressed={active}
                     onClick={() => selectCategory(category.slug)}
                     className={cn(
-                      "inline-flex h-11 items-center rounded-full border px-6 text-[15px] font-medium focus-ring",
+                      "inline-flex h-11 items-center gap-2 rounded-full border px-6 text-[15px] font-medium transition-colors focus-ring",
                       active
                         ? "border-[#FF6B00]/30 bg-[#FF6B00]/10 text-[#1F2328]"
                         : "border-[#E3E5E8] bg-white text-[#1F2328] hover:border-[#D0D3D8]",
                     )}
                   >
+                    {category.emoji && <span aria-hidden>{category.emoji}</span>}
                     {categoryLabel(category, language)}
                   </button>
                 );
