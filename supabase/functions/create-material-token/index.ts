@@ -1,3 +1,4 @@
+import { getServiceKey } from "../_shared/keys.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buyerCanOpenMaterial, materialForStoragePath } from "../_shared/material-access.ts";
 import { resolveUser } from "../_shared/session.ts";
@@ -50,7 +51,7 @@ Deno.serve(async (req) => {
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseServiceKey = getServiceKey();
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     let authorized = false;

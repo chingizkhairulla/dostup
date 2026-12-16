@@ -2,6 +2,7 @@ import { json, optionsResponse } from './http.ts'
 import { authorizeUpload, deleteDraftUpload, presignPut } from './s3.ts'
 import { serviceClient } from './session.ts'
 import { materialRelayKey, MAX_MATERIAL_PROXY_BYTES } from './materialUploadPolicy.ts'
+import { getPublicKey } from './keys.ts'
 
 const AVATAR_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024
@@ -54,7 +55,7 @@ async function handleAvatarUpload(body: Record<string, unknown>, req?: Request):
   if (!profileId && req) {
     const authHeader = req.headers.get('authorization') || ''
     const jwt = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || ''
+    const anonKey = getPublicKey()
     if (jwt && jwt !== anonKey) {
       try {
         const { data: { user } } = await supabase.auth.getUser(jwt)

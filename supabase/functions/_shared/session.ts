@@ -1,3 +1,4 @@
+import { getServiceKey } from './keys.ts'
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { json } from './http.ts'
 import { buyerHasProductAccess } from './subscription.ts'
@@ -32,7 +33,7 @@ export function serviceClient(): SupabaseClient {
 
   return createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    getServiceKey(),
     {
       global: {
         fetch: customFetch,
