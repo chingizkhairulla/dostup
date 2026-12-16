@@ -25,6 +25,7 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { usePWADetection } from "@/hooks/usePWADetection";
 import { unregisterPushToken } from "@/lib/firebase";
 import AvatarSettings from "@/components/account/AvatarSettings";
+import NicknameSettings from "@/components/account/NicknameSettings";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import TimezoneSelector from "@/components/account/TimezoneSelector";
 import NotificationPreferences from "@/components/NotificationPreferences";
@@ -311,6 +312,8 @@ export const AccountSettingsView = ({
                       <p className="text-xs text-destructive font-medium animate-in fade-in">{nameError}</p>
                     )}
                   </div>
+
+                  <NicknameSettings />
 
                   {isSeller && <BioSettingsCard key={activeProfileId || role} embedded />}
 

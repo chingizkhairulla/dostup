@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import BuyerName from "@/components/creator/BuyerName";
+import { buyerInitial } from "@/lib/nickname";
 import { format } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
 import { CalendarClock, ChevronDown, Download, FileText, Loader2, Package, Receipt, Timer, Users, Wallet, X } from "lucide-react";
@@ -37,7 +39,7 @@ export interface BuyerPurchase extends AccessSource {
   product_id: string;
   assigned_teacher_id: string | null;
   can_choose_teacher: boolean | null;
-  simple_user: { id: string; name: string; phone: string };
+  simple_user: { id: string; name: string; phone: string; nickname?: string | null };
   product: { title: string; billing_period?: string | null };
   receipts: BuyerReceipt[];
 }
@@ -147,9 +149,9 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
           <DialogHeader className="text-left">
             <DialogTitle className="flex items-center gap-3 pr-6 md:pr-0">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
-                {purchase.simple_user.name.charAt(0).toUpperCase()}
+                {buyerInitial(purchase.simple_user.name, purchase.simple_user.nickname)}
               </span>
-              <span className="min-w-0 break-words">{purchase.simple_user.name}</span>
+              <BuyerName name={purchase.simple_user.name} nickname={purchase.simple_user.nickname} />
             </DialogTitle>
           </DialogHeader>
 
@@ -304,7 +306,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
           <AlertDialogHeader>
             <AlertDialogTitle>{t("buyerRevokeConfirm")}</AlertDialogTitle>
             <AlertDialogDescription>
-              <strong>{purchase.simple_user.name}</strong> · {purchase.product.title}
+              <strong>{purchase.simple_user.name.trim() || (purchase.simple_user.nickname ? `@${purchase.simple_user.nickname}` : t("student"))}</strong> · {purchase.product.title}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

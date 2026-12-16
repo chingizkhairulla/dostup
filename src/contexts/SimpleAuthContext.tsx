@@ -49,6 +49,7 @@ interface SimpleAuthContextType {
   createProfile: (opts: {
     profileType: ProfileType;
     displayName: string;
+    nickname?: string;
   }) => Promise<{ path: string } | { error: string }>;
   setProfileAvatar: (url: string | null) => void;
   setProfileName: (name: string) => void;
@@ -337,6 +338,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   const createProfile = async (opts: {
     profileType: ProfileType;
     displayName: string;
+    nickname?: string;
   }) => {
     const token = localStorage.getItem("creator_token") || sessionToken || "";
     if (!token) return { error: "Unauthorized" };
@@ -346,6 +348,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
           token,
           profileType: opts.profileType,
           displayName: opts.displayName,
+          nickname: opts.nickname || undefined,
         },
       });
       if (error || !data?.success || !data.token || !data.profileType) {

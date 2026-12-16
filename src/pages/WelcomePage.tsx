@@ -9,6 +9,7 @@ import SellerProfileSetupScreen from "@/components/auth/SellerProfileSetupScreen
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { invalidateAvatarQueries, uploadProfileAvatar } from "@/lib/avatarUpload";
+import { invokeApi } from "@/lib/sessionApi";
 import { consumeAuthNext, isPurchaseIntentPath, peekAuthNext, profileHomePath, type ProfileType } from "@/lib/creatorAuth";
 
 const NAME_TAKEN_MESSAGE = "Это название уже используется. Выберите другое.";
@@ -23,9 +24,20 @@ const WelcomePage = () => {
   const { t } = useLanguage();
   const { status, needsOnboarding, profileType, createProfile, setProfileAvatar, logout } = useSimpleAuth();
   const [step, setStep] = useState<"role" | "setup">("role");
-  const [sellerType, setSellerType] = useState<"creator" | "school" | null>(null);
+  const [setupType, setSetupType] = useState<ProfileType | null>(null);
   const [saving, setSaving] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
+  const [nicknameError, setNicknameError] = useState<string | null>(null);
+  // null = the person already has a nickname (or it could not be loaded): no field.
+  const [suggestedNickname, setSuggestedNickname] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (status !== "authenticated" || !needsOnboarding) return;
+    const token = localStorage.getItem("creator_token") || "";
+    invokeApi<{ nickname?: string; exists?: boolean }>("create-profile", { action: "suggest_nickname", token })
+      .then((res) => setSuggestedNickname(res.exists ? null : res.nickname || ""))
+      .catch(() => setSuggestedNickname(null));
+  }, [status, needsOnboarding]);
 
   useEffect(() => {
     if (status === "loading" || saving) return;
@@ -38,58 +50,33 @@ const WelcomePage = () => {
     }
   }, [navigate, needsOnboarding, profileType, saving, status]);
 
-  const create = async (type: ProfileType, displayName: string) => {
-    const result = await createProfile({ profileType: type, displayName });
-    if ("error" in result) {
-      const message = result.error.includes("name_taken") ? NAME_TAKEN_MESSAGE : t("switchProfileError");
-      return { ok: false as const, message };
-    }
-    return { ok: true as const, path: result.path };
-  };
-
-  const handleRole = async (type: ProfileType) => {
-    if (type === "creator" || type === "school") {
-      setSellerType(type);
-      setSetupError(null);
-      setStep("setup");
-      return;
-    }
-    setSaving(true);
-    try {
-      const result = await create("buyer", "");
-      if (!result.ok) {
-        toast.error(result.message);
-        return;
-      }
-      // A buyer usually signed in from a product page; return there.
-      navigate(consumeAuthNext() || result.path, { replace: true });
-    } finally {
-      setSaving(false);
-    }
+  const handleRole = (type: ProfileType) => {
+    setSetupType(type);
+    setSetupError(null);
+    setNicknameError(null);
+    setStep("setup");
   };
 
   // Came from a product or its checkout: this person is buying, so skip the role picker.
   const autoBuyer = useRef(false);
-  const [autoCreating, setAutoCreating] = useState(() => isPurchaseIntentPath(peekAuthNext()));
   useEffect(() => {
     if (status !== "authenticated" || !needsOnboarding || autoBuyer.current) return;
-    if (!isPurchaseIntentPath(peekAuthNext())) {
-      setAutoCreating(false);
-      return;
-    }
+    if (!isPurchaseIntentPath(peekAuthNext())) return;
     autoBuyer.current = true;
-    void handleRole("buyer").finally(() => setAutoCreating(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    handleRole("buyer");
   }, [status, needsOnboarding]);
 
-  const handleSellerSetup = async (displayName: string, avatarFile: File | null) => {
-    if (!sellerType) return;
+  const handleSetup = async (displayName: string, avatarFile: File | null, nickname: string) => {
+    if (!setupType) return;
     setSaving(true);
     setSetupError(null);
+    setNicknameError(null);
     try {
-      const result = await create(sellerType, displayName);
-      if (!result.ok) {
-        setSetupError(result.message);
+      const result = await createProfile({ profileType: setupType, displayName, nickname });
+      if ("error" in result) {
+        if (result.error.includes("nickname_taken")) setNicknameError(t("nicknameTaken"));
+        else if (result.error.includes("nickname_invalid")) setNicknameError(t("nicknameChars"));
+        else setSetupError(result.error.includes("name_taken") ? NAME_TAKEN_MESSAGE : t("switchProfileError"));
         return;
       }
       if (avatarFile) {
@@ -101,9 +88,9 @@ const WelcomePage = () => {
           toast.error(t("avatarSaveError"));
         }
       }
-      // Sellers go straight to their new dashboard.
-      consumeAuthNext();
-      navigate(result.path, { replace: true });
+      // A buyer usually signed in from a product page: return there. Sellers open their dashboard.
+      const next = consumeAuthNext();
+      navigate(setupType === "buyer" ? next || result.path : result.path, { replace: true });
     } finally {
       setSaving(false);
     }
@@ -112,7 +99,7 @@ const WelcomePage = () => {
   const handleBack = () => {
     if (saving) return;
     setStep("role");
-    setSellerType(null);
+    setSetupType(null);
   };
 
   const handleSignOut = async () => {
@@ -121,7 +108,7 @@ const WelcomePage = () => {
     navigate("/", { replace: true });
   };
 
-  if (status === "loading" || autoCreating || (!needsOnboarding && !saving)) {
+  if (status === "loading" || (!needsOnboarding && !saving)) {
     return <AuthSplash />;
   }
 
@@ -151,11 +138,14 @@ const WelcomePage = () => {
             <ArrowLeft className="h-5 w-5" />
           </button>
         )}
-        {step === "setup" && sellerType ? (
+        {step === "setup" && setupType ? (
           <SellerProfileSetupScreen
             saving={saving}
             errorMessage={setupError}
-            onContinue={(displayName, avatarFile) => void handleSellerSetup(displayName, avatarFile)}
+            askName={setupType !== "buyer"}
+            suggestedNickname={suggestedNickname}
+            nicknameError={nicknameError}
+            onContinue={(displayName, avatarFile, nickname) => void handleSetup(displayName, avatarFile, nickname)}
           />
         ) : (
           <RoleSelectionScreen onSelect={handleRole} />

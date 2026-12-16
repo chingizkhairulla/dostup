@@ -26,18 +26,6 @@ Deno.serve(async (req) => {
     const token = typeof body.token === 'string' ? body.token.trim() : ''
     if (!token) return json({ success: false, error: 'Missing token' }, 401)
 
-    const suppliedType = body.profileType ?? body.profile_type
-    if (typeof suppliedType !== 'string' || !suppliedType.trim()) {
-      return json({ error: 'profileType required' }, 400)
-    }
-    const profileType = parseProfileType(suppliedType)
-    if (!profileType) return json({ error: 'profileType required' }, 400)
-
-    const isSeller = profileType === 'creator' || profileType === 'school'
-    const customName = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 100) : ''
-    // Sellers need a public name; a buyer may start without one.
-    if (isSeller && customName.length < 2) return json({ error: 'displayName required' }, 400)
-
     const supabase = serviceClient()
     const { data: session } = await supabase
       .from('creator_sessions')
@@ -56,6 +44,31 @@ Deno.serve(async (req) => {
       return json({ success: false, error: 'profile_already_set' }, 409)
     }
 
+    // The person's nickname: existing one, or a free suggestion from their email.
+    if (body.action === 'suggest_nickname') {
+      const { data: own } = await supabase
+        .from('nicknames')
+        .select('nickname')
+        .eq('auth_user_id', authUserId)
+        .maybeSingle()
+      if (own) return json({ nickname: own.nickname, exists: true })
+      const { data: userData } = await supabase.auth.admin.getUserById(authUserId)
+      const { data: suggested } = await supabase.rpc('suggest_nickname', { p_email: userData?.user?.email ?? '' })
+      return json({ nickname: suggested ?? '', exists: false })
+    }
+
+    const suppliedType = body.profileType ?? body.profile_type
+    if (typeof suppliedType !== 'string' || !suppliedType.trim()) {
+      return json({ error: 'profileType required' }, 400)
+    }
+    const profileType = parseProfileType(suppliedType)
+    if (!profileType) return json({ error: 'profileType required' }, 400)
+
+    const isSeller = profileType === 'creator' || profileType === 'school'
+    const customName = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 100) : ''
+    // Sellers need a public name; a buyer may start without one.
+    if (isSeller && customName.length < 2) return json({ error: 'displayName required' }, 400)
+
     // Only one buyer profile per identity (unique index); seller profiles may repeat.
     const existing = await listProfiles(supabase, authUserId)
     if (profileType === 'buyer' && existing.some((p) => p.type === 'buyer')) {
@@ -64,6 +77,23 @@ Deno.serve(async (req) => {
 
     if (isSeller && await isDisplayNameTaken(supabase, customName)) {
       return json({ success: false, error: 'name_taken', message: 'Это название уже используется. Выберите другое.' }, 409)
+    }
+
+    // First profile of a person: their chosen nickname (DB enforces format + uniqueness).
+    const nickname = typeof body.nickname === 'string' ? body.nickname.trim() : ''
+    if (nickname) {
+      const { error: nickError } = await supabase
+        .from('nicknames')
+        .insert({ auth_user_id: authUserId, nickname })
+      // 23505 on the primary key = this person already has one: keep it.
+      if (nickError?.code === '23505' && nickError.message.includes('nicknames_nickname_key')) {
+        return json({ success: false, error: 'nickname_taken' }, 409)
+      }
+      if (nickError?.code === '23514') return json({ success: false, error: 'nickname_invalid' }, 400)
+      if (nickError && nickError.code !== '23505') {
+        console.error('create-profile nickname error:', nickError)
+        return json({ error: 'Failed to save nickname' }, 500)
+      }
     }
 
     const { data: userData } = await supabase.auth.admin.getUserById(authUserId)

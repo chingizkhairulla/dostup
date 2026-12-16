@@ -154,7 +154,13 @@ Deno.serve(async (req) => {
     // ---- ACTIONS ----
 
     if (action === 'get_handle') {
+      const { data: nick } = await supabase
+        .from('nicknames')
+        .select('nickname')
+        .eq('auth_user_id', authUserId)
+        .maybeSingle()
       return json({
+        nickname: nick?.nickname ?? null,
         displayName: row.display_name ?? null,
         handle: row.handle ?? null,
         avatarUrl: row.avatar_url ?? null,
@@ -162,6 +168,21 @@ Deno.serve(async (req) => {
         createdAt: row.created_at ?? null,
         type: row.type,
       })
+    }
+
+    // One nickname per person, shared by all their profiles; the DB enforces format + uniqueness.
+    if (action === 'set_nickname') {
+      const nickname = typeof body.nickname === 'string' ? body.nickname.trim() : ''
+      const { error } = await supabase
+        .from('nicknames')
+        .upsert({ auth_user_id: authUserId, nickname, updated_at: new Date().toISOString() })
+      if (error?.code === '23505') return json({ error: 'nickname_taken' }, 409)
+      if (error?.code === '23514' || error?.code === '23502') return json({ error: 'nickname_invalid' }, 400)
+      if (error) {
+        console.error('set_nickname error:', error)
+        return json({ error: 'Failed' }, 500)
+      }
+      return json({ ok: true, nickname })
     }
 
     if (action === 'set_display_name') {
