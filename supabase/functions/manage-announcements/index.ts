@@ -1,3 +1,4 @@
+import { isAllowedLink } from '../_shared/links.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
@@ -102,6 +103,7 @@ Deno.serve(async (req) => {
 
     if (action === 'set_group_link') {
       if (!productId) return json({ error: 'Bad input' }, 400)
+      if (!isAllowedLink(groupLinkUrl)) return json({ error: 'Invalid link' }, 400)
       if (!(await ensureOwnsProduct(productId))) return json({ error: 'Forbidden' }, 403)
       const { error } = await supabase
         .from('products')

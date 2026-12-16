@@ -18,6 +18,7 @@ import { useTimezone } from "@/contexts/TimezoneContext";
 import { convertUserTimeToSlotTime } from "@/lib/timezones";
 import { getLessonCycleMinutes, sendSlotsDroppingMissingColumns } from "@/lib/timeSlots";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
+import { safeHref } from "@/lib/safeLink";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { 
@@ -2841,7 +2842,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 {viewingLinkSlot?.date && format(new Date(viewingLinkSlot.date), "d MMMM", { locale: ru })}, {viewingLinkSlot?.start_time.slice(0, 5)} - {viewingLinkSlot?.end_time.slice(0, 5)}
               </p>
               <a 
-                href={viewingLinkSlot?.lesson_link || "#"} 
+                href={safeHref(viewingLinkSlot?.lesson_link) || "#"} 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="text-blue-600 hover:underline break-all"

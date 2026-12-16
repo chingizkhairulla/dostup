@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { requestMaterialToken, buildProxyUrl } from "@/lib/materialToken";
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
+import { safeHref } from "@/lib/safeLink";
 import { Checkbox } from "@/components/ui/checkbox";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 
@@ -768,7 +769,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                       )}
                       {material.type === "link" && material.file_url && (
                         <a
-                          href={material.file_url}
+                          href={safeHref(material.file_url)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-8 w-8"
