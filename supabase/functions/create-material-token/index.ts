@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buyerCanOpenMaterial, materialForStoragePath } from "../_shared/material-access.ts";
 import { resolveUser } from "../_shared/session.ts";
+import { escapeIlike } from "../_shared/profiles.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
         const { data: account } = await supabase
           .from('creator_accounts')
           .select('id')
-          .ilike('login', creatorName)
+          .ilike('login', escapeIlike(creatorName))
           .maybeSingle();
         const { data: product } = await supabase
           .from('products')

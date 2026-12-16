@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getSignedUrl } from "https://deno.land/x/aws_s3_presign@2.2.1/mod.ts";
 
 import { materialResponseSize } from "../_shared/materialSize.ts";
+import { escapeIlike } from "../_shared/profiles.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -50,7 +51,7 @@ Deno.serve(async (req) => {
     const { data: account } = await supabase
       .from("creator_accounts")
       .select("id")
-      .ilike("login", creatorName)
+      .ilike("login", escapeIlike(creatorName))
       .maybeSingle();
 
     const { data: products } = await supabase

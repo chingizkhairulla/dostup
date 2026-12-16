@@ -13,6 +13,7 @@ import {
 import { latestSubmissionsForPurchases, recordVerificationEvent } from '../_shared/purchase.ts'
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
         const { data: rows } = await supabase
           .from('product_teachers')
           .select('*, product:products(*)')
-          .ilike('teacher_name', caller.name)
+          .ilike('teacher_name', escapeIlike(caller.name))
         return json({ products: (rows ?? []).map((r: { product: unknown }) => r.product).filter(Boolean) })
       }
       return forbidden()
