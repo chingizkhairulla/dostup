@@ -1,4 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { hasAllowedProductLinks } from '../_shared/links.ts'
 import {
   CHECKOUT_COLUMNS,
   CREATOR_PRODUCT_COLUMNS,
@@ -13,6 +14,7 @@ import {
 import { latestSubmissionsForPurchases, recordVerificationEvent } from '../_shared/purchase.ts'
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -38,7 +40,7 @@ Deno.serve(async (req) => {
         const { data: rows } = await supabase
           .from('product_teachers')
           .select('*, product:products(*)')
-          .ilike('teacher_name', caller.name)
+          .ilike('teacher_name', escapeIlike(caller.name))
         return json({ products: (rows ?? []).map((r: { product: unknown }) => r.product).filter(Boolean) })
       }
       return forbidden()
@@ -61,6 +63,7 @@ Deno.serve(async (req) => {
       if (!product.category_id || !product.subcategory_id) {
         return json({ error: 'Missing category' }, 400)
       }
+      if (!hasAllowedProductLinks(product)) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase
         .from('products')
         .insert({
@@ -107,6 +110,7 @@ Deno.serve(async (req) => {
       const id = String(body.id || '')
       const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
       if (!id || !updates) return json({ error: 'Bad input' }, 400)
+      if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
       delete updates.id
       delete updates.creator_account_id
@@ -227,10 +231,16 @@ Deno.serve(async (req) => {
       const { data: users } = simpleIds.length
         ? await supabase.from('simple_users').select('id, name, phone').in('id', simpleIds)
         : { data: [] as { id: string; name: string; phone: string | null }[] }
-      let profiles: { id: string; display_name: string | null }[] = []
+      let profiles: { id: string; display_name: string | null; auth_user_id: string | null }[] = []
       if (profileIds.length) {
-        const profileRes = await supabase.from('profiles').select('id, display_name').in('id', profileIds)
+        const profileRes = await supabase.from('profiles').select('id, display_name, auth_user_id').in('id', profileIds)
         if (!profileRes.error) profiles = profileRes.data ?? []
+      }
+      const authIds = [...new Set(profiles.map((p) => p.auth_user_id).filter(Boolean))] as string[]
+      const nicknameByAuth = new Map<string, string>()
+      if (authIds.length) {
+        const { data: nicks } = await supabase.from('nicknames').select('auth_user_id, nickname').in('auth_user_id', authIds)
+        for (const n of nicks ?? []) nicknameByAuth.set(n.auth_user_id, n.nickname)
       }
       const userMap = new Map((users ?? []).map((u) => [u.id, u]))
       const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]))
@@ -275,7 +285,12 @@ Deno.serve(async (req) => {
           return {
             ...p,
             user: simple || (profile
-              ? { id: profile.id, name: profile.display_name || 'Buyer', phone: '' }
+              ? {
+                id: profile.id,
+                name: profile.display_name || '',
+                phone: '',
+                nickname: (profile.auth_user_id && nicknameByAuth.get(profile.auth_user_id)) || null,
+              }
               : null),
             latest_submission: submissions.get(p.id) || null,
             receipts: receiptsByPurchase.get(p.id) ?? [],

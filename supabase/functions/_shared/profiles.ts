@@ -139,7 +139,7 @@ export async function issueOnboardingSession(
 }
 
 export function escapeIlike(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+  return value.replace(/[\\%_*]/g, '\\$&')
 }
 
 export async function isDisplayNameTaken(

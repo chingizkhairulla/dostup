@@ -144,6 +144,7 @@ function AppRoutes() {
 					<Route path='/' element={<MarketplacePage />} />
 					<Route path='/new' element={<NewProductsPage sort="newest" />} />
 					<Route path='/top-rated' element={<NewProductsPage sort="rating" />} />
+					<Route path='/all' element={<NewProductsPage sort="oldest" />} />
 					<Route path='/terms' element={<LegalPage docId='terms' />} />
 					<Route path='/privacy' element={<LegalPage docId='privacy' />} />
 					<Route path='/contact/:handle' element={<ContactSellerPage />} />

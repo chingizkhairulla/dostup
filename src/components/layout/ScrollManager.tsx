@@ -8,7 +8,7 @@ const scrollPositions = new Map<string, number>();
  * Checks if the current pathname/query represents a full-list view.
  */
 function isFullListView(pathname: string, search: string): boolean {
-  if (pathname === "/new" || pathname === "/top-rated") return true;
+  if (pathname === "/new" || pathname === "/top-rated" || pathname === "/all") return true;
   if (!search) return false;
   const params = new URLSearchParams(search);
   const sort = params.get("sort");

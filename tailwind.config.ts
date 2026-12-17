@@ -124,6 +124,7 @@ export default {
         "collapsible-up": "collapsible-up 0.18s ease-in",
         "section-open": "section-open 0.2s ease-out",
         "fade-in": "fade-in 0.3s ease-out",
+        "card-in": "fade-in 0.35s ease-out backwards",
         "slide-up": "slide-up 0.3s ease-out",
         "scale-in": "scale-in 0.2s ease-out",
         "pulse-soft": "pulse-soft 2s ease-in-out infinite",

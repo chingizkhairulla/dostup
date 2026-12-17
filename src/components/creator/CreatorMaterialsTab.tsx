@@ -1,3 +1,6 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { creatorCreds, invokeApi } from "@/lib/sessionApi";
+import { orderMaterials, type MaterialSortMode } from "@/lib/materialOrder";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { Button } from "@/components/ui/button";
@@ -45,6 +48,8 @@ import { supabase } from "@/integrations/supabase/client";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import BookmarkStars from "@/components/materials/BookmarkStars";
+import TextMaterialDialog from "@/components/materials/TextMaterialDialog";
+import { downloadMaterialFiles, isDownloadableMaterial, materialActionClass, materialCardTitle, startMaterialDownloads } from "@/components/materials/materialCard";
 import { Switch } from "@/components/ui/switch";
 import {
   indexBookmarks,
@@ -76,6 +81,7 @@ import {
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
 import { requestMaterialToken, buildProxyUrl } from "@/lib/materialToken";
 import { calculateMaterialFolderSizes, formatMaterialBytes, isMaterialFile } from "@/lib/materialStorage";
+import { openLink } from "@/lib/safeLink";
 
 interface Props { creatorName: string; onGoToProducts?: () => void; }
 
@@ -177,6 +183,7 @@ const CreatorMaterialsTab = ({ creatorName, onGoToProducts }: Props) => {
 
       {product && section !== "storage" && (
         <CreatorMaterialsReadOnlyList
+          key={product.id}
           productId={product.id}
           section={section}
           viewer={viewer}
@@ -465,6 +472,7 @@ interface Mat {
   cover_url?: string | null;
   content?: string | null;
   created_at?: string;
+  order_index: number;
 }
 
 const CreatorMaterialsReadOnlyList = ({
@@ -480,7 +488,7 @@ const CreatorMaterialsReadOnlyList = ({
   viewer: BookmarkViewer;
   onCurrentFolderChange?: (id: string | null) => void;
 }) => {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const { data: allMaterials = [], isLoading } = useProductMaterials(productId, { creatorOnly: true });
   const updateMaterial = useUpdateMaterial();
   const deleteMaterial = useDeleteMaterial();
@@ -500,19 +508,26 @@ const CreatorMaterialsReadOnlyList = ({
   // "home" → корень; иначе id папки из folderPath.
   const [dragOverCrumb, setDragOverCrumb] = useState<string | null>(null);
 
-  type SortMode = "newest" | "oldest" | "manual";
-  const SORT_STORAGE_KEY = "creator-materials-sort-mode";
-  const [sortMode, setSortMode] = useState<SortMode>(() => {
-    if (typeof window === "undefined") return "manual";
-    const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
-    if (saved === "newest" || saved === "oldest" || saved === "manual") return saved;
-    return "manual";
+  const queryClient = useQueryClient();
+  const sortKey = ["product-material-sort", productId];
+  const sortPreference = useQuery({
+    queryKey: sortKey,
+    enabled: section === "library" || section === "bookmarks",
+    queryFn: () => invokeApi<{ sortMode: MaterialSortMode }>("manage-materials", {
+      action: "product_sort", productId, ...creatorCreds(),
+    }),
   });
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(SORT_STORAGE_KEY, sortMode);
-    }
-  }, [sortMode]);
+  const saveSort = useMutation({
+    mutationFn: (sortMode: MaterialSortMode) => invokeApi<{ sortMode: MaterialSortMode }>("manage-materials", {
+      action: "product_sort", productId, sortMode, ...creatorCreds(),
+    }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(sortKey, data);
+      void queryClient.invalidateQueries({ queryKey: ["simple-materials"] });
+    },
+    onError: () => toast.error(t("materialsSortFailed")),
+  });
+  const sortMode = sortPreference.data?.sortMode ?? "manual";
 
   const q = query.trim().toLowerCase();
   const list = allMaterials as Mat[];
@@ -577,13 +592,7 @@ const CreatorMaterialsReadOnlyList = ({
     } else {
       base = list.filter((m) => (m.parent_id ?? null) === currentFolderId);
     }
-    if (sortMode === "manual") return base;
-    const sorted = base.slice().sort((a, b) => {
-      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-      return sortMode === "newest" ? tb - ta : ta - tb;
-    });
-    return sorted;
+    return orderMaterials(base, sortMode);
   }, [list, q, currentFolderId, sortMode, isBookmarksSection, myBookmarkedIds]);
 
   const getIcon = (type: string) => {
@@ -780,13 +789,13 @@ const CreatorMaterialsReadOnlyList = ({
       return buildS3RedirectUrl(m.file_url, 'creator', undefined, action === 'download' ? m.title : undefined);
     }
     const path = parseStoragePath(m.file_url);
-    if (!path) return null;
-    return buildStorageRedirectUrl(path, action === 'download' ? m.title : undefined);
+    return path ? buildStorageRedirectUrl(path, action === 'download' ? m.title : undefined)
+      : /^https?:\/\//i.test(m.file_url) ? m.file_url : null;
   };
 
   const openMaterial = async (m: Mat) => {
     if (m.type === "link" && m.file_url) {
-      window.open(m.file_url, "_blank");
+      openLink(m.file_url);
       return;
     }
     if (isMaterialFile(m.type) && m.file_url) {
@@ -808,39 +817,12 @@ const CreatorMaterialsReadOnlyList = ({
   };
 
   const downloadFolder = async (folderId: string) => {
-    // Recursively gather every downloadable file under the folder.
-    const collectFiles = (parentId: string, acc: { url: string; title: string }[]) => {
-      for (const m of list) {
-        if ((m.parent_id ?? null) !== parentId) continue;
-        if (m.type === "folder") collectFiles(m.id, acc);
-        else if (isMaterialFile(m.type)) {
-          const url = getFileUrl(m, 'download');
-          if (url) acc.push({ url, title: m.title });
-        }
-      }
-      return acc;
-    };
-    const files = collectFiles(folderId, []);
-    if (files.length === 0) {
-      toast.info(language === "kk" ? "Қалтада жүктелетін файлдар жоқ" : "В папке нет файлов для скачивания");
+    const urls = downloadMaterialFiles(list, folderId, (material) => getFileUrl(material, 'download'));
+    if (!urls.length) {
+      toast.info(t("materialsNothingToDownload"));
       return;
     }
-    toast.success(
-      language === "kk"
-        ? `${files.length} файл жүктелуде...`
-        : `Скачивание ${files.length} файлов...`
-    );
-    for (const { url, title } of files) {
-      const a = document.createElement("a");
-      a.href = url;
-      a.rel = "noopener";
-      a.download = title;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Stagger so the browser doesn't drop concurrent downloads.
-      await new Promise((r) => setTimeout(r, 350));
-    }
+    await startMaterialDownloads(urls);
   };
 
   const startRename = (m: Mat) => { setRenamingId(m.id); setRenameValue(m.title.trim()); };
@@ -916,11 +898,15 @@ const CreatorMaterialsReadOnlyList = ({
           <MaterialsSearchBar value={query} onChange={setQuery} resultCount={filtered.length} />
         </div>
         {!isBookmarksSection && (
-        <Select value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
+        <Select
+          value={sortMode}
+          disabled={sortPreference.isFetching || saveSort.isPending}
+          onValueChange={(value) => saveSort.mutate(value as MaterialSortMode)}
+        >
           {/* On phones the trigger shrinks to icon + arrow; the list it opens is unchanged. */}
           <SelectTrigger
             className="h-9 w-auto flex-shrink-0 gap-1.5 px-2 sm:min-w-[160px] sm:gap-2 sm:px-3"
-            aria-label={language === "kk" ? "Сұрыптау" : "Сортировка"}
+            aria-label={t("materialsSort")}
           >
             <ArrowUpDown className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
             <div className="hidden min-w-0 truncate sm:block">
@@ -928,9 +914,9 @@ const CreatorMaterialsReadOnlyList = ({
             </div>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="newest">{language === "kk" ? "Алдымен жаңалары" : "Сначала новые"}</SelectItem>
-            <SelectItem value="oldest">{language === "kk" ? "Алдымен ескілері" : "Сначала старые"}</SelectItem>
-            <SelectItem value="manual">{language === "kk" ? "Қолмен" : "Вручную"}</SelectItem>
+            <SelectItem value="newest">{t("sortNewest")}</SelectItem>
+            <SelectItem value="oldest">{t("materialsSortOldest")}</SelectItem>
+            <SelectItem value="manual">{t("materialsSortManual")}</SelectItem>
           </SelectContent>
         </Select>
         )}
@@ -1132,11 +1118,10 @@ const MaterialNode = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const clickTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
-  const textLabel = language === "kk" ? "Мәтін" : language === "en" ? "Text" : "Текст";
-  const title = material.title.trim();
-  const visibleTitle = title || (material.type === "text" ? material.content?.trim() || textLabel : "");
-  const downloadUrl = isMaterialFile(material.type)
-    ? getFileUrl(material, 'download') : null;
+  const title = materialCardTitle(material);
+  const canDownload = isDownloadableMaterial(material);
+  const downloadUrl = canDownload ? getFileUrl(material, 'download') : null;
+  const copyValue = material.type === "text" ? material.content : material.file_url;
   const isActiveTarget = !!(dragOverId === material.id && draggingId && draggingId !== material.id);
   const positionIsNoop = isActiveTarget && dropPosition
     ? isNoop(draggingId!, material.id, dropPosition)
@@ -1154,7 +1139,7 @@ const MaterialNode = ({
   const handleCardClick = () => {
     if (isRenaming) return;
     if (isFolder && !flat) { onOpenFolder(material.id); return; }
-    if (material.type === "link" && material.file_url) { window.open(material.file_url, "_blank", "noopener,noreferrer"); return; }
+    if (material.type === "link" && material.file_url) { openLink(material.file_url); return; }
     if (material.type === "text") { setDialogOpen(true); return; }
     if (!isFolder) onOpen(material);
   };
@@ -1287,12 +1272,12 @@ const MaterialNode = ({
           ) : (
             <>
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-sm truncate" title={visibleTitle}>{visibleTitle}</p>
+                <p className="font-medium text-sm truncate" title={title}>{title}</p>
               </div>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 min-h-0 shrink-0 text-muted-foreground hover:bg-primary/15 hover:text-primary"
+                className={materialActionClass}
                 title={language === "kk" ? "Атын өзгерту" : "Переименовать"}
                 onClick={(e) => { e.stopPropagation(); startRename(material); }}
               >
@@ -1309,7 +1294,7 @@ const MaterialNode = ({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 min-h-0"
+                    className={materialActionClass}
                     title={language === "kk" ? "Барлық файлдарды жүктеу" : "Скачать все файлы"}
                     onClick={(e) => { e.stopPropagation(); onDownloadFolder(material.id); }}
                   >
@@ -1319,25 +1304,31 @@ const MaterialNode = ({
                 {downloadUrl && (
                   <a
                     href={downloadUrl}
-                    className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-8 w-8"
+                    className={materialActionClass}
+                    download
                     title={language === "kk" ? "Жүктеу" : "Скачать"}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Download className="w-4 h-4" />
                   </a>
                 )}
-                {(material.type === "link" && material.file_url || material.type === "text") && (
+                {!isFolder && !canDownload && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 min-h-0"
+                    className={materialActionClass}
                     title={material.type === "text" ? (language === "kk" ? "Мәтінді көшіру" : "Скопировать текст") : (language === "kk" ? "Сілтемені көшіру" : "Скопировать ссылку")}
-                    onClick={(e) => { e.stopPropagation(); copyToClipboard((material.type === "text" ? material.content : material.file_url) || ""); }}
+                    disabled={!copyValue}
+                    onClick={(e) => { e.stopPropagation(); void copyToClipboard(copyValue ?? ""); }}
                   >
                     <Copy className="w-4 h-4" />
                   </Button>
                 )}
-                {!isFolder && !downloadUrl && material.type !== "link" && material.type !== "text" && <span className="sm:hidden" />}
+                {canDownload && !downloadUrl && (
+                  <Button variant="ghost" size="icon" className={materialActionClass} disabled title={language === "kk" ? "Жүктеу" : "Скачать"}>
+                    <Download className="h-4 w-4" />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1406,7 +1397,7 @@ const MaterialNode = ({
           )}
           {material.type === "link" && material.file_url && (
             <>
-              <ContextMenuItem onSelect={() => window.open(material.file_url || "", "_blank", "noopener,noreferrer")}>
+              <ContextMenuItem onSelect={() => openLink(material.file_url)}>
                 <ExternalLink className="w-4 h-4 mr-2" />
                 {language === "kk" ? "Ашу" : "Открыть"}
               </ContextMenuItem>
@@ -1427,14 +1418,7 @@ const MaterialNode = ({
         </ContextMenuContent>
       </ContextMenu>
       {material.type === "text" && (
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent hideCloseButton className="max-w-2xl" aria-describedby={undefined}>
-            <DialogTitle className={title ? "break-words" : "sr-only"}>{title || textLabel}</DialogTitle>
-            <div className="min-w-0 max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
-              {material.content}
-            </div>
-          </DialogContent>
-        </Dialog>
+        <TextMaterialDialog material={dialogOpen ? material : null} onClose={() => setDialogOpen(false)} />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeApi } from "@/lib/sessionApi";
 import {
   buyerUserFromSession,
   clearAppSession,
@@ -49,9 +50,13 @@ interface SimpleAuthContextType {
   createProfile: (opts: {
     profileType: ProfileType;
     displayName: string;
+    nickname?: string;
   }) => Promise<{ path: string } | { error: string }>;
   setProfileAvatar: (url: string | null) => void;
   setProfileName: (name: string) => void;
+  /** The person's nickname (one per account); undefined while loading, null if the account has none. */
+  nickname: string | null | undefined;
+  setNickname: (nickname: string) => void;
   removeProfile: (deletedId: string, newSession: SessionPayload | null, nextProfiles?: AppProfile[]) => void;
   logout: () => Promise<void>;
 }
@@ -147,6 +152,27 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   const [profileType, setProfileType] = useState<ProfileType | null>(initial.profileType);
   const [profiles, setProfiles] = useState<AppProfile[]>(initial.profiles);
   const [needsOnboarding, setNeedsOnboarding] = useState(Boolean(initial.needsOnboarding));
+  // Cached so settings show it at once; refreshed from the server on every sign-in.
+  const [nickname, setNicknameState] = useState<string | null | undefined>(() => localStorage.getItem("nickname") ?? undefined);
+  const setNickname = useCallback((next: string) => {
+    localStorage.setItem("nickname", next);
+    setNicknameState(next);
+  }, []);
+
+  useEffect(() => {
+    if (status !== "authenticated" || needsOnboarding || !sessionToken) return;
+    let active = true;
+    invokeApi<{ nickname?: string | null }>("manage-profile", { action: "get_handle", token: sessionToken })
+      .then((data) => {
+        if (!active) return;
+        if (data.nickname) setNickname(data.nickname);
+        else setNicknameState(null);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [needsOnboarding, sessionToken, setNickname, status]);
   const validating = useRef(false);
 
   const setGuest = useCallback(() => {
@@ -337,6 +363,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   const createProfile = async (opts: {
     profileType: ProfileType;
     displayName: string;
+    nickname?: string;
   }) => {
     const token = localStorage.getItem("creator_token") || sessionToken || "";
     if (!token) return { error: "Unauthorized" };
@@ -346,6 +373,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
           token,
           profileType: opts.profileType,
           displayName: opts.displayName,
+          nickname: opts.nickname || undefined,
         },
       });
       if (error || !data?.success || !data.token || !data.profileType) {
@@ -477,6 +505,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
 
   const logout = async () => {
     clearAppSession();
+    setNicknameState(undefined);
     setGuest();
     try {
       await supabase.auth.signOut({ scope: "local" });
@@ -536,6 +565,8 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
       createProfile,
       setProfileAvatar,
       setProfileName,
+      nickname,
+      setNickname,
       removeProfile,
       logout,
     }}>

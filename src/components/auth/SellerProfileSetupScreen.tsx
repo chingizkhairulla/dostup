@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 import AvatarCropEditor from "@/components/account/AvatarCropEditor";
+import NicknameField from "@/components/account/NicknameField";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,18 +17,49 @@ import { toast } from "sonner";
 type SellerProfileSetupScreenProps = {
   saving?: boolean;
   errorMessage?: string | null;
-  onContinue: (displayName: string, avatarFile: File | null) => void;
+  /** Buyers set up only a photo and a nickname. */
+  askName?: boolean;
+  /** Nickname to start with; omit to hide the field (the person changes it in settings). */
+  suggestedNickname?: string | null;
+  /** The person already has this nickname: kept as is unless changed. */
+  ownNickname?: string | null;
+  nicknameError?: string | null;
+  onContinue: (displayName: string, avatarFile: File | null, nickname: string) => void;
 };
 
-const SellerProfileSetupScreen = ({ saving = false, errorMessage, onContinue }: SellerProfileSetupScreenProps) => {
+const SellerProfileSetupScreen = ({
+  saving = false,
+  errorMessage,
+  askName = true,
+  suggestedNickname,
+  ownNickname,
+  nicknameError,
+  onContinue,
+}: SellerProfileSetupScreenProps) => {
   const { t } = useLanguage();
   const inputRef = useRef<HTMLInputElement>(null);
   const crop = useAvatarCrop();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(suggestedNickname ?? "");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const valid = isDisplayNameValid(value);
+  const [nickname, setNickname] = useState(suggestedNickname ?? "");
+  const [nicknameOk, setNicknameOk] = useState(false);
+  const askNickname = suggestedNickname != null;
+  const valid = (!askName || isDisplayNameValid(value)) && (!askNickname || nicknameOk || (!!ownNickname && nickname === ownNickname));
+
+  const [nickServerError, setNickServerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!suggestedNickname) return;
+    setNickname(suggestedNickname);
+    // The public name starts as the nickname; the seller may change it.
+    setValue((prev) => prev || suggestedNickname);
+  }, [suggestedNickname]);
+
+  useEffect(() => {
+    setNickServerError(nicknameError || null);
+  }, [nicknameError]);
 
   useEffect(() => {
     setLocalError(errorMessage || null);
@@ -149,7 +181,7 @@ const SellerProfileSetupScreen = ({ saving = false, errorMessage, onContinue }: 
           )}
         </div>
 
-        <div className="space-y-2">
+        {askName && <div className="space-y-2">
           <Label htmlFor="seller-setup-name">{t("sellerNameLabel")}</Label>
           <Input
             id="seller-setup-name"
@@ -162,18 +194,36 @@ const SellerProfileSetupScreen = ({ saving = false, errorMessage, onContinue }: 
             maxLength={100}
             autoFocus
             disabled={saving}
-            className={cn(localError && "border-destructive focus-visible:ring-destructive")}
+            className={cn("focus-visible:ring-offset-0", localError && "border-destructive focus-visible:ring-destructive")}
           />
           {localError && (
             <p className="text-xs text-destructive font-medium animate-in fade-in">{localError}</p>
           )}
-        </div>
+        </div>}
+
+        {askNickname && (
+          <NicknameField
+            id="profile-setup-nickname"
+            value={nickname}
+            onChange={(next) => {
+              setNickname(next);
+              setNickServerError(null);
+            }}
+            current={ownNickname}
+            serverError={nickServerError}
+            onValidityChange={setNicknameOk}
+            disabled={saving}
+          />
+        )}
+        {!askName && localError && (
+          <p className="text-xs text-destructive font-medium animate-in fade-in">{localError}</p>
+        )}
 
         <Button
           type="button"
           className="w-full rounded-2xl"
           disabled={!valid || saving}
-          onClick={() => onContinue(value.trim(), avatarFile)}
+          onClick={() => onContinue(askName ? value.trim() : "", avatarFile, askNickname ? nickname : "")}
         >
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           {t("continue")}

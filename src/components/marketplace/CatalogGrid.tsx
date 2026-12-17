@@ -3,6 +3,9 @@ import ProductCard from "@/components/marketplace/ProductCard";
 import { RAIL_CHANGE_EVENT } from "@/components/layout/AppNavigationRail";
 import { catalogColumnCount, type CatalogProduct } from "@/lib/catalog";
 
+const CARD_DELAY_MS = 40;
+const CARDS_PER_WAVE = 8;
+
 type CatalogGridProps = {
   products: CatalogProduct[];
   empty?: ReactNode;
@@ -40,8 +43,14 @@ const CatalogGrid = ({ products, empty }: CatalogGridProps) => {
             gap: 24,
           }}
         >
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
+          {products.map((product, index) => (
+            <div
+              key={product.id}
+              className="grid min-w-0 motion-safe:animate-card-in"
+              style={{ animationDelay: `${(index % CARDS_PER_WAVE) * CARD_DELAY_MS}ms` }}
+            >
+              <ProductCard product={product} />
+            </div>
           ))}
         </div>
       )}
