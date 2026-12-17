@@ -1612,8 +1612,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             }}
             className="gap-1.5 bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:scale-[1.02] active:scale-[0.98] transition-all"
           >
-            <Settings2 className="w-4 h-4" />
-            {language === "ru" ? "Редактор слотов" : "Слоттар редакторы"}
+            <Plus className="w-4 h-4" />
+            {t("add")}
           </Button>
         </div>
       </div>
