@@ -29,6 +29,8 @@ const ScheduleTab = () => {
   const { data: purchases = [], isLoading: purchasesLoading } = useSimplePurchases();
   const { data: schedules = [], isLoading: schedulesLoading } = useSimpleSchedules();
   const { t, language } = useLanguage();
+  const tr = (ruText: string, kkText: string, enText: string) =>
+    language === "kk" ? kkText : language === "en" ? enText : ruText;
   const { timezone, formatSlotTime } = useTimezone();
   const { user } = useSimpleAuth();
   const now = useScheduleNow();
@@ -54,7 +56,7 @@ const ScheduleTab = () => {
       });
     },
     onSuccess: () => {
-      toast.success(language === "ru" ? "Запрос отменён" : "Сұраныс болдырмалды");
+      toast.success(tr("Запрос отменён", "Сұраныс болдырмалды", "Request cancelled"));
       queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
     },
   });
@@ -86,10 +88,10 @@ const ScheduleTab = () => {
       queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
       queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
       queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
-      toast.success(language === "ru" ? "Перенос подтверждён" : "Ауыстыру расталды");
+      toast.success(tr("Перенос подтверждён", "Ауыстыру расталды", "Move confirmed"));
     },
     onError: () => {
-      toast.error(language === "ru" ? "Ошибка при подтверждении" : "Растау қатесі");
+      toast.error(tr("Ошибка при подтверждении", "Растау қатесі", "Failed to confirm"));
     },
   });
 
@@ -106,10 +108,10 @@ const ScheduleTab = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
       setRejectingRequestId(null);
-      toast.success(language === "ru" ? "Запрос отклонён" : "Сұраныс қабылданбады");
+      toast.success(tr("Запрос отклонён", "Сұраныс қабылданбады", "Request declined"));
     },
     onError: () => {
-      toast.error(language === "ru" ? "Ошибка" : "Қате");
+      toast.error(tr("Ошибка", "Қате", "Error"));
     },
   });
 
@@ -277,7 +279,9 @@ const ScheduleTab = () => {
               return (
                 <div className="mt-2 p-3 rounded-lg border border-orange-300 bg-orange-50 dark:bg-orange-950/30 dark:border-orange-700 space-y-2">
                   <div className="text-orange-600 dark:text-orange-400 text-sm font-medium">
-                    {language === "ru"
+                    {language === "en"
+                      ? `The teacher asks to move it to ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)}`
+                      : language === "ru"
                       ? `Преподаватель просит перенести на ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)}`
                       : `Мұғалім ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`}
                   </div>
@@ -296,7 +300,7 @@ const ScheduleTab = () => {
                       {approveIncomingReschedule.isPending ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <><Check className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Подтвердить" : "Растау"}</>
+                        <><Check className="w-3.5 h-3.5 mr-1" />{tr("Подтвердить", "Растау", "Confirm")}</>
                       )}
                     </Button>
                     <Button
@@ -306,7 +310,7 @@ const ScheduleTab = () => {
                       disabled={approveIncomingReschedule.isPending || rejectIncomingReschedule.isPending}
                       className="h-7 text-xs px-3 text-destructive border-destructive/30"
                     >
-                      <X className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Отклонить" : "Қабылдамау"}
+                      <X className="w-3.5 h-3.5 mr-1" />{tr("Отклонить", "Қабылдамау", "Decline")}
                     </Button>
                   </div>
                 </div>
@@ -317,7 +321,9 @@ const ScheduleTab = () => {
             return (
               <div className="mt-2 flex items-center gap-2">
                 <span className="text-orange-500 text-sm font-medium">
-                  {language === "ru"
+                  {language === "en"
+                    ? `Waiting for the move to ${pendingReq.new_time?.slice(0, 5)} to be confirmed`
+                    : language === "ru"
                     ? `Ожидание подтверждения переноса на ${pendingReq.new_time?.slice(0, 5)}`
                     : `Ауыстыруды растауды күтуде: ${pendingReq.new_time?.slice(0, 5)}`}
                 </span>
@@ -325,7 +331,7 @@ const ScheduleTab = () => {
                   onClick={() => cancelRescheduleRequest.mutate(pendingReq.id)}
                   disabled={cancelRescheduleRequest.isPending}
                   className="text-orange-500 hover:text-destructive transition-colors p-0.5 rounded-full hover:bg-muted"
-                  title={language === "ru" ? "Отменить запрос" : "Сұранысты болдырмау"}
+                  title={tr("Отменить запрос", "Сұранысты болдырмау", "Cancel request")}
                 >
                   <X className="w-4 h-4" />
                 </button>
