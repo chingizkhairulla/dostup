@@ -110,6 +110,7 @@ export function clearAppSession() {
   localStorage.removeItem("profile_display_name");
   localStorage.removeItem("profile_handle");
   localStorage.removeItem("identity_profiles");
+  localStorage.removeItem("nickname");
   localStorage.removeItem("simple_session_token");
   localStorage.removeItem("simple_user_id");
   localStorage.removeItem(AUTH_EMAIL_KEY);
@@ -232,6 +233,7 @@ export function storeOnboardingSession(token: string, creatorName: string) {
   localStorage.removeItem("profile_display_name");
   localStorage.removeItem("profile_handle");
   localStorage.removeItem("identity_profiles");
+  localStorage.removeItem("nickname");
 }
 
 /** Stored onboarding session (signed in, no profile chosen yet), if any. */

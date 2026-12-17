@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Clock, ChevronDown, ChevronUp, Settings, ChevronLeft, ChevronRight, Trash2, Check, MapPin, Plus, X, Pencil, Calendar as CalendarIcon, Timer, Users, Package, Video, Copy } from "lucide-react";
+import { Clock, ChevronDown, Settings, ChevronLeft, ChevronRight, Trash2, Check, MapPin, Plus, X, Pencil, Calendar as CalendarIcon, Timer, Users, Package, Video, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { format, addDays, startOfWeek, isSameDay, parseISO, isValid, differenceInCalendarWeeks } from "date-fns";
@@ -18,9 +18,10 @@ import CoverCropEditor from "@/components/creator/CoverCropEditor";
 import { useCoverCrop } from "@/hooks/useCoverCrop";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
-import ProductSwitcher from "@/components/creator/ProductSwitcher";
+import { ProductMultiSwitcher } from "@/components/creator/ProductSwitcher";
 import { invokeApi, sessionCreds } from "@/lib/sessionApi";
 import { splitIntoLessons } from "@/lib/timeSlots";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface SlotSettings {
   slotDuration?: number;
@@ -28,6 +29,9 @@ interface SlotSettings {
   maxParticipants?: number;
   customParticipants?: string;
   productId?: string;
+  // Every product gets its own slot at this time; set once the seller ticks products.
+  productIds?: string[];
+  productIdsTouched?: boolean;
   title: string;
   description: string;
   imageUrl: string;
@@ -65,6 +69,7 @@ export interface SlotCreationWizardProps {
         slotDuration?: number;
         maxParticipants?: number;
         productId?: string;
+        productIds?: string[];
         title?: string;
         description?: string;
         imageUrl?: string;
@@ -93,6 +98,11 @@ export interface SlotCreationWizardProps {
   onDeleteSlots?: (dates: string[]) => Promise<void> | void;
   isPending?: boolean;
 }
+
+const timeToMinutesLocal = (time: string) => {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+};
 
 // Helper to add or subtract minutes from HH:MM
 const addMinutesToTime = (timeStr: string, minutesToAdd: number) => {
@@ -552,6 +562,13 @@ export default function SlotCreationWizard({
     return { start: "09:00", end: isMob ? "19:00" : "21:00" };
   });
   const [isRangeOpen, setIsRangeOpen] = useState(false);
+  const { t: tr } = useLanguage();
+
+  // The working range is kept per teacher: the "Move lesson" suggestions use it.
+  const applyWorkingHours = (hours: { start: string; end: string }) => {
+    setWorkingHours(hours);
+    invokeApi("manage-schedules", { action: "set_working_hours", ...sessionCreds(), ...hours }).catch(() => {});
+  };
   const [isMobileRangeOpen, setIsMobileRangeOpen] = useState(false);
   const [isConfirmClearOpen, setIsConfirmClearOpen] = useState(false);
   const [isMobileConfirmClearOpen, setIsMobileConfirmClearOpen] = useState(false);
@@ -785,6 +802,16 @@ export default function SlotCreationWizard({
       const defaultEnd = isMob ? "19:00" : "21:00";
       setWorkingHours({ start: "09:00", end: defaultEnd });
       setTempWorkingHours({ start: "09:00", end: defaultEnd });
+      invokeApi<{ workingHours: { start: string; end: string } | null }>("manage-schedules", {
+        action: "get_working_hours",
+        ...sessionCreds(),
+      })
+        .then((data) => {
+          if (!data?.workingHours) return;
+          setWorkingHours(data.workingHours);
+          setTempWorkingHours(data.workingHours);
+        })
+        .catch(() => {});
       setIsRangeOpen(false);
       setIsMobileRangeOpen(false);
       setIsConfirmClearOpen(false);
@@ -1170,13 +1197,23 @@ export default function SlotCreationWizard({
   }, [editableDaysOnDesktop, effectiveIntervalsByDay, weekDates, isIntervalUnderGrid]);
 
   // Default initial settings for when a slot is first clicked
-  const createDefaultSlotSettings = (initialProductIdOrExisting?: string | { product_id?: string; lesson_link?: string | null }): SlotSettings => {
-    const pId = typeof initialProductIdOrExisting === "object" ? initialProductIdOrExisting?.product_id : initialProductIdOrExisting;
-    const link = typeof initialProductIdOrExisting === "object" ? initialProductIdOrExisting?.lesson_link || "" : "";
+  const createDefaultSlotSettings = (
+    initialProductIdOrExisting?: string | { product_id?: string; lesson_link?: string | null; date?: string; start_time?: string },
+  ): SlotSettings => {
+    const existing = typeof initialProductIdOrExisting === "object" ? initialProductIdOrExisting : undefined;
+    const pId = existing ? existing.product_id : (initialProductIdOrExisting as string | undefined);
+    const link = existing?.lesson_link || "";
+    const mainProductId = pId || defaultProductId || products[0]?.id || "";
+    // Products that already have a slot at this time.
+    const sameTime = existing?.date && existing.start_time
+      ? (existingSlots || []).filter((es) => es.date === existing.date && es.start_time.slice(0, 5) === existing.start_time!.slice(0, 5))
+      : [];
+    const productIds = [...new Set([mainProductId, ...sameTime.map((es) => es.product_id || "")].filter(Boolean))];
     return {
       slotDuration: 60,
       maxParticipants: 1,
-      productId: pId || defaultProductId || products[0]?.id || "",
+      productId: mainProductId,
+      productIds,
       title: "",
       description: "",
       imageUrl: "",
@@ -1584,14 +1621,30 @@ export default function SlotCreationWizard({
     });
   }, [selectedList]);
 
+  const slotProductIds = (settings: SlotSettings | null | undefined): string[] => {
+    if (settings?.productIds?.length) return settings.productIds;
+    const main = settings?.productId || defaultProductId || products[0]?.id || "";
+    return main ? [main] : [];
+  };
+
   const isDifferentProduct = useMemo(() => {
     if (selectedList.length <= 1) return false;
-    const firstP = selectedList[0].productId || defaultProductId || products[0]?.id || "";
-    return selectedList.some((s) => {
-      const p = s.productId || defaultProductId || products[0]?.id || "";
-      return p !== firstP;
-    });
+    const first = [...slotProductIds(selectedList[0])].sort().join(",");
+    return selectedList.some((s) => [...slotProductIds(s)].sort().join(",") !== first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedList, defaultProductId, products]);
+
+  const setSelectedSlotsProducts = (ids: string[]) => {
+    if (selectedSlotKeys.size === 0 || ids.length === 0) return;
+    setSlotSettingsMap((prev) => {
+      const copy = { ...prev };
+      selectedSlotKeys.forEach((key) => {
+        const current = copy[key] || createDefaultSlotSettings();
+        copy[key] = { ...current, productId: ids[0], productIds: ids, productIdsTouched: true };
+      });
+      return copy;
+    });
+  };
 
   const isDifferentRepeat = useMemo(() => {
     if (selectedList.length <= 1) return false;
@@ -1650,6 +1703,21 @@ export default function SlotCreationWizard({
       });
     });
 
+    // A product unticked on a time that keeps other products: its slot there goes away.
+    Object.entries(slotSettingsMap).forEach(([key, settings]) => {
+      if (!settings.productIdsTouched) return;
+      const [dStr, start, end] = key.split("_");
+      const keep = slotProductIds(settings);
+      const startMin = timeToMinutesLocal(start);
+      let endMin = timeToMinutesLocal(end);
+      if (endMin <= startMin) endMin += 24 * 60;
+      (existingSlots || []).forEach((s) => {
+        if (s.date !== dStr || isSlotInPast(s) || !s.product_id || keep.includes(s.product_id)) return;
+        const m = timeToMinutesLocal(s.start_time.slice(0, 5));
+        if (m >= startMin && m < endMin && !deletedSlotIds.includes(s.id)) deletedSlotIds.push(s.id);
+      });
+    });
+
     if (activeDays.length === 0 && deletedSlotIds.length === 0) {
       onOpenChange(false);
       return;
@@ -1664,6 +1732,7 @@ export default function SlotCreationWizard({
         slotDuration?: number;
         maxParticipants?: number;
         productId?: string;
+        productIds?: string[];
         title?: string;
         description?: string;
         imageUrl?: string;
@@ -1689,6 +1758,8 @@ export default function SlotCreationWizard({
           start: interval.start,
           end: interval.end,
           productId: settings.productId || defaultProductId || products[0]?.id || undefined,
+          // Sent only when the seller ticked products: then each one gets its own slot.
+          productIds: settings.productIdsTouched ? slotProductIds(settings) : undefined,
           slotDuration: settings.slotDuration || 60,
           maxParticipants: settings.maxParticipants || 1,
           title: settings.title.trim() || undefined,
@@ -1947,7 +2018,7 @@ export default function SlotCreationWizard({
                 onMouseEnter={() => handleCellMouseEnter(cellId)}
                 className={cn(
                   "h-6 w-full transition-colors select-none",
-                  m === 0 ? "border-t border-foreground/35" : "border-t border-border/75",
+                  m === 0 ? "border-t border-foreground/35" : "border-t border-foreground/20",
                   isPast
                     ? "bg-muted/60 [background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(0,0,0,0.12)_5px,rgba(0,0,0,0.12)_10px)] dark:[background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(255,255,255,0.12)_5px,rgba(255,255,255,0.12)_10px)] cursor-not-allowed opacity-80"
                     : isSelected
@@ -2005,7 +2076,7 @@ export default function SlotCreationWizard({
                   onTouchStart={() => toggleCell(cellId)}
                   className={cn(
                     "h-5 sm:h-6 w-full transition-colors select-none",
-                    m === 0 ? "border-t border-foreground/35" : "border-t border-border/75",
+                    m === 0 ? "border-t border-foreground/35" : "border-t border-foreground/20",
                     isPast
                       ? "bg-muted/60 [background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(0,0,0,0.12)_5px,rgba(0,0,0,0.12)_10px)] dark:[background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(255,255,255,0.12)_5px,rgba(255,255,255,0.12)_10px)] cursor-not-allowed opacity-80"
                       : isSelected
@@ -2301,7 +2372,6 @@ export default function SlotCreationWizard({
               {/* MOBILE STEP 1: Single day grid with arrows */}
               <div
                 className="block sm:hidden p-3 space-y-2.5"
-                style={{ paddingBottom: `${mobileBottomBarHeight + 8}px` }}
               >
                 {/* Day Switcher Bar with < and > */}
                 <div
@@ -2467,7 +2537,7 @@ export default function SlotCreationWizard({
                           tempWorkingHours={tempWorkingHours}
                           setTempWorkingHours={setTempWorkingHours}
                           onApply={() => {
-                            setWorkingHours(tempWorkingHours);
+                            applyWorkingHours(tempWorkingHours);
                             setIsMobileRangeOpen(false);
                           }}
                           t={t}
@@ -2707,7 +2777,7 @@ export default function SlotCreationWizard({
                           tempWorkingHours={tempWorkingHours}
                           setTempWorkingHours={setTempWorkingHours}
                           onApply={() => {
-                            setWorkingHours(tempWorkingHours);
+                            applyWorkingHours(tempWorkingHours);
                             setIsRangeOpen(false);
                           }}
                           t={t}
@@ -2791,13 +2861,13 @@ export default function SlotCreationWizard({
                 <div className="sticky top-4 space-y-3.5">
                   <div className="flex items-center justify-between">
                     <p className="text-base sm:text-[17px] font-medium text-foreground">
-                      {t.repeatSummary}
+                      {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
                     </p>
                   </div>
                   <div className="space-y-2">
                     {editableDaysOnDesktop.length === 0 ? (
                       <div className="p-4 border rounded-xl text-center text-xs sm:text-sm text-muted-foreground border-dashed bg-card/50">
-                        {t.noSlotsWarning}
+                        {tr("slotPickTimeHint")}
                       </div>
                     ) : (
                       renderTimesByDay()
@@ -2815,7 +2885,6 @@ export default function SlotCreationWizard({
               {/* MOBILE STEP 2: day grid with blocks; parameters live in the bottom panel */}
               <div
                 className="block sm:hidden p-3 space-y-2.5"
-                style={{ paddingBottom: `${mobileBottomBarHeight + 8}px` }}
                 onPointerDownCapture={handleStep2PointerDown}
               >
                 {/* Day Switcher Bar with < and > */}
@@ -2892,7 +2961,7 @@ export default function SlotCreationWizard({
                       <div className="absolute inset-0 pointer-events-none flex flex-col">
                         {displayHours.map((_, i) => (
                           <div key={i} className="relative border-b border-foreground/35" style={{ height: "48px" }}>
-                            <div className="absolute left-0 right-0 top-6 border-t border-border/75" />
+                            <div className="absolute left-0 right-0 top-6 border-t border-foreground/20" />
                           </div>
                         ))}
                       </div>
@@ -3059,7 +3128,7 @@ export default function SlotCreationWizard({
                       <div className="absolute inset-0 pointer-events-none flex flex-col">
                         {displayHours.map((_, i) => (
                           <div key={i} className="relative border-b border-foreground/35" style={{ height: "48px" }}>
-                            <div className="absolute left-0 right-0 top-6 border-t border-border/75" />
+                            <div className="absolute left-0 right-0 top-6 border-t border-foreground/20" />
                           </div>
                         ))}
                       </div>
@@ -3423,13 +3492,12 @@ export default function SlotCreationWizard({
                             </span>
                           )}
                         </Label>
-                        <ProductSwitcher
+                        <ProductMultiSwitcher
                           products={products}
-                          selectedId={isDifferentProduct ? null : (currentPanelSettings?.productId || defaultProductId || products[0]?.id || null)}
-                          onChange={(newProdId) => updateSelectedSlotsField("productId", newProdId)}
+                          selectedIds={isDifferentProduct ? [] : slotProductIds(currentPanelSettings)}
+                          onChange={setSelectedSlotsProducts}
                           disabled={selectedSlotKeys.size === 0}
                           placeholder={isDifferentProduct ? t.different : undefined}
-                          hideIcon
                           className="w-full justify-between h-11 sm:h-12 min-h-[44px] px-4 border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-all rounded-xl shadow-xs cursor-pointer text-xs sm:text-sm font-semibold"
                         />
                       </div>
@@ -3576,6 +3644,419 @@ export default function SlotCreationWizard({
             </div>
             </>
           )}
+          {/* Phone: the step panel continues the page under the grid and opens downward */}
+          <div className="block sm:hidden px-3" style={{ paddingBottom: `${mobileBottomBarHeight + 8}px` }}>
+          {step === 1 && (
+            <div className="bg-card border border-border/80 rounded-xl p-3 px-4 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setIsMobileTimesExpanded((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 cursor-pointer"
+                aria-expanded={isMobileTimesExpanded}
+              >
+                <span className="text-base font-semibold text-foreground flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-primary" />
+                  {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
+                </span>
+                <ChevronDown
+                  className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileTimesExpanded && "rotate-180")}
+                />
+              </button>
+              <div
+                aria-hidden={!isMobileTimesExpanded}
+                className={cn(
+                  "grid transition-[grid-template-rows,visibility] duration-300 ease-out",
+                  isMobileTimesExpanded ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]"
+                )}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  {editableDaysOnDesktop.length > 0 ? (
+                    <div className="space-y-2 pt-2 pb-1">{renderTimesByDay()}</div>
+                  ) : (
+                    <div className="py-2 mt-2 text-xs text-muted-foreground">{tr("slotPickTimeHint")}</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="bg-card border border-border/80 rounded-xl p-3 px-4 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setIsMobileParamsExpanded((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 cursor-pointer"
+                aria-expanded={isMobileParamsExpanded}
+              >
+                <span className="text-base font-semibold text-foreground flex items-center gap-1.5">
+                  <Settings className="w-4 h-4 text-primary" />
+                  {t.step2}
+                </span>
+                <ChevronDown
+                  className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileParamsExpanded && "rotate-180")}
+                />
+              </button>
+<div
+                aria-hidden={!isMobileParamsExpanded}
+                className={cn(
+                  "grid transition-[grid-template-rows,visibility] duration-300 ease-out",
+                  isMobileParamsExpanded ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]"
+                )}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <div className="pt-2">
+                  <div
+                    className={cn(
+                      "space-y-4 p-4 m-px mb-1 rounded-2xl border bg-card shadow-sm transition-all",
+                      selectedSlotKeys.size > 0
+                        ? "border-primary/40 ring-1 ring-primary/20 opacity-100"
+                        : "border-border/60 opacity-60 pointer-events-none"
+                    )}
+                  >
+                  {/* Conference Link Section */}
+                  <div className="pt-1 space-y-2">
+                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
+                      <Video className="w-4 h-4 text-muted-foreground shrink-0" />
+                      <span>{t.conferenceLink}</span>
+                    </Label>
+
+                    <div className="relative flex items-center">
+                      <input
+                        type="url"
+                        placeholder={t.conferenceLinkPlaceholder}
+                        value={currentPanelSettings?.customConferenceLink || ""}
+                        onChange={(e) => updateSelectedSlotsField("customConferenceLink", e.target.value)}
+                        className={cn(
+                          "w-full h-11 min-h-[44px] pl-3.5 text-xs rounded-xl border border-input bg-background outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors",
+                          currentPanelSettings?.customConferenceLink ? "pr-20" : "pr-3.5"
+                        )}
+                      />
+                      {Boolean(currentPanelSettings?.customConferenceLink) && (
+                        <div className="absolute right-1.5 flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyConferenceLink(currentPanelSettings?.customConferenceLink || "")}
+                            className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                            title={language === "ru" ? "Копировать ссылку" : "Сілтемені көшіру"}
+                          >
+                            {copiedLink ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateSelectedSlotsField("customConferenceLink", "");
+                              setCopiedLink(false);
+                            }}
+                            className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                            title={language === "ru" ? "Удалить ссылку" : "Сілтемені жою"}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Lesson Duration */}
+                  <div className="space-y-2">
+                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
+                      <Timer className="w-4 h-4 text-muted-foreground shrink-0" />
+                      <span>{t.lessonDuration}</span>
+                    </Label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder={isDifferentDuration ? t.different : t.customValue}
+                        value={isDifferentDuration ? "" : currentPanelSettings?.customDuration || ""}
+                        className={cn(
+                          "h-11 min-h-[44px] text-xs font-semibold w-20 shrink-0 text-center rounded-lg border border-input bg-background outline-none transition-colors",
+                          "focus:border-primary focus:ring-2 focus:ring-primary/20",
+                          (isDifferentDuration || currentPanelSettings?.customDuration) &&
+                            "border-primary font-semibold text-primary"
+                        )}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/\D/g, "");
+                          updateSelectedSlotsField("customDuration", val);
+                          if (val && Number(val) > 0) {
+                            updateSelectedSlotsField("slotDuration", Number(val));
+                          } else if (!val) {
+                            updateSelectedSlotsField("slotDuration", 0);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!currentPanelSettings?.customDuration && !currentPanelSettings?.slotDuration) {
+                            updateSelectedSlotsField("slotDuration", 60);
+                          }
+                        }}
+                      />
+                      {[50, 60, 90].map((dur) => {
+                        const isActive =
+                          !isDifferentDuration &&
+                          currentPanelSettings?.slotDuration === dur &&
+                          !currentPanelSettings?.customDuration;
+                        return (
+                          <Button
+                            key={dur}
+                            type="button"
+                            variant={isActive ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => {
+                              updateSelectedSlotsField("customDuration", "");
+                              updateSelectedSlotsField("slotDuration", dur);
+                            }}
+                            className={cn(
+                              "h-11 min-h-[44px] flex-1 px-1.5 text-xs transition-all rounded-lg",
+                              isActive
+                                ? "bg-primary text-primary-foreground font-semibold shadow-sm"
+                                : "border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+                            )}
+                          >
+                            <span className="whitespace-nowrap">
+                              {dur} {t.min}
+                            </span>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Max Participants */}
+                  <div className="space-y-2">
+                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
+                      <Users className="w-4 h-4 text-muted-foreground shrink-0" />
+                      <span>{t.participants}</span>
+                    </Label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder={isDifferentParticipants ? t.different : t.customValue}
+                        value={
+                          isDifferentParticipants ? "" : currentPanelSettings?.customParticipants || ""
+                        }
+                        className={cn(
+                          "h-11 min-h-[44px] text-xs font-semibold w-20 shrink-0 text-center rounded-lg border border-input bg-background outline-none transition-colors",
+                          "focus:border-primary focus:ring-2 focus:ring-primary/20",
+                          (isDifferentParticipants || currentPanelSettings?.customParticipants) &&
+                            "border-primary font-semibold text-primary"
+                        )}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/\D/g, "");
+                          updateSelectedSlotsField("customParticipants", val);
+                          if (val && Number(val) > 0) {
+                            updateSelectedSlotsField("maxParticipants", Number(val));
+                          }
+                        }}
+                      />
+                      {[
+                        { value: 1, label: "1" },
+                        { value: 5, label: "5" },
+                        { value: 10, label: "10" },
+                        { value: 999999, label: "∞" },
+                      ].map((preset) => {
+                        const isActive =
+                          !isDifferentParticipants &&
+                          currentPanelSettings?.maxParticipants === preset.value &&
+                          !currentPanelSettings?.customParticipants;
+                        return (
+                          <Button
+                            key={preset.value}
+                            type="button"
+                            variant={isActive ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => {
+                              updateSelectedSlotsField("customParticipants", "");
+                              updateSelectedSlotsField("maxParticipants", preset.value);
+                            }}
+                            className={cn(
+                              "h-11 min-h-[44px] flex-1 px-1 text-xs transition-all rounded-lg",
+                              isActive
+                                ? "bg-primary text-primary-foreground font-semibold shadow-sm"
+                                : "border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+                            )}
+                          >
+                            <span className={preset.value === 999999 ? "text-base sm:text-lg font-bold leading-none select-none" : ""}>
+                              {preset.label}
+                            </span>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Lesson Details */}
+                  <div className="space-y-2">
+                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
+                      <Pencil className="w-4 h-4 text-muted-foreground shrink-0" />
+                      <span>{t.details}</span>
+                    </Label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setIsDetailsDialogOpen(true)}
+                      className="w-full justify-between h-11 min-h-[44px] px-4 border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-all rounded-xl shadow-xs cursor-pointer"
+                    >
+                      <span className="text-xs text-foreground">{t.detailsHint}</span>
+                      <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                    </Button>
+                  </div>
+
+                  {/* For Product */}
+                  {products && products.length > 0 && (
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
+                        <Package className="w-4 h-4 text-muted-foreground shrink-0" />
+                        <span>{t.forProduct}</span>
+                        {isDifferentProduct && (
+                          <span className="text-[11px] text-muted-foreground font-normal italic">
+                            ({t.different})
+                          </span>
+                        )}
+                      </Label>
+                      <ProductMultiSwitcher
+                        products={products}
+                        selectedIds={isDifferentProduct ? [] : slotProductIds(currentPanelSettings)}
+                        onChange={setSelectedSlotsProducts}
+                        placeholder={isDifferentProduct ? t.different : undefined}
+                        className="w-full justify-between h-11 min-h-[44px] px-3.5 border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-all rounded-xl shadow-xs cursor-pointer text-xs font-semibold"
+                      />
+                    </div>
+                  )}
+
+                  {/* Repetition: separated from the settings above */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Label
+                        htmlFor="mobile-repeat-switch"
+                        className="text-sm font-semibold cursor-pointer flex items-center gap-1.5 text-foreground"
+                      >
+                        <CalendarIcon className="w-4 h-4 text-muted-foreground shrink-0" />
+                        <span>{t.everyWeek}</span>
+                        {isDifferentRepeat && (
+                          <span className="text-[11px] text-muted-foreground font-normal italic">
+                            ({t.different})
+                          </span>
+                        )}
+                      </Label>
+                      <Switch
+                        id="mobile-repeat-switch"
+                        checked={isDifferentRepeat ? false : Boolean(currentPanelSettings?.repeatWeekly)}
+                        onCheckedChange={(checked) => {
+                          setRepeatWeekly(checked);
+                          updateSelectedSlotsField("repeatWeekly", checked);
+                          if (checked && !currentPanelSettings?.repeatPeriod) {
+                            updateSelectedSlotsField("repeatPeriod", "1week");
+                          }
+                        }}
+                      />
+                    </div>
+
+                    {(Boolean(currentPanelSettings?.repeatWeekly) || (isDifferentRepeat && repeatWeekly)) && (
+                      <div className="p-3 rounded-xl border border-primary/20 bg-primary/5 space-y-3 animate-in fade-in zoom-in-95">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-semibold text-foreground">
+                            {t.repeatPeriodLabel}
+                          </Label>
+                          <div className="grid grid-cols-2 gap-2">
+                            {(["1week", "2weeks", "1month", "custom"] as const).map((period) => {
+                              const activePeriod = currentPanelSettings?.repeatPeriod || "1week";
+                              const isSelected = !isDifferentPeriod && activePeriod === period;
+                              return (
+                                <Button
+                                  key={period}
+                                  type="button"
+                                  variant={isSelected ? "default" : "outline"}
+                                  size="sm"
+                                  onClick={() => {
+                                    setRepeatPeriod(period);
+                                    updateSelectedSlotsField("repeatPeriod", period);
+                                    if (period === "custom") {
+                                      const currentUntil = currentPanelSettings?.repeatUntil;
+                                      if (currentUntil) {
+                                        const parts = currentUntil.split("-");
+                                        if (parts.length === 3) {
+                                          setRepeatYear(parts[0]);
+                                          setRepeatMonth(parts[1]);
+                                          setRepeatDay(parts[2]);
+                                        }
+                                        setRepeatUntil(currentUntil);
+                                      } else {
+                                        setRepeatYear("");
+                                        setRepeatMonth("");
+                                        setRepeatDay("");
+                                        setRepeatUntil("");
+                                      }
+                                      setIsCustomRepeatDialogOpen(true);
+                                    }
+                                  }}
+                                  className={cn(
+                                    "h-11 min-h-[44px] text-xs font-semibold rounded-lg transition-all",
+                                    isSelected
+                                      ? "bg-primary text-primary-foreground font-semibold"
+                                      : "border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+                                  )}
+                                >
+                                  {period === "1week"
+                                    ? t.oneWeek
+                                    : period === "1month"
+                                    ? t.oneMonth
+                                    : period === "2weeks"
+                                    ? t.twoWeeks
+                                    : t.custom}
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {currentPanelSettings?.repeatPeriod === "custom" && (
+                          <div className="pt-0.5">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => {
+                                const currentUntil = currentPanelSettings?.repeatUntil;
+                                if (currentUntil) {
+                                  const parts = currentUntil.split("-");
+                                  if (parts.length === 3) {
+                                    setRepeatYear(parts[0]);
+                                    setRepeatMonth(parts[1]);
+                                    setRepeatDay(parts[2]);
+                                  }
+                                  setRepeatUntil(currentUntil);
+                                } else {
+                                  setRepeatYear("");
+                                  setRepeatMonth("");
+                                  setRepeatDay("");
+                                  setRepeatUntil("");
+                                }
+                                setIsCustomRepeatDialogOpen(true);
+                              }}
+                              className="w-full justify-between h-11 min-h-[44px] px-3.5 border-primary/40 bg-background text-xs font-medium hover:bg-primary/10 transition-all rounded-lg cursor-pointer"
+                            >
+                              <span className="truncate font-semibold text-foreground">
+                                {currentPanelSettings?.repeatUntil
+                                  ? `${language === "ru" ? "До: " : "Дейін: "}${format(parseISO(currentPanelSettings.repeatUntil), "d MMMM yyyy", { locale: language === "ru" ? ru : kk })}`
+                                  : language === "ru"
+                                  ? "Выберите дату окончания"
+                                  : "Аяқталу күнін таңдаңыз"}
+                              </span>
+                              <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          </div>
         </div>
 
         {/* Custom Repeat Date Dialog (Modal with calendar, segmented inputs, no bottom buttons) */}
@@ -3890,404 +4371,8 @@ export default function SlotCreationWizard({
           </DialogContent>
         </Dialog>
 
-        {/* Mobile bottom container: step panel ("Выбранное время" / "Параметры") + step switcher */}
+        {/* Mobile bottom bar: the step switcher only; the step panels live in the page above */}
         <div ref={mobileBottomBarRef} className="flex sm:hidden fixed bottom-0 left-0 right-0 z-30 flex-col">
-          {step === 1 && (
-            <div className="bg-card border-t border-border/80 p-3 px-4 shadow-lg space-y-2">
-              <button
-                type="button"
-                onClick={() => setIsMobileTimesExpanded((v) => !v)}
-                className="w-full flex items-center justify-between gap-2 cursor-pointer"
-                aria-expanded={isMobileTimesExpanded}
-              >
-                <span className="text-base font-semibold text-foreground flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-primary" />
-                  {t.repeatSummary}
-                </span>
-                <ChevronUp
-                  className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileTimesExpanded && "rotate-180")}
-                />
-              </button>
-              {isMobileTimesExpanded &&
-                (editableDaysOnDesktop.length > 0 ? (
-                  <AlwaysScrollArea viewportClassName="max-h-[calc(100dvh-200px)] pr-3">
-                    <div className="space-y-2 pb-1">{renderTimesByDay()}</div>
-                  </AlwaysScrollArea>
-                ) : (
-                  <div className="h-9 flex items-center text-xs text-muted-foreground">{t.noSlotsWarning}</div>
-                ))}
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="bg-card border-t border-border/80 p-3 px-4 shadow-lg space-y-2">
-              <button
-                type="button"
-                onClick={() => setIsMobileParamsExpanded((v) => !v)}
-                className="w-full flex items-center justify-between gap-2 cursor-pointer"
-                aria-expanded={isMobileParamsExpanded}
-              >
-                <span className="text-base font-semibold text-foreground flex items-center gap-1.5">
-                  <Settings className="w-4 h-4 text-primary" />
-                  {t.step2}
-                </span>
-                <ChevronUp
-                  className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileParamsExpanded && "rotate-180")}
-                />
-              </button>
-              {isMobileParamsExpanded && (
-                <AlwaysScrollArea viewportClassName="max-h-[calc(100dvh-200px)] pr-3">
-                  <div
-                    className={cn(
-                      "space-y-4 p-4 m-px mb-1 rounded-2xl border bg-card shadow-sm transition-all",
-                      selectedSlotKeys.size > 0
-                        ? "border-primary/40 ring-1 ring-primary/20 opacity-100"
-                        : "border-border/60 opacity-60 pointer-events-none"
-                    )}
-                  >
-                  {/* Conference Link Section */}
-                  <div className="pt-1 space-y-2">
-                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
-                      <Video className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <span>{t.conferenceLink}</span>
-                    </Label>
-
-                    <div className="relative flex items-center">
-                      <input
-                        type="url"
-                        placeholder={t.conferenceLinkPlaceholder}
-                        value={currentPanelSettings?.customConferenceLink || ""}
-                        onChange={(e) => updateSelectedSlotsField("customConferenceLink", e.target.value)}
-                        className={cn(
-                          "w-full h-11 min-h-[44px] pl-3.5 text-xs rounded-xl border border-input bg-background outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors",
-                          currentPanelSettings?.customConferenceLink ? "pr-20" : "pr-3.5"
-                        )}
-                      />
-                      {Boolean(currentPanelSettings?.customConferenceLink) && (
-                        <div className="absolute right-1.5 flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyConferenceLink(currentPanelSettings?.customConferenceLink || "")}
-                            className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
-                            title={language === "ru" ? "Копировать ссылку" : "Сілтемені көшіру"}
-                          >
-                            {copiedLink ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              updateSelectedSlotsField("customConferenceLink", "");
-                              setCopiedLink(false);
-                            }}
-                            className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                            title={language === "ru" ? "Удалить ссылку" : "Сілтемені жою"}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Lesson Duration */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
-                      <Timer className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <span>{t.lessonDuration}</span>
-                    </Label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder={isDifferentDuration ? t.different : t.customValue}
-                        value={isDifferentDuration ? "" : currentPanelSettings?.customDuration || ""}
-                        className={cn(
-                          "h-11 min-h-[44px] text-xs font-semibold w-20 shrink-0 text-center rounded-lg border border-input bg-background outline-none transition-colors",
-                          "focus:border-primary focus:ring-2 focus:ring-primary/20",
-                          (isDifferentDuration || currentPanelSettings?.customDuration) &&
-                            "border-primary font-semibold text-primary"
-                        )}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, "");
-                          updateSelectedSlotsField("customDuration", val);
-                          if (val && Number(val) > 0) {
-                            updateSelectedSlotsField("slotDuration", Number(val));
-                          } else if (!val) {
-                            updateSelectedSlotsField("slotDuration", 0);
-                          }
-                        }}
-                        onBlur={() => {
-                          if (!currentPanelSettings?.customDuration && !currentPanelSettings?.slotDuration) {
-                            updateSelectedSlotsField("slotDuration", 60);
-                          }
-                        }}
-                      />
-                      {[50, 60, 90].map((dur) => {
-                        const isActive =
-                          !isDifferentDuration &&
-                          currentPanelSettings?.slotDuration === dur &&
-                          !currentPanelSettings?.customDuration;
-                        return (
-                          <Button
-                            key={dur}
-                            type="button"
-                            variant={isActive ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => {
-                              updateSelectedSlotsField("customDuration", "");
-                              updateSelectedSlotsField("slotDuration", dur);
-                            }}
-                            className={cn(
-                              "h-11 min-h-[44px] flex-1 px-1.5 text-xs transition-all rounded-lg",
-                              isActive
-                                ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-                                : "border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
-                            )}
-                          >
-                            <span className="whitespace-nowrap">
-                              {dur} {t.min}
-                            </span>
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Max Participants */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
-                      <Users className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <span>{t.participants}</span>
-                    </Label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder={isDifferentParticipants ? t.different : t.customValue}
-                        value={
-                          isDifferentParticipants ? "" : currentPanelSettings?.customParticipants || ""
-                        }
-                        className={cn(
-                          "h-11 min-h-[44px] text-xs font-semibold w-20 shrink-0 text-center rounded-lg border border-input bg-background outline-none transition-colors",
-                          "focus:border-primary focus:ring-2 focus:ring-primary/20",
-                          (isDifferentParticipants || currentPanelSettings?.customParticipants) &&
-                            "border-primary font-semibold text-primary"
-                        )}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, "");
-                          updateSelectedSlotsField("customParticipants", val);
-                          if (val && Number(val) > 0) {
-                            updateSelectedSlotsField("maxParticipants", Number(val));
-                          }
-                        }}
-                      />
-                      {[
-                        { value: 1, label: "1" },
-                        { value: 5, label: "5" },
-                        { value: 10, label: "10" },
-                        { value: 999999, label: "∞" },
-                      ].map((preset) => {
-                        const isActive =
-                          !isDifferentParticipants &&
-                          currentPanelSettings?.maxParticipants === preset.value &&
-                          !currentPanelSettings?.customParticipants;
-                        return (
-                          <Button
-                            key={preset.value}
-                            type="button"
-                            variant={isActive ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => {
-                              updateSelectedSlotsField("customParticipants", "");
-                              updateSelectedSlotsField("maxParticipants", preset.value);
-                            }}
-                            className={cn(
-                              "h-11 min-h-[44px] flex-1 px-1 text-xs transition-all rounded-lg",
-                              isActive
-                                ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-                                : "border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
-                            )}
-                          >
-                            <span className={preset.value === 999999 ? "text-base sm:text-lg font-bold leading-none select-none" : ""}>
-                              {preset.label}
-                            </span>
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Lesson Details */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
-                      <Pencil className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <span>{t.details}</span>
-                    </Label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setIsDetailsDialogOpen(true)}
-                      className="w-full justify-between h-11 min-h-[44px] px-4 border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-all rounded-xl shadow-xs cursor-pointer"
-                    >
-                      <span className="text-xs text-foreground">{t.detailsHint}</span>
-                      <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
-                    </Button>
-                  </div>
-
-                  {/* For Product */}
-                  {products && products.length > 0 && (
-                    <div className="space-y-1.5">
-                      <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
-                        <Package className="w-4 h-4 text-muted-foreground shrink-0" />
-                        <span>{t.forProduct}</span>
-                        {isDifferentProduct && (
-                          <span className="text-[11px] text-muted-foreground font-normal italic">
-                            ({t.different})
-                          </span>
-                        )}
-                      </Label>
-                      <ProductSwitcher
-                        products={products}
-                        selectedId={isDifferentProduct ? null : (currentPanelSettings?.productId || defaultProductId || products[0]?.id || null)}
-                        onChange={(newProdId) => updateSelectedSlotsField("productId", newProdId)}
-                        placeholder={isDifferentProduct ? t.different : undefined}
-                        hideIcon
-                        className="w-full justify-between h-11 min-h-[44px] px-3.5 border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-all rounded-xl shadow-xs cursor-pointer text-xs font-semibold"
-                      />
-                    </div>
-                  )}
-
-                  {/* Repetition: separated from the settings above */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <Label
-                        htmlFor="mobile-repeat-switch"
-                        className="text-sm font-semibold cursor-pointer flex items-center gap-1.5 text-foreground"
-                      >
-                        <CalendarIcon className="w-4 h-4 text-muted-foreground shrink-0" />
-                        <span>{t.everyWeek}</span>
-                        {isDifferentRepeat && (
-                          <span className="text-[11px] text-muted-foreground font-normal italic">
-                            ({t.different})
-                          </span>
-                        )}
-                      </Label>
-                      <Switch
-                        id="mobile-repeat-switch"
-                        checked={isDifferentRepeat ? false : Boolean(currentPanelSettings?.repeatWeekly)}
-                        onCheckedChange={(checked) => {
-                          setRepeatWeekly(checked);
-                          updateSelectedSlotsField("repeatWeekly", checked);
-                          if (checked && !currentPanelSettings?.repeatPeriod) {
-                            updateSelectedSlotsField("repeatPeriod", "1week");
-                          }
-                        }}
-                      />
-                    </div>
-
-                    {(Boolean(currentPanelSettings?.repeatWeekly) || (isDifferentRepeat && repeatWeekly)) && (
-                      <div className="p-3 rounded-xl border border-primary/20 bg-primary/5 space-y-3 animate-in fade-in zoom-in-95">
-                        <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold text-foreground">
-                            {t.repeatPeriodLabel}
-                          </Label>
-                          <div className="grid grid-cols-2 gap-2">
-                            {(["1week", "2weeks", "1month", "custom"] as const).map((period) => {
-                              const activePeriod = currentPanelSettings?.repeatPeriod || "1week";
-                              const isSelected = !isDifferentPeriod && activePeriod === period;
-                              return (
-                                <Button
-                                  key={period}
-                                  type="button"
-                                  variant={isSelected ? "default" : "outline"}
-                                  size="sm"
-                                  onClick={() => {
-                                    setRepeatPeriod(period);
-                                    updateSelectedSlotsField("repeatPeriod", period);
-                                    if (period === "custom") {
-                                      const currentUntil = currentPanelSettings?.repeatUntil;
-                                      if (currentUntil) {
-                                        const parts = currentUntil.split("-");
-                                        if (parts.length === 3) {
-                                          setRepeatYear(parts[0]);
-                                          setRepeatMonth(parts[1]);
-                                          setRepeatDay(parts[2]);
-                                        }
-                                        setRepeatUntil(currentUntil);
-                                      } else {
-                                        setRepeatYear("");
-                                        setRepeatMonth("");
-                                        setRepeatDay("");
-                                        setRepeatUntil("");
-                                      }
-                                      setIsCustomRepeatDialogOpen(true);
-                                    }
-                                  }}
-                                  className={cn(
-                                    "h-11 min-h-[44px] text-xs font-semibold rounded-lg transition-all",
-                                    isSelected
-                                      ? "bg-primary text-primary-foreground font-semibold"
-                                      : "border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
-                                  )}
-                                >
-                                  {period === "1week"
-                                    ? t.oneWeek
-                                    : period === "1month"
-                                    ? t.oneMonth
-                                    : period === "2weeks"
-                                    ? t.twoWeeks
-                                    : t.custom}
-                                </Button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {currentPanelSettings?.repeatPeriod === "custom" && (
-                          <div className="pt-0.5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => {
-                                const currentUntil = currentPanelSettings?.repeatUntil;
-                                if (currentUntil) {
-                                  const parts = currentUntil.split("-");
-                                  if (parts.length === 3) {
-                                    setRepeatYear(parts[0]);
-                                    setRepeatMonth(parts[1]);
-                                    setRepeatDay(parts[2]);
-                                  }
-                                  setRepeatUntil(currentUntil);
-                                } else {
-                                  setRepeatYear("");
-                                  setRepeatMonth("");
-                                  setRepeatDay("");
-                                  setRepeatUntil("");
-                                }
-                                setIsCustomRepeatDialogOpen(true);
-                              }}
-                              className="w-full justify-between h-11 min-h-[44px] px-3.5 border-primary/40 bg-background text-xs font-medium hover:bg-primary/10 transition-all rounded-lg cursor-pointer"
-                            >
-                              <span className="truncate font-semibold text-foreground">
-                                {currentPanelSettings?.repeatUntil
-                                  ? `${language === "ru" ? "До: " : "Дейін: "}${format(parseISO(currentPanelSettings.repeatUntil), "d MMMM yyyy", { locale: language === "ru" ? ru : kk })}`
-                                  : language === "ru"
-                                  ? "Выберите дату окончания"
-                                  : "Аяқталу күнін таңдаңыз"}
-                              </span>
-                              <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  </div>
-                </AlwaysScrollArea>
-              )}
-            </div>
-          )}
-
           <div className="flex items-center justify-center py-2.5 px-4 border-t bg-card shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
             {renderStepSwitcher()}
           </div>

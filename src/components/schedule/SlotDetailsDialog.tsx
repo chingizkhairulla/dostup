@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import CoverCropEditor from "@/components/creator/CoverCropEditor";
 import { useCoverCrop } from "@/hooks/useCoverCrop";
 import { uploadProductMedia } from "@/lib/productMediaUpload";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import { Plus, Pencil, Trash2, MapPin, Loader2, Check, X } from "lucide-react";
 
 export interface SlotDetailsData {
@@ -18,6 +20,29 @@ export interface SlotDetailsData {
   start_time: string;
   end_time: string;
   date: string;
+}
+
+export function BuyerSlotDetailsDialog({ slot, onClose }: { slot: SlotDetailsData | null; onClose: () => void }) {
+  const { t } = useLanguage();
+  const { formatSlotTime } = useTimezone();
+  const time = slot ? formatSlotTime(slot.date, slot.start_time, slot.end_time) : null;
+  return (
+    <Dialog open={!!slot} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent hideCloseButton className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl" aria-describedby={undefined}>
+        <DialogTitle className="break-words">{slot?.title?.trim() || t("scheduleLessonDetails")}</DialogTitle>
+        {time && <p className="text-sm font-medium tabular-nums">{time.timeRange}</p>}
+        {slot?.image_url && <img className="max-h-56 w-full rounded-xl object-cover" src={slot.image_url} alt="" />}
+        {slot?.description && <div className="space-y-1">
+          <h3 className="text-sm font-medium">{t("scheduleLessonDescription")}</h3>
+          <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{slot.description}</p>
+        </div>}
+        {slot?.location && <div className="space-y-1">
+          <h3 className="text-sm font-medium">{t("scheduleLessonLocation")}</h3>
+          <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{slot.location}</p>
+        </div>}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 interface SlotDetailsDialogProps {

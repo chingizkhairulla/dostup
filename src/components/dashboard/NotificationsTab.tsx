@@ -12,6 +12,7 @@ import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePur
 import { buildPaymentReminders, type PaymentReminderItem } from "@/lib/paymentReminders";
 import { format, formatDistanceToNow } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
+import LessonMovedNotice, { type LessonMovedRecord } from "@/components/schedule/LessonMovedNotice";
 
 interface BookingCancellation {
   id: string;
@@ -193,6 +194,20 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     enabled: !!user?.id,
   });
 
+  // Уроки, которые перенёс учитель или автор
+  const { data: movedLessons = [], isLoading: loadingMoved } = useQuery({
+    queryKey: ["student-moved-lessons", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const data = await invokeApi<{ reschedules: LessonMovedRecord[] }>("manage-bookings", {
+        action: "list_reschedules",
+        ...studentCreds(),
+      });
+      return (data.reschedules ?? []).filter((r) => r.rescheduled_by !== "student").slice(0, 50);
+    },
+    enabled: !!user?.id,
+  });
+
   // Realtime для обновления
   useEffect(() => {
     if (!user?.id) return;
@@ -224,6 +239,13 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
       )
       .on(
         "postgres_changes",
+        { event: "INSERT", schema: "public", table: "booking_reschedules" },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["student-moved-lessons"] });
+        }
+      )
+      .on(
+        "postgres_changes",
         { event: "*", schema: "public", table: "reschedule_requests" },
         () => {
           queryClient.invalidateQueries({ queryKey: ["student-rejected-reschedules"] });
@@ -249,7 +271,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
 
   const locale = { en: enUS, kk, ru }[language];
 
-  const isLoading = loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming;
+  const isLoading = loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming || loadingMoved;
 
   if (isLoading) {
     return (
@@ -266,6 +288,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     | { type: "material_unlock"; date: string; data: MaterialUnlock }
     | { type: "reschedule_rejected"; date: string; data: RejectedReschedule }
     | { type: "incoming_reschedule"; date: string; data: IncomingReschedule }
+    | { type: "lesson_moved"; date: string; data: LessonMovedRecord }
     | { type: "payment_reminder"; date: string; data: PaymentReminderItem };
 
   const allNotifications: NotificationItem[] = [
@@ -274,6 +297,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     ...materialUnlocks.map(u => ({ type: "material_unlock" as const, date: u.unlocked_at, data: u })),
     ...rejectedReschedules.map(r => ({ type: "reschedule_rejected" as const, date: r.responded_at, data: r })),
     ...incomingReschedules.map(r => ({ type: "incoming_reschedule" as const, date: r.created_at, data: r })),
+    ...movedLessons.map(r => ({ type: "lesson_moved" as const, date: r.created_at, data: r })),
     ...paymentReminders.map(r => ({ type: "payment_reminder" as const, date: r.triggerDate, data: r })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
@@ -492,6 +516,11 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                   </CardContent>
                 </Card>
               );
+            }
+
+            if (item.type === "lesson_moved") {
+              const moved = item.data as LessonMovedRecord;
+              return <LessonMovedNotice key={`moved-${moved.id}`} record={moved} isNew={isNew(moved.created_at)} />;
             }
 
             if (item.type === "incoming_reschedule") {

@@ -25,6 +25,7 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { usePWADetection } from "@/hooks/usePWADetection";
 import { unregisterPushToken } from "@/lib/firebase";
 import AvatarSettings from "@/components/account/AvatarSettings";
+import NicknameSettings from "@/components/account/NicknameSettings";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import TimezoneSelector from "@/components/account/TimezoneSelector";
 import NotificationPreferences from "@/components/NotificationPreferences";
@@ -286,7 +287,7 @@ export const AccountSettingsView = ({
                         }}
                         placeholder={t("profileName")}
                         maxLength={100}
-                        className={cn("rounded-xl max-w-sm", nameError && "border-destructive focus-visible:ring-destructive")}
+                        className={cn("rounded-xl max-w-sm focus-visible:ring-offset-0", nameError && "border-destructive focus-visible:ring-destructive")}
                       />
                       {nameInput.trim() !== displayName && nameInput.trim().length > 0 && (
                         <Button
@@ -311,6 +312,8 @@ export const AccountSettingsView = ({
                       <p className="text-xs text-destructive font-medium animate-in fade-in">{nameError}</p>
                     )}
                   </div>
+
+                  <NicknameSettings />
 
                   {isSeller && <BioSettingsCard key={activeProfileId || role} embedded />}
 
@@ -503,7 +506,7 @@ export const AccountSettingsView = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t("searchSettings")}
-                className="pl-9 pr-8 h-9 text-sm rounded-xl bg-muted/40 border-border/70"
+                className="pl-9 pr-8 h-9 text-sm rounded-xl bg-muted/40 border-border/70 focus-visible:ring-offset-0"
               />
               {searchQuery && (
                 <button
@@ -585,7 +588,7 @@ export const AccountSettingsView = ({
             !mobileSectionOpen && "hidden md:flex",
           )}
         >
-          <div className="animate-fade-in flex-1 flex flex-col min-h-full">{renderSectionContent()}</div>
+          <div key={String(mobileSectionOpen)} className="animate-fade-in flex-1 flex flex-col min-h-full">{renderSectionContent()}</div>
         </main>
       </div>
 

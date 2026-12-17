@@ -46,7 +46,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
                 >
                   <span
                     className={cn(
-                      "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
+                      "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition duration-200 motion-safe:active:scale-90",
                       activeTab === item.key
                         ? "bg-primary/15 text-primary"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -65,7 +65,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
             >
               <span
                 className={cn(
-                  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
+                  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition duration-200 motion-safe:active:scale-90",
                   activeTab === "users"
                     ? "bg-primary/15 text-primary ring-2 ring-primary/40"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",

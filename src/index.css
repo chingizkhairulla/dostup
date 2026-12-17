@@ -297,7 +297,14 @@
   }
 }
 
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .login-modal-backdrop {
+  animation: backdrop-in 0.2s ease-out;
   background-color: rgb(255 255 255 / 0.5);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
