@@ -9,6 +9,7 @@ import {
 import { normalizeEmail } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { hasTransactionalEmail, sendTransactionalEmail } from '../_shared/transactional-email.ts'
+import { getPublicKey, getServiceKey } from '../_shared/keys.ts'
 
 async function authHeaders(key: string): Promise<Record<string, string>> {
   return {
@@ -124,8 +125,8 @@ Deno.serve(async (req) => {
     }
 
     const url = Deno.env.get('SUPABASE_URL')!
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+    const serviceKey = getServiceKey()
+    const anonKey = getPublicKey()
     const supabase = serviceClient()
 
     try {

@@ -1,6 +1,7 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import {
   PROFILE_COLUMNS,
+  escapeIlike,
   isDisplayNameTaken,
   issueAppSession,
   listProfiles,
@@ -10,6 +11,7 @@ import {
   type ProfileRow,
 } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
+import { getPublicKey } from '../_shared/keys.ts'
 
 const HANDLE_RE = /^[a-z0-9-]{3,30}$/
 
@@ -32,7 +34,7 @@ async function resolveAuthUserId(
   // 1. JWT from Authorization header
   const authHeader = req.headers.get('authorization') || req.headers.get('Authorization') || ''
   const jwt = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || ''
+  const anonKey = getPublicKey()
   if (jwt && jwt !== anonKey) {
     try {
       const { data: { user }, error: userErr } = await supabase.auth.getUser(jwt)
@@ -83,7 +85,7 @@ async function resolveAuthUserId(
         const { data: acc } = await supabase
           .from('creator_accounts')
           .select('auth_user_id, profile_id')
-          .ilike('login', session.creator_name)
+          .ilike('login', escapeIlike(session.creator_name))
           .maybeSingle()
         if (acc?.auth_user_id) return acc.auth_user_id
         if (acc?.profile_id) {

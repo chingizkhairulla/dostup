@@ -60,7 +60,7 @@ export function HeaderChatsButton({ active, unread = 0, onClick }: HeaderChatsBu
       <div className="relative flex items-center justify-center">
         <MessageCircle className={HEADER_ICON_CLASS} strokeWidth={1.75} />
         {unread > 0 && (
-          <span className="absolute -right-1 -top-1 md:-right-2 md:-top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+          <span className="absolute -right-1 -top-1 md:-right-2 md:-top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground motion-safe:animate-scale-in">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -92,7 +92,7 @@ export function HeaderNotificationsButton({ active, count = 0, onClick }: Header
       <div className="relative flex items-center justify-center">
         <Bell className={HEADER_ICON_CLASS} strokeWidth={1.75} />
         {count > 0 && (
-          <span className="absolute -right-1 -top-1 md:-right-2 md:-top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+          <span className="absolute -right-1 -top-1 md:-right-2 md:-top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground motion-safe:animate-scale-in">
             {count > 9 ? "9+" : count}
           </span>
         )}
@@ -151,7 +151,7 @@ export function HeaderSupportButton({ mobileNav }: HeaderSupportButtonProps) {
         <div className="relative flex items-center justify-center">
           <SupportIcon className={HEADER_ICON_CLASS} />
           {unread > 0 && (
-            <span className="absolute -right-1 -top-1 md:-right-2 md:-top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+            <span className="absolute -right-1 -top-1 md:-right-2 md:-top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground motion-safe:animate-scale-in">
               {unread > 9 ? "9+" : unread}
             </span>
           )}

@@ -81,6 +81,7 @@ import {
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
 import { requestMaterialToken, buildProxyUrl } from "@/lib/materialToken";
 import { calculateMaterialFolderSizes, formatMaterialBytes, isMaterialFile } from "@/lib/materialStorage";
+import { openLink } from "@/lib/safeLink";
 
 interface Props { creatorName: string; onGoToProducts?: () => void; }
 
@@ -794,7 +795,7 @@ const CreatorMaterialsReadOnlyList = ({
 
   const openMaterial = async (m: Mat) => {
     if (m.type === "link" && m.file_url) {
-      window.open(m.file_url, "_blank");
+      openLink(m.file_url);
       return;
     }
     if (isMaterialFile(m.type) && m.file_url) {
@@ -1138,7 +1139,7 @@ const MaterialNode = ({
   const handleCardClick = () => {
     if (isRenaming) return;
     if (isFolder && !flat) { onOpenFolder(material.id); return; }
-    if (material.type === "link" && material.file_url) { window.open(material.file_url, "_blank", "noopener,noreferrer"); return; }
+    if (material.type === "link" && material.file_url) { openLink(material.file_url); return; }
     if (material.type === "text") { setDialogOpen(true); return; }
     if (!isFolder) onOpen(material);
   };
@@ -1396,7 +1397,7 @@ const MaterialNode = ({
           )}
           {material.type === "link" && material.file_url && (
             <>
-              <ContextMenuItem onSelect={() => window.open(material.file_url || "", "_blank", "noopener,noreferrer")}>
+              <ContextMenuItem onSelect={() => openLink(material.file_url)}>
                 <ExternalLink className="w-4 h-4 mr-2" />
                 {language === "kk" ? "Ашу" : "Открыть"}
               </ContextMenuItem>

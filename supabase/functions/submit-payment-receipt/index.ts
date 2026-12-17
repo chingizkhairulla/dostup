@@ -1,6 +1,7 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { latestSubmissionForPurchase, recordVerificationEvent } from '../_shared/purchase.ts'
+import { getServiceKey } from '../_shared/keys.ts'
 
 const MAX_BYTES = 4_194_304
 const ALLOWED_MIME = new Set([
@@ -289,7 +290,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 async function notifySellerAboutReceipt(purchaseId: string, productTitle: string | null, amount: number) {
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    const serviceRoleKey = getServiceKey()
     if (!supabaseUrl || !serviceRoleKey) return
     const productPart = productTitle ? ` «${productTitle}»` : ''
     await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
@@ -297,6 +298,7 @@ async function notifySellerAboutReceipt(purchaseId: string, productTitle: string
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
       },
       body: JSON.stringify({
         targetRole: 'creator',

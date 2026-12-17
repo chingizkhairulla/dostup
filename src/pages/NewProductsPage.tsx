@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, PackageSearch } from "lucide-react";
+import EmptyState from "@/components/ui/empty-state";
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import CatalogSectionHeader from "@/components/marketplace/CatalogSectionHeader";
 import BuyerAppShell from "@/components/layout/BuyerAppShell";
@@ -108,10 +109,12 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
           ) : products.length === 0 ? (
-            <div className="rounded-2xl border border-border px-6 py-16 text-center">
-              <p className="text-lg font-medium text-foreground">{t("catalogEmpty")}</p>
-              <p className="public-meta mt-2">{t("catalogEmptyHint")}</p>
-            </div>
+            <EmptyState
+              icon={PackageSearch}
+              title={t("catalogEmpty")}
+              hint={t("catalogEmptyHint")}
+              className="rounded-2xl border border-border py-16"
+            />
           ) : (
             <CatalogGrid products={products} />
           )}

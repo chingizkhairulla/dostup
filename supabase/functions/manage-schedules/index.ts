@@ -1,4 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { isAllowedLink } from '../_shared/links.ts'
 import {
   assertCanManageProduct,
   creatorProductIds,
@@ -9,6 +10,7 @@ import {
   forbidden,
 } from '../_shared/session.ts'
 import { buyerScheduleScope, buyerUsableScheduleIds } from '../_shared/subscription.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 async function ownsSchedule(supabase: ReturnType<typeof serviceClient>, caller: Awaited<ReturnType<typeof resolveCaller>>, scheduleId: string) {
   if (!caller) return false
@@ -33,7 +35,7 @@ Deno.serve(async (req) => {
         const { data } = await supabase
           .from('product_teachers')
           .select('product_id')
-          .ilike('teacher_name', caller.name)
+          .ilike('teacher_name', escapeIlike(caller.name))
         return (data ?? []).map((r: { product_id: string }) => r.product_id)
       }
       return []
@@ -226,6 +228,7 @@ Deno.serve(async (req) => {
         .in('date', dates)
 
       const existingSet = new Set((existingSlots || []).map((s: any) => `${s.date}_${String(s.start_time).slice(0, 5)}`))
+      if (!slots.every((s: any) => isAllowedLink(s.lesson_link))) return json({ error: 'Invalid link' }, 400)
       const newSlots = slots.filter((s: any) => !existingSet.has(`${s.date}_${String(s.start_time).slice(0, 5)}`))
 
       if (newSlots.length === 0) {
@@ -322,6 +325,7 @@ Deno.serve(async (req) => {
       const { data: slot } = await supabase.from('time_slots').select('schedule_id').eq('id', slotId).maybeSingle()
       if (!slot) return json({ error: 'Not found' }, 404)
       if (!(await ownsSchedule(supabase, caller, slot.schedule_id))) return forbidden()
+      if (!isAllowedLink(updates.lesson_link)) return json({ error: 'Invalid link' }, 400)
       const { error } = await supabase.from('time_slots').update(updates).eq('id', slotId)
       if (error) return json({ error: error.message }, 500)
       return json({ ok: true })
@@ -330,6 +334,7 @@ Deno.serve(async (req) => {
     if (action === 'set_lesson_link') {
       const scheduleId = String(body.scheduleId || '')
       const link = typeof body.link === 'string' ? body.link : null
+      if (!isAllowedLink(link)) return json({ error: 'Invalid link' }, 400)
       if (!scheduleId) return json({ error: 'Missing scheduleId' }, 400)
       if (!(await ownsSchedule(supabase, caller, scheduleId))) return forbidden()
       let q = supabase.from('time_slots').update({ lesson_link: link }).eq('schedule_id', scheduleId)

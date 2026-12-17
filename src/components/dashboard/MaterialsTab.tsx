@@ -18,6 +18,7 @@ import { useSimpleMaterials, useSimplePurchases, type SimpleMaterial } from "@/h
 import { rememberLastOpenedMaterial, touchRecentProduct } from "@/lib/buyerActivity";
 import { buildS3RedirectUrl, buildStorageRedirectUrl, isOfficeDocument, isS3Path, parseStoragePath } from "@/lib/fileRedirect";
 import { orderMaterials } from "@/lib/materialOrder";
+import { openLink } from "@/lib/safeLink";
 import { buildProxyUrl, requestMaterialToken } from "@/lib/materialToken";
 
 const materialIcons = { folder: Folder, link: Link, text: Type, video: Video };
@@ -120,14 +121,14 @@ function MaterialsTab() {
     const url = material.file_url;
     if (!url) return;
     if (material.type === "link") {
-      window.open(url, "_blank", "noopener,noreferrer");
+      openLink(url);
     } else if (material.type === "video") {
       const embed = videoEmbedUrl(url);
       if (embed || /\.(mp4|webm|ogg|mov)([?#]|$)/i.test(url) || isS3Path(url)) {
         const playable = embed ?? (isS3Path(url) ? fileUrl(url) : url);
         if (playable) setOpenedVideo({ title: material.title, url: playable, embed: !!embed });
       } else {
-        window.open(url, "_blank", "noopener,noreferrer");
+        openLink(url);
       }
     } else if (material.type === "file" && isS3Path(url) && isOfficeDocument(material.title)) {
       const loading = toast.loading(t("materialsPreparingFile"));

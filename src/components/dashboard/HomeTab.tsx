@@ -17,7 +17,9 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { readLastOpenedMaterial, readRecentProductIds } from "@/lib/buyerActivity";
 import { buildPurchaseRows } from "@/lib/purchasePayment";
+import { safeHref } from "@/lib/safeLink";
 import {
+  ArrowRight,
   Calendar,
   ExternalLink,
   GraduationCap,
@@ -149,7 +151,7 @@ const HomeTab = () => {
               {nextLesson.booking.time_slot?.lesson_link ? (
                 <Button asChild className="w-full sm:w-auto">
                   <a
-                    href={nextLesson.booking.time_slot.lesson_link}
+                    href={safeHref(nextLesson.booking.time_slot.lesson_link)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -159,6 +161,7 @@ const HomeTab = () => {
                 </Button>
               ) : (
                 <Button variant="outline" onClick={() => navigate("/dashboard/schedule")}>
+                  <Calendar className="h-4 w-4" />
                   {t("schedule")}
                 </Button>
               )}
@@ -182,6 +185,7 @@ const HomeTab = () => {
               </div>
               <Button size="sm" onClick={() => navigate("/dashboard/materials")}>
                 {t("continue")}
+                <ArrowRight className="h-4 w-4" />
               </Button>
             </CardContent>
           </Card>

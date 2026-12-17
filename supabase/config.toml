@@ -74,6 +74,9 @@ verify_jwt = false
 [functions.ogproduct]
 verify_jwt = false
 
+[functions.notify-reschedule]
+verify_jwt = false
+
 [functions.notify-reschedule-request]
 verify_jwt = false
 
@@ -111,6 +114,9 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.checkout]
+verify_jwt = false
+
+[functions.manage-reviews]
 verify_jwt = false
 
 [functions.manage-products]
