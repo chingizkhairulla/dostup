@@ -12,6 +12,7 @@ import { ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { useEffect } from "react";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
+import { StudentMovedLessons } from "@/components/schedule/LessonMovedNotice";
 
 interface RescheduleRequest {
   id: string;
@@ -245,6 +246,13 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
         <Bell className="w-5 h-5" />
         {language === "ru" ? "Уведомления" : "Хабарландырулар"}
       </h2>
+
+      <StudentMovedLessons
+        creds={studentCreds()}
+        productIds={productIds}
+        scheduleIds={scheduleIds}
+        lastViewedAt={lastViewedAt}
+      />
 
       {/* Reschedule Requests */}
       {rescheduleRequests.length > 0 && (

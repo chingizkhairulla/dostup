@@ -104,12 +104,16 @@ class ErrorBoundary extends Component<Props, State> {
           supportButton: "Поддержка",
         },
         en: {
-        title: "Something went wrong",
-        message: "There was a temporary error. Try again.",
-        reloadButton: "Try again",
-        homeButton: "Go home",
-      },
-      kk: {
+          title: "Something went wrong",
+          message: "There was a temporary error. Try again.",
+          tryThese: "Try this:",
+          option1: "Reload the page",
+          option2: "Wait a few minutes and try again",
+          writeSupport: "Contact support",
+          reloadButton: "Try again",
+          supportButton: "Support",
+        },
+        kk: {
           title: "Бірдеңе дұрыс болмады",
           message: "Уайымдамаңыз! Бұл уақытша техникалық мәселе.",
           tryThese: "Мынаны көріңіз:",
