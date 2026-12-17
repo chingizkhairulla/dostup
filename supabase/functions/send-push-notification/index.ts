@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getServiceKey, isServiceRequest } from "../_shared/keys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -201,10 +202,9 @@ serve(async (req) => {
 
   try {
     // --- Auth check: only allow service_role calls (from DB triggers) ---
-    const authHeader = req.headers.get("Authorization") || "";
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-    
-    if (!authHeader.includes(serviceRoleKey)) {
+    const serviceRoleKey = getServiceKey();
+
+    if (!isServiceRequest(req)) {
       console.warn("Unauthorized call to send-push-notification: missing service_role key");
       return new Response(
         JSON.stringify({ error: "Unauthorized" }),

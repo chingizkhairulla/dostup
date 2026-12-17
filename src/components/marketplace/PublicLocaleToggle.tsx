@@ -10,7 +10,7 @@ const PublicLocaleToggle = () => {
     <div
       role="group"
       aria-label={t("languageSwitcherLabel")}
-      className="flex items-center gap-1 text-[13px] font-medium text-[#6B7280]"
+      className="flex items-center gap-1 max-[379px]:gap-0.5 text-[13px] font-medium text-[#6B7280]"
     >
       {languageOptions.map(({ code, label }, index) => (
         <Fragment key={code}>

@@ -2,6 +2,7 @@ import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { latestSubmissionForPurchase, recordVerificationEvent } from '../_shared/purchase.ts'
 import { buyerProductState, paymentDecision, TRIAL_PRODUCT_COLUMNS } from '../_shared/trial.ts'
+import { getServiceKey } from '../_shared/keys.ts'
 
 const MAX_BYTES = 20 * 1024 * 1024
 const ALLOWED_MIME = new Set([
@@ -300,7 +301,7 @@ async function notifySellerAboutReceipt(creatorAccountId: string | null, purchas
   if (!creatorAccountId) return
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    const serviceRoleKey = getServiceKey()
     if (!supabaseUrl || !serviceRoleKey) return
     const productPart = productTitle ? ` «${productTitle}»` : ''
     await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
@@ -308,6 +309,7 @@ async function notifySellerAboutReceipt(creatorAccountId: string | null, purchas
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
       },
       body: JSON.stringify({
         targetRole: 'creator',

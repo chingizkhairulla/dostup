@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, LogOut } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,23 +9,41 @@ import SellerProfileSetupScreen from "@/components/auth/SellerProfileSetupScreen
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { invalidateAvatarQueries, uploadProfileAvatar } from "@/lib/avatarUpload";
+import { invokeApi } from "@/lib/sessionApi";
 import { consumeAuthNext, profileHomePath, type ProfileType } from "@/lib/creatorAuth";
 
 const NAME_TAKEN_MESSAGE = "Это название уже используется. Выберите другое.";
 
 /**
- * First screen for a signed-in identity without profiles: the buyer profile is created at once
- * and opened. Picking a role here is only a fallback when that fails.
+ * First screen for a signed-in identity without profiles: the buyer profile setup opens at once.
+ * Picking a role is reachable with "Back".
  */
 const WelcomePage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useLanguage();
   const { status, needsOnboarding, profileType, createProfile, setProfileAvatar, logout } = useSimpleAuth();
-  const [step, setStep] = useState<"role" | "setup">("role");
-  const [sellerType, setSellerType] = useState<"creator" | "school" | null>(null);
+  // Every new account starts with a buyer profile: the buyer setup (name and nickname) opens at once.
+  // A seller profile is added later with "Create new"; the role picker is only behind "Back".
+  const [step, setStep] = useState<"role" | "setup">("setup");
+  const [setupType, setSetupType] = useState<ProfileType | null>("buyer");
   const [saving, setSaving] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
+  const [nicknameError, setNicknameError] = useState<string | null>(null);
+  // The field is always there; it fills in when the suggestion (or the person's own nickname) arrives.
+  const [suggestedNickname, setSuggestedNickname] = useState("");
+  const [ownNickname, setOwnNickname] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (status !== "authenticated" || !needsOnboarding) return;
+    const token = localStorage.getItem("creator_token") || "";
+    invokeApi<{ nickname?: string; exists?: boolean }>("create-profile", { action: "suggest_nickname", token })
+      .then((res) => {
+        setSuggestedNickname(res.nickname || "");
+        setOwnNickname(res.exists ? res.nickname || null : null);
+      })
+      .catch(() => undefined);
+  }, [status, needsOnboarding]);
 
   useEffect(() => {
     if (status === "loading" || saving) return;
@@ -38,55 +56,24 @@ const WelcomePage = () => {
     }
   }, [navigate, needsOnboarding, profileType, saving, status]);
 
-  const create = async (type: ProfileType, displayName: string) => {
-    const result = await createProfile({ profileType: type, displayName });
-    if ("error" in result) {
-      const message = result.error.includes("name_taken") ? NAME_TAKEN_MESSAGE : t("switchProfileError");
-      return { ok: false as const, message };
-    }
-    return { ok: true as const, path: result.path };
+  const handleRole = (type: ProfileType) => {
+    setSetupType(type);
+    setSetupError(null);
+    setNicknameError(null);
+    setStep("setup");
   };
 
-  const handleRole = async (type: ProfileType) => {
-    if (type === "creator" || type === "school") {
-      setSellerType(type);
-      setSetupError(null);
-      setStep("setup");
-      return;
-    }
-    setSaving(true);
-    try {
-      const result = await create("buyer", "");
-      if (!result.ok) {
-        toast.error(result.message);
-        return;
-      }
-      // A buyer usually signed in from a product page; return there.
-      navigate(consumeAuthNext() || result.path, { replace: true });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Every new account starts with a buyer profile, made right away; a seller profile is added
-  // later with "Create new". The role picker shows only if that fails, so the person is not stuck.
-  const autoBuyer = useRef(false);
-  const [autoCreating, setAutoCreating] = useState(true);
-  useEffect(() => {
-    if (status !== "authenticated" || !needsOnboarding || autoBuyer.current) return;
-    autoBuyer.current = true;
-    void handleRole("buyer").finally(() => setAutoCreating(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, needsOnboarding]);
-
-  const handleSellerSetup = async (displayName: string, avatarFile: File | null) => {
-    if (!sellerType) return;
+  const handleSetup = async (displayName: string, avatarFile: File | null, nickname: string) => {
+    if (!setupType) return;
     setSaving(true);
     setSetupError(null);
+    setNicknameError(null);
     try {
-      const result = await create(sellerType, displayName);
-      if (!result.ok) {
-        setSetupError(result.message);
+      const result = await createProfile({ profileType: setupType, displayName, nickname });
+      if ("error" in result) {
+        if (result.error.includes("nickname_taken")) setNicknameError(t("nicknameTaken"));
+        else if (result.error.includes("nickname_invalid")) setNicknameError(t("nicknameChars"));
+        else setSetupError(result.error.includes("name_taken") ? NAME_TAKEN_MESSAGE : t("switchProfileError"));
         return;
       }
       if (avatarFile) {
@@ -98,9 +85,9 @@ const WelcomePage = () => {
           toast.error(t("avatarSaveError"));
         }
       }
-      // Sellers go straight to their new dashboard.
-      consumeAuthNext();
-      navigate(result.path, { replace: true });
+      // A buyer usually signed in from a product page: return there. Sellers open their dashboard.
+      const next = consumeAuthNext();
+      navigate(setupType === "buyer" ? next || result.path : result.path, { replace: true });
     } finally {
       setSaving(false);
     }
@@ -109,7 +96,7 @@ const WelcomePage = () => {
   const handleBack = () => {
     if (saving) return;
     setStep("role");
-    setSellerType(null);
+    setSetupType(null);
   };
 
   const handleSignOut = async () => {
@@ -118,7 +105,7 @@ const WelcomePage = () => {
     navigate("/", { replace: true });
   };
 
-  if (status === "loading" || autoCreating || (!needsOnboarding && !saving)) {
+  if (status === "loading" || (!needsOnboarding && !saving)) {
     return <AuthSplash />;
   }
 
@@ -148,11 +135,15 @@ const WelcomePage = () => {
             <ArrowLeft className="h-5 w-5" />
           </button>
         )}
-        {step === "setup" && sellerType ? (
+        {step === "setup" && setupType ? (
           <SellerProfileSetupScreen
             saving={saving}
             errorMessage={setupError}
-            onContinue={(displayName, avatarFile) => void handleSellerSetup(displayName, avatarFile)}
+            askName={setupType !== "buyer"}
+            suggestedNickname={suggestedNickname}
+            ownNickname={ownNickname}
+            nicknameError={nicknameError}
+            onContinue={(displayName, avatarFile, nickname) => void handleSetup(displayName, avatarFile, nickname)}
           />
         ) : (
           <RoleSelectionScreen onSelect={handleRole} />

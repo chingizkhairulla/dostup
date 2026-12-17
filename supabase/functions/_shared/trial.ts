@@ -1,4 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { getServiceKey } from './keys.ts'
 import { activeBuyerIds, seatsFull } from './productBuyers.ts'
 import { subscriptionGrantsAccess, trialOpen } from './subscription.ts'
 
@@ -201,7 +202,7 @@ export async function notify(
   if (!to.buyerProfileId && !to.creatorAccountId) return
   try {
     const url = Deno.env.get('SUPABASE_URL')
-    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    const key = getServiceKey()
     if (!url || !key) return
     await fetch(`${url}/functions/v1/send-push-notification`, {
       method: 'POST',

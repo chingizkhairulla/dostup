@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
+import BuyerName from "@/components/creator/BuyerName";
+import { buyerInitial } from "@/lib/nickname";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Check, ChevronDown, ChevronRight, Layers, Loader2, Search, X } from "lucide-react";
+import EmptyState from "@/components/ui/empty-state";
+import { Check, ChevronDown, ChevronRight, Layers, Loader2, Search, UserX, Users, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge } from "@/lib/catalog";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
@@ -72,7 +75,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
           is_trial?: boolean | null;
           trial_ends_at?: string | null;
           access_expires_at?: string | null;
-          user: { id: string; name: string; phone: string } | null;
+          user: { id: string; name: string; phone: string; nickname?: string | null } | null;
           latest_submission?: { id: string; verification_status: string } | null;
           receipts?: BuyerPurchase["receipts"];
           subscription?: BuyerPurchase["subscription"];
@@ -89,7 +92,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         .filter((p) => p.status === "completed" || p.status === "revoked")
         .map(purchase => ({
           ...purchase,
-          simple_user: purchase.user || { id: "", name: "Unknown", phone: "" },
+          simple_user: purchase.user || { id: "", name: "", phone: "" },
           product: products.find(p => p.id === purchase.product_id) || { title: "Unknown" },
           receipts: purchase.receipts ?? [],
           subscription: purchase.subscription ?? null,
@@ -98,7 +101,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
       return realPaid;
     },
     enabled: !!creatorName,
-    // A new trial or purchase shows up without reloading the page.
+    // A new trial or purchase, or a decision made on another device, shows up without reloading the page.
     refetchInterval: 8000,
   });
 
@@ -159,7 +162,10 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
       purchaseId,
       mode,
     });
-    await queryClient.invalidateQueries({ queryKey: ["creator-purchases"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["creator-purchases"] }),
+      queryClient.invalidateQueries({ queryKey: ["creator-pending-purchases"] }),
+    ]);
   };
 
   // Мутация для изменения назначенного учителя
@@ -219,7 +225,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
       if (!showAll && p.product_id !== selectedProductId) return false;
       if (from && new Date(p.created_at) < from) return false;
       if (!q) return true;
-      return p.simple_user.name.toLowerCase().includes(q) || p.simple_user.phone.includes(q);
+      return p.simple_user.name.toLowerCase().includes(q) || p.simple_user.phone.includes(q) || (p.simple_user.nickname || "").includes(q);
     });
   }, [purchases, period, searchQuery, showAll, selectedProductId, applications]);
 
@@ -283,11 +289,13 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-success/10 flex items-center justify-center flex-shrink-0">
               <span className="text-sm font-bold text-success">
-                {purchase.simple_user.name.charAt(0).toUpperCase()}
+                {buyerInitial(purchase.simple_user.name, purchase.simple_user.nickname)}
               </span>
             </div>
             <div className="flex-1 min-w-0">
-              <h4 className="text-sm font-medium text-foreground truncate">{purchase.simple_user.name}</h4>
+              <h4 className="text-sm font-medium text-foreground">
+                <BuyerName short name={purchase.simple_user.name} nickname={purchase.simple_user.nickname} />
+              </h4>
               <p className="mt-0.5 flex min-w-0 text-xs text-muted-foreground">
                 {showAll && (
                   <>
@@ -414,9 +422,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         {activeOpen && (
           <>
             {activePurchases.length === 0 ? (
-              <div className="text-center py-6">
-                <p className="text-sm text-muted-foreground">{t("noPaidUsers")}</p>
-              </div>
+              <EmptyState icon={Users} title={t("noPaidUsers")} className="py-6" />
             ) : (
               activePurchases.map((purchase, index) => renderBuyerCard(purchase, index))
             )}
@@ -447,9 +453,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         {inactiveOpen && (
           <>
             {inactivePurchases.length === 0 ? (
-              <div className="text-center py-6">
-                <p className="text-sm text-muted-foreground">{t("noInactiveUsers")}</p>
-              </div>
+              <EmptyState icon={UserX} title={t("noInactiveUsers")} className="py-6" />
             ) : (
               inactivePurchases.map((purchase, index) => renderBuyerCard(purchase, index))
             )}

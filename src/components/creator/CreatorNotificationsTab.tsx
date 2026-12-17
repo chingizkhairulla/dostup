@@ -11,6 +11,7 @@ import { enUS, kk, ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
+import { StudentMovedLessons } from "@/components/schedule/LessonMovedNotice";
 import CreatorPendingPayments, { useCreatorPendingPurchases } from "@/components/creator/CreatorPendingPayments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import CancellationReasonDialog from "@/components/CancellationReasonDialog";
@@ -407,6 +408,13 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
 
   return (
     <div className="space-y-4">
+      <StudentMovedLessons
+        creds={creatorCreds()}
+        productIds={productIds}
+        scheduleIds={authorScheduleIds}
+        lastViewedAt={lastViewedAt}
+      />
+
       {/* Platform notifications: freed seats, someone left the waiting list. */}
       {appNotifications.map((item) => (
         <AppNotificationCard key={`app-${item.id}`} item={item} />

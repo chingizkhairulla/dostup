@@ -34,6 +34,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { localMaterialDateTime, scheduledMaterialDate } from "@/lib/materialDraft";
+import { safeHref } from "@/lib/safeLink";
   import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
   import {
     ContextMenu,
@@ -586,7 +587,7 @@ interface FormData {
                                <div className="flex gap-0.5 justify-end w-full" onClick={(e) => e.stopPropagation()}>
                                 {material.type === "link" && material.file_url && (
                                   <a
-                                    href={material.file_url}
+                                    href={safeHref(material.file_url)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-7 w-7 sm:h-8 sm:w-8"

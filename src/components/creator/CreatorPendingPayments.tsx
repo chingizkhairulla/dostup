@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { useState, useEffect, useMemo } from "react";
+import BuyerName from "@/components/creator/BuyerName";
+import { buyerInitial } from "@/lib/nickname";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Clock, Loader2, X, Check, ChevronRight, ChevronDown, Download } from "lucide-react";
@@ -18,7 +20,7 @@ export type CreatorPendingPurchase = {
   status: string;
   created_at: string;
   product_id: string;
-  user?: { id: string; name: string; phone: string } | null;
+  user?: { id: string; name: string; phone: string; nickname?: string | null } | null;
   product?: { id?: string; title: string };
   latest_submission?: {
     id: string;
@@ -37,7 +39,7 @@ export function useCreatorPendingPurchases(creatorName: string | null) {
           ...creatorCreds(),
         }),
         invokeApi<{
-          purchases: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string } | null })[];
+          purchases: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string; nickname?: string | null } | null })[];
         }>("manage-products", {
           action: "list_purchases",
           ...creatorCreds(),
@@ -198,12 +200,12 @@ export default function CreatorPendingPayments({
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-full bg-warning/20 flex items-center justify-center flex-shrink-0">
                     <span className="text-sm font-bold text-warning">
-                      {(purchase.user?.name || "?").charAt(0).toUpperCase()}
+                      {buyerInitial(purchase.user?.name, purchase.user?.nickname)}
                     </span>
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-medium text-foreground truncate">
-                      {purchase.user?.name || t("student")}
+                    <h3 className="text-sm font-medium text-foreground">
+                      <BuyerName short name={purchase.user?.name} nickname={purchase.user?.nickname} />
                     </h3>
                     <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground truncate">
                       {!selectedProductId && purchase.product?.title && (
@@ -242,12 +244,12 @@ export default function CreatorPendingPayments({
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-full bg-warning/20 flex items-center justify-center flex-shrink-0">
                     <span className="text-sm font-bold text-warning">
-                      {(purchase.user?.name || "?").charAt(0).toUpperCase()}
+                      {buyerInitial(purchase.user?.name, purchase.user?.nickname)}
                     </span>
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h4 className="text-sm font-medium text-foreground truncate">
-                      {purchase.user?.name || t("student")}
+                    <h4 className="text-sm font-medium text-foreground">
+                      <BuyerName short name={purchase.user?.name} nickname={purchase.user?.nickname} />
                     </h4>
                     <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground truncate">
                       {!selectedProductId && purchase.product?.title && (
