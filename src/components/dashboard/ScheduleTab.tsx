@@ -252,7 +252,6 @@ const ScheduleTab = () => {
         <LessonCard
           timeLabel={entry.formatted.timeRange}
           title={entry.title}
-          compactTitle={allProducts}
           isGroup={entry.isGroup}
           capacity={entry.capacity}
           bookedCount={entry.booked}
