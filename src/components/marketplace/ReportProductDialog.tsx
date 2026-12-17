@@ -1,11 +1,12 @@
 import { useId, useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { Flag, Loader2 } from "lucide-react";
+import { Flag, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -19,6 +20,7 @@ const REASONS = [
   ["Продукт не соответствует описанию", "Product does not match its description", "Өнім сипаттамасына сай емес"],
   ["Неприемлемый контент", "Inappropriate content", "Орынсыз мазмұн"],
   ["Выдаёт себя за другого человека", "Impersonation", "Өзін басқа адам ретінде көрсету"],
+  ["Другая", "Other", "Басқа"],
 ];
 interface Props {
   productId?: string;
@@ -47,9 +49,11 @@ export function ReportProductDialog(
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const needsComment = reason === "Другая";
+  const canSubmit = !!reason && (!needsComment || !!comment.trim());
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!reason) return;
+    if (busy || !canSubmit) return;
     const credentials = sessionCreds();
     if (!credentials.sessionToken) {
       toast.error(tr("Войдите в аккаунт, чтобы подать жалобу", "Sign in to submit a report", "Шағым жіберу үшін аккаунтқа кіріңіз"));
@@ -115,12 +119,20 @@ export function ReportProductDialog(
         </Button>
       </DialogTrigger>
       <DialogContent
+        hideCloseButton
         className="max-h-[90dvh] overflow-y-auto rounded-xl sm:max-w-lg"
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => event.preventDefault()}
       >
+        <DialogClose disabled={busy} aria-label={tr("Закрыть", "Close", "Жабу")}
+          className="group absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full hover:bg-muted">
+          <X className="h-4 w-4" />
+          <span role="tooltip" className="pointer-events-none absolute right-full hidden whitespace-nowrap rounded-lg bg-foreground px-3 py-2 text-xs text-background [@media(hover:hover)]:group-hover:block">
+            {tr("Изменения не сохранятся", "Changes will be lost", "Өзгерістер сақталмайды")}
+          </span>
+        </DialogClose>
         <form onSubmit={submit} className="space-y-5">
-          <DialogHeader>
+          <DialogHeader className="pr-7">
             <DialogTitle>
               {sellerHandle
                 ? tr("Пожаловаться на продавца", "Report seller", "Сатушыға шағымдану")
@@ -128,11 +140,6 @@ export function ReportProductDialog(
             </DialogTitle>
             <DialogDescription>{productTitle}</DialogDescription>
           </DialogHeader>
-          {discardArmed && (
-            <p role="status" className="text-sm text-amber-700">
-              {tr("Изменения не сохранятся", "Changes will be lost", "Өзгерістер сақталмайды")}
-            </p>
-          )}
           <fieldset className="space-y-2">
             <legend className="mb-2 text-sm font-semibold">
               {tr("Причина жалобы", "Reason for reporting", "Шағым себебі")}
@@ -159,10 +166,11 @@ export function ReportProductDialog(
           </fieldset>
           <div className="space-y-2">
             <label htmlFor={commentId} className="text-sm font-semibold">
-              {tr("Комментарий (необязательно)", "Comment (optional)", "Пікір (міндетті емес)")}
+              {needsComment ? tr("Опишите, что произошло (обязательно)", "Describe what happened (required)", "Не болғанын сипаттаңыз (міндетті)") : tr("Комментарий (необязательно)", "Comment (optional)", "Пікір (міндетті емес)")}
             </label>
             <Textarea
               id={commentId}
+              required={needsComment}
               value={comment}
               onChange={(e) => { setDiscardArmed(false); setComment(e.target.value); }}
               maxLength={4000}
@@ -171,7 +179,7 @@ export function ReportProductDialog(
             />
           </div>
           <DialogFooter>
-            <Button disabled={busy || !reason}>
+            <Button disabled={busy || !canSubmit}>
               {busy &&
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {tr("Отправить жалобу", "Submit report", "Шағым жіберу")}

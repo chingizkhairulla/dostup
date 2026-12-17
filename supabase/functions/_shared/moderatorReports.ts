@@ -93,11 +93,11 @@ export async function moderatorReports(
     if (!report?.creator_account_id) {
       return json({ error: "Продавец удалён" }, 404);
     }
-    const { data, error } = await db.from("products").select(
-      "id,title,slug,image_url,is_active",
-    ).eq("creator_account_id", report.creator_account_id).order("created_at");
-    if (error) return json({ error: error.message }, 500);
-    return json({ success: true, products: data ?? [] });
+    const { data: seller, error } = await db.rpc("moderator_storefront", {
+      p_seller: report.creator_account_id,
+    });
+    if (error || !seller) return json({ error: error?.message || "Продавец удалён" }, 404);
+    return json({ success: true, seller });
   }
   if (
     ["preview_public", "preview_program", "preview_contents"].includes(

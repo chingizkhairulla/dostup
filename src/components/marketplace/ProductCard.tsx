@@ -14,7 +14,7 @@ import { sellerInitial } from "@/lib/productCover";
 import { ChevronLeft, ChevronRight, Play, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const ProductCard = ({ product }: { product: CatalogProduct }) => {
+const ProductCard = ({ product, onPreview }: { product: CatalogProduct; onPreview?: (id: string) => void }) => {
   const { t, language } = useLanguage();
   const sellerName = product.seller_display_name || t("author");
   const initial = sellerInitial(sellerName);
@@ -54,7 +54,11 @@ const ProductCard = ({ product }: { product: CatalogProduct }) => {
 
   return (
     <Link
-      to={productHref(product)}
+      to={onPreview ? `/p/${product.id}?moderatorPreview=1` : productHref(product)}
+      onClick={onPreview ? (event) => {
+        event.preventDefault();
+        onPreview(product.id);
+      } : undefined}
       className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-card focus-ring motion-safe:transition-shadow motion-safe:hover:shadow-md"
     >
       {isNew && (

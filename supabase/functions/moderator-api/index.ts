@@ -1,7 +1,7 @@
 import { moderatorReports } from '../_shared/moderatorReports.ts'
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
+import { withSignedAttachmentUrls, ATTACHMENT_LABEL, sanitizeChatAttachments } from '../_shared/chatAttachments.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -45,79 +45,9 @@ serve(async (req) => {
     }
 
     if (action === 'stats') {
-      const [creators, purchases, products, users, teachers, pendingTopics, pendingReports] = await Promise.all([
-        supabase.from('creator_accounts').select('*').order('created_at', { ascending: false }),
-        supabase.from('simple_purchases').select('product_id, simple_user_id, amount, status').eq('status', 'completed'),
-        supabase.from('products').select('id, creator_id, title, is_active'),
-        supabase.from('simple_users').select('id, name, role'),
-        supabase.from('product_teachers').select('id, product_id, teacher_name'),
-        supabase.from('topics').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-        supabase.from('product_reports').select('id', { count: 'exact', head: true }).in('status', ['pending','correction_requested']),
-      ])
-      const productById = new Map((products.data ?? []).map((p: any) => [p.id, p]))
-      const perCreator: Record<string, { revenue: number; students: Set<string>; products: number; teachers: Set<string> }> = {}
-      for (const p of products.data ?? []) {
-        const c = (p as any).creator_id
-        if (!perCreator[c]) perCreator[c] = { revenue: 0, students: new Set(), products: 0, teachers: new Set() }
-        perCreator[c].products += 1
-      }
-      for (const t of teachers.data ?? []) {
-        const prod = productById.get((t as any).product_id) as any
-        if (!prod) continue
-        const c = prod.creator_id
-        if (!perCreator[c]) perCreator[c] = { revenue: 0, students: new Set(), products: 0, teachers: new Set() }
-        if ((t as any).teacher_name?.trim()) perCreator[c].teachers.add((t as any).teacher_name.trim())
-      }
-      for (const pur of purchases.data ?? []) {
-        const prod = productById.get((pur as any).product_id) as any
-        if (!prod) continue
-        const c = prod.creator_id
-        if (!perCreator[c]) perCreator[c] = { revenue: 0, students: new Set(), products: 0, teachers: new Set() }
-        perCreator[c].revenue += Number((pur as any).amount ?? 0)
-        perCreator[c].students.add((pur as any).simple_user_id)
-      }
-      const list = (creators.data ?? []).map((c: any) => {
-        const stats = perCreator[c.login] ?? perCreator[c.display_name] ?? { revenue: 0, students: new Set(), products: 0, teachers: new Set() }
-        return {
-          id: c.id,
-          login: c.login,
-          display_name: c.display_name,
-          account_type: c.account_type,
-          is_blocked: !!c.is_blocked,
-          created_at: c.created_at,
-          students_count: stats.students.size,
-          revenue: stats.revenue,
-          products_count: stats.products,
-          teachers_count: stats.teachers.size,
-        }
-      })
-      const courseCreators = list.filter((c: any) => c.account_type === 'course_creator' || c.account_type === 'creator')
-      const onlineSchools = list.filter((c: any) => c.account_type === 'online_school' || c.account_type === 'school')
-
-      const totals = {
-        sellers: list.length,
-        creators: list.length,
-        students: (users.data ?? []).filter((u: any) => u.role === 'student' || !u.role).length,
-        revenue: list.reduce((s, c) => s + c.revenue, 0),
-        products: (products.data ?? []).length,
-        teachers: (teachers.data ?? []).length,
-        pending_topics: pendingTopics?.count ?? 0,
-        pending_reports: pendingReports?.count ?? 0,
-        course_creators: {
-          count: courseCreators.length,
-          revenue: courseCreators.reduce((s, c) => s + c.revenue, 0),
-          students: courseCreators.reduce((s, c) => s + c.students_count, 0),
-          products: courseCreators.reduce((s, c) => s + c.products_count, 0),
-        },
-        online_schools: {
-          count: onlineSchools.length,
-          revenue: onlineSchools.reduce((s, c) => s + c.revenue, 0),
-          students: onlineSchools.reduce((s, c) => s + c.students_count, 0),
-          teachers: onlineSchools.reduce((s, c) => s + c.teachers_count, 0),
-          products: onlineSchools.reduce((s, c) => s + c.products_count, 0),
-        },
-      }
-      return json({ success: true, creators: list, totals })
+      const { data, error } = await supabase.rpc('moderator_seller_stats')
+      if (error) return json({ error: error.message }, 500)
+      return json({ success: true, ...data })
     }
 
     if (action === 'block_creator') {
@@ -193,17 +123,15 @@ serve(async (req) => {
       return json({ success: true, messages })
     }
     if (action === 'support_send_message') {
-      const { thread_id, text } = body as any
-      if (typeof text !== 'string' || !text.trim() || text.length > 4000) return json({ error: 'Bad text' }, 400)
-      const { data: thread } = await supabase.from('support_threads').select('*').eq('id', thread_id).maybeSingle()
-      if (!thread) return json({ error: 'Thread not found' }, 404)
-      const { error } = await supabase.from('support_messages').insert({ thread_id, sender: 'moderator', text: text.trim() })
+      const { thread_id, text, attachments } = body
+      const clean = typeof text === 'string' ? text.trim() : ''
+      const files = sanitizeChatAttachments(attachments, thread_id, 'support')
+      if (!files || clean.length > 4000 || (!clean && !files.length)) return json({ error: 'Bad message' }, 400)
+      const { error } = await supabase.rpc('post_support_message', {
+        p_thread: thread_id, p_sender: 'moderator', p_text: clean, p_files: files,
+        p_preview: clean || files.map(f => ATTACHMENT_LABEL[f.kind]).join(', '),
+      })
       if (error) return json({ error: error.message }, 500)
-      await supabase.from('support_threads').update({
-        last_message_at: new Date().toISOString(),
-        last_message_preview: text.trim().slice(0, 200),
-        unread_for_user: (thread.unread_for_user ?? 0) + 1,
-      }).eq('id', thread_id)
       return json({ success: true })
     }
 

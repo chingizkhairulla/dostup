@@ -21,7 +21,7 @@ export interface ModeratorResponse {
   success?: boolean;
   error?: string;
   thread?: ModeratorThread;
-  products?: { id: string; title: string }[];
+  seller?: import("./catalog").SellerStorefront;
   materials?: PreviewMaterial[];
   announcements?: { id: string; content_html: string }[];
   schedules?: {

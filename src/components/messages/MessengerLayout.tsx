@@ -33,6 +33,8 @@ export interface ChatCategory {
 
 interface Props {
   categories: ChatCategory[];
+  chatsOnly?: boolean;
+  onBack?: () => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
   /** Top bar of the conversation pane — the channel/person name lives here. */
@@ -60,7 +62,7 @@ const timeLabel = (ts?: number) => {
   const date = new Date(ts);
   const now = new Date();
   if (date.toDateString() === now.toDateString()) {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   }
   return date.toLocaleDateString([], { day: "2-digit", month: "2-digit" });
 };
@@ -72,6 +74,8 @@ const timeLabel = (ts?: number) => {
  */
 const MessengerLayout = ({
   categories,
+  chatsOnly,
+  onBack,
   selectedId,
   onSelect,
   header,
@@ -110,7 +114,8 @@ const MessengerLayout = ({
 
   useEffect(() => {
     if (!selectedId) setMobilePane("list");
-  }, [selectedId]);
+    else if (chatsOnly) setMobilePane("chat");
+  }, [selectedId, chatsOnly]);
 
   // A hidden pane has no height, so the feed's own scroll-to-bottom does nothing while the
   // phone shows the list. Land on the newest message when the conversation comes into view.
@@ -140,7 +145,7 @@ const MessengerLayout = ({
         )}
       >
         <div className="shrink-0 px-4 pb-3 pt-4">
-          <h2 className="mb-3 text-lg font-semibold text-foreground">{t("messages")}</h2>
+          <h2 className={cn("mb-3 text-lg font-semibold text-foreground", chatsOnly && "md:hidden")}>{t("messages")}</h2>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -153,7 +158,7 @@ const MessengerLayout = ({
             />
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2" role="tablist">
+          {!chatsOnly && <div className="mt-3 flex flex-wrap gap-2" role="tablist">
             {categories.map((category) => {
               const CategoryIcon = category.icon;
               const isActive = category.key === active?.key;
@@ -179,7 +184,7 @@ const MessengerLayout = ({
                 </button>
               );
             })}
-          </div>
+          </div>}
 
           {filters.length > 1 && (
             <div className="no-scrollbar -mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4" role="tablist">
@@ -303,7 +308,7 @@ const MessengerLayout = ({
             <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border px-2 py-2 md:px-4">
               <button
                 type="button"
-                onClick={() => setMobilePane("list")}
+                onClick={() => { setMobilePane("list"); onBack?.(); }}
                 aria-label={t("messagesBackToList")}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
               >

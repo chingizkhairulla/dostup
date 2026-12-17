@@ -14,10 +14,10 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Plus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, Check, Globe, Lock, DollarSign, PauseCircle, PlayCircle, Sparkles, Wand2, ArrowRight } from "lucide-react";
-import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction, suggestCustomTopicWithEmoji } from "@/lib/aiCategory";
+import { Plus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, Check, Globe, Lock, DollarSign, PauseCircle, PlayCircle, Sparkles, ArrowRight } from "lucide-react";
+import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
-import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
+import { similarTopicMessage, validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
 import ShareProductButton from "@/components/share/ShareProductButton";
 import ProductVisibilityDialog from "./ProductVisibilityDialog";
 import PaymentMethodFields from "./PaymentMethodFields";
@@ -454,51 +454,10 @@ const ProductForm = ({
   const [searchTopic, setSearchTopic] = useState("");
   const [newTopicName, setNewTopicName] = useState("");
   const [isAddingTopic, setIsAddingTopic] = useState(false);
-  const [isAutoGeneratingTopic, setIsAutoGeneratingTopic] = useState(false);
   const [customTopics, setCustomTopics] = useState<string[]>([]);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [isImageDragging, setIsImageDragging] = useState(false);
   const [isVideoDragging, setIsVideoDragging] = useState(false);
-
-  // Функция автоматического подбора темы (волшебная палочка)
-  const handleAutoSuggestTopic = async () => {
-    const titleTrimmed = formData.title?.trim() || "";
-    const descText = stripHtml(formData.description || "");
-    const faqList = (formData.faq || []).filter(
-      (f) => stripHtml(f.question || "").trim() || stripHtml(f.answer || "").trim()
-    );
-
-    if (!titleTrimmed && !descText && faqList.length === 0) {
-      toast.info("Заполните название или описание продукта для подбора темы");
-      return;
-    }
-
-    try {
-      setIsAutoGeneratingTopic(true);
-      const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-      const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-
-      const suggested = await suggestCustomTopicWithEmoji({
-        title: titleTrimmed,
-        description: descText,
-        faq: faqList,
-        categorySlug: currentCat?.slug,
-        subcategorySlug: currentSub?.slug,
-      });
-
-      if (suggested) {
-        setNewTopicName(suggested);
-        toast.success(`Подобрана тема: ${suggested}`);
-      } else {
-        toast.info("Не удалось автоматически определить тему. Введите её вручную.");
-      }
-    } catch (err) {
-      console.warn("Failed to auto suggest topic:", err);
-      toast.error("Ошибка при подборе темы");
-    } finally {
-      setIsAutoGeneratingTopic(false);
-    }
-  };
 
   // Функция вызова ИИ для определения категории, подкатегории и темы
   const triggerAiCategory = async (isManual = false) => {
@@ -1671,7 +1630,7 @@ const ProductForm = ({
                 ) : (
                   <Sparkles className="w-3.5 h-3.5 text-primary" />
                 )}
-                <span>Обновить через ИИ</span>
+                <span>{language === "ru" ? "Определить через ИИ" : language === "kk" ? "ЖИ арқылы анықтау" : "Detect with AI"}</span>
               </Button>
             </div>
             <Select
@@ -1884,20 +1843,6 @@ const ProductForm = ({
                         <Label className="text-sm sm:text-base font-semibold text-foreground">
                           Предложить новую тему
                         </Label>
-                        <button
-                          type="button"
-                          disabled={isAutoGeneratingTopic}
-                          onClick={handleAutoSuggestTopic}
-                          className="p-1 rounded-md text-primary hover:bg-primary/10 transition-colors flex items-center justify-center disabled:opacity-50"
-                          title="Подобрать тему автоматически"
-                          aria-label="Подобрать тему автоматически"
-                        >
-                          {isAutoGeneratingTopic ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                          ) : (
-                            <Wand2 className="w-4 h-4 text-primary" />
-                          )}
-                        </button>
                       </div>
                       <button
                         type="button"
@@ -1920,34 +1865,29 @@ const ProductForm = ({
                           return;
                         }
                         const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-                        const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-                        const presetList = getPresetTopics(currentCat?.slug || "", currentSub?.slug);
-                        const allTopics = Array.from(new Set([...presetList, ...customTopics]));
+                        const allTopics = [...getPresetTopicsForCategory(currentCat?.slug || ""), ...customTopics];
                         const check = validateNewTopic(newTopicName, allTopics);
                         if (!check.isValid) {
-                          toast.error(check.error || "Недопустимое название");
+                          toast.error(check.duplicate ? similarTopicMessage[language] : check.error || "Недопустимое название");
                           return;
                         }
                         try {
                           const { error } = await supabase
                             .from("topics" as any)
-                            .upsert(
-                              {
-                                category_id: formData.categoryId,
-                                subcategory_id: formData.subcategoryId || null,
-                                name: check.formatted,
-                                normalized_name: check.normalized,
-                                status: "pending",
-                                created_by:
-                                  (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
-                                  creatorCreds().creatorName ||
-                                  null,
-                              },
-                              { onConflict: "category_id,normalized_name" }
-                            );
+                            .insert({
+                              category_id: formData.categoryId,
+                              subcategory_id: formData.subcategoryId || null,
+                              name: check.formatted,
+                              normalized_name: check.normalized,
+                              status: "pending",
+                              created_by:
+                                (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
+                                creatorCreds().creatorName ||
+                                null,
+                            });
                           if (error) {
                             if (error.message?.includes("duplicate") || error.code === "23505") {
-                              toast.info("Эта тема уже была предложена и находится на проверке");
+                              toast.info(similarTopicMessage[language]);
                             } else {
                               console.warn("Failed to suggest topic:", error);
                               toast.error("Не удалось отправить тему");

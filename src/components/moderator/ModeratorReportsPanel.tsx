@@ -23,8 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, MessageSquare, Search } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import ModerationCountdown from "./ModerationCountdown";
 import ModeratorProductPreview from "./ModeratorProductPreview";
@@ -46,13 +45,8 @@ export default function ModeratorReportsPanel({
   const { language } = useLanguage();
   const tr = (ru: string, en: string, kk: string) =>
     language === "ru" ? ru : language === "kk" ? kk : en;
-  const labels = {
-    pending: tr("Поступившая", "New", "Жаңа"),
-    correction_requested: tr("Ожидает исправления", "Awaiting correction", "Түзету күтілуде"),
-    dismissed: tr("Отклонена", "Dismissed", "Қабылданбады"),
-    blocked: tr("Аккаунт заблокирован", "Account blocked", "Аккаунт бұғатталды"),
-    resolved: tr("Рассмотрена ранее", "Previously reviewed", "Бұрын қаралған"),
-  };
+  const date = new Intl.DateTimeFormat(language, { day: "numeric", month: "long" });
+  const time = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const [filter, setFilter] = useState("pending");
   const [search, setSearch] = useState("");
   const [discardArmed, setDiscardArmed] = useState(false);
@@ -60,7 +54,7 @@ export default function ModeratorReportsPanel({
   const [correction, setCorrection] = useState<ProductReport | null>(null);
   const [text, setText] = useState("");
   const [block, setBlock] = useState<ProductReport | null>(null);
-  const [preview, setPreview] = useState<ProductReport | null>(null);
+  const [preview, setPreview] = useState<{ reportId: string; productId?: string } | null>(null);
   async function decide(report: ProductReport, status: string) {
     setBusy(report.id);
     try {
@@ -79,7 +73,7 @@ export default function ModeratorReportsPanel({
         status === "dismissed"
           ? tr("Жалоба отклонена", "Report dismissed", "Шағым қабылданбады")
           : status === "blocked"
-          ? labels.blocked
+          ? tr("Аккаунт заблокирован", "Account blocked", "Аккаунт бұғатталды")
           : tr("Запрос отправлен на 72 часа", "Correction requested within 72 hours", "Түзетуге 72 сағат берілді"),
       );
     } catch (e) {
@@ -106,36 +100,31 @@ export default function ModeratorReportsPanel({
   }
   const tabs = [
     ["pending", tr("Поступившие", "Incoming", "Келіп түскен")],
-    ["correction_requested", tr("На исправлении", "Awaiting correction", "Түзетілуде")],
     ["dismissed", tr("Отклонённые", "Dismissed", "Қабылданбаған")],
     ["blocked", tr("Заблокированные", "Blocked", "Бұғатталған")],
-    ["all", tr("Все", "All", "Барлығы")],
   ];
   const query = search.trim().toLocaleLowerCase();
   const visible = reports.filter((report) =>
-    (filter === "all" || report.status === filter) &&
+    (filter === "pending" ? incomingReport(report) : report.status === filter) &&
     [report.product_title, report.seller_name, report.reporter_name, report.reason, report.description]
       .some((value) => (value || "").toLocaleLowerCase().includes(query))
   );
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-1 sm:gap-2">
         {tabs.map(([id, label]) => (
           <Button
             key={id}
             size="sm"
             variant="outline"
             aria-pressed={filter === id}
-            className={filter === id
+            className={"min-w-0 px-1 text-[10px] min-[375px]:text-xs sm:px-3 sm:text-sm " + (filter === id
               ? "border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 hover:text-orange-800"
-              : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground"}
+              : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground")}
             onClick={() => setFilter(id)}
           >
             {label}
-            <span className="ml-1.5 tabular-nums">
-              {reports.filter((report) => id === "all" || report.status === id).length}
-            </span>
           </Button>
         ))}
       </div>
@@ -167,124 +156,71 @@ export default function ModeratorReportsPanel({
           </p>
         )
         : (
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
             {visible.map((r) => (
               <Card
                 key={r.id}
                 className="min-w-0 rounded-xl"
               >
-                <CardContent className="min-w-0 space-y-4 break-words p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs tabular-nums text-muted-foreground">
-                      {new Date(r.created_at).toLocaleString(language, { hourCycle: "h23" })}
-                    </span>
-                    <Badge variant="outline">{labels[r.status]}</Badge>
-                  </div>
-                  <div>
-                    <h3 className="font-semibold">
-                      {r.target_type === "account"
-                        ? tr("Жалоба на профиль", "Report about a profile", "Профильге қатысты шағым")
-                        : r.product_title || tr("Продукт удалён", "Product deleted", "Өнім жойылған")}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      {tr("Продавец", "Seller", "Сатушы")}: {r.seller_name || tr("Удалён", "Deleted", "Жойылған")}{" "}
-                      · {tr("Жалоба на продавца", "Seller report", "Сатушыға қатысты шағым")} №{r.report_number}
-                      {r.target_type === "product" && (
-                        <> · {tr("Жалоба на продукт", "Product report", "Өнімге қатысты шағым")} №{r.product_report_number || 1}</>
+                <CardContent className="flex h-full min-w-0 flex-col gap-4 p-3 sm:p-5">
+                  <dl className="space-y-3 text-sm [overflow-wrap:anywhere]">
+                    <ReportField label={tr("Кто пожаловался", "Reported by", "Шағымданушы")}
+                      value={r.reporter_name || "—"}>
+                      {r.reporter_user_ref && (
+                        <Button size="sm" variant="toggle" disabled={busy === r.id} onClick={() => void message(r)}>
+                          {tr("Написать", "Message", "Жазу")}
+                        </Button>
                       )}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-amber-500/10 p-3">
-                    <p className="text-sm font-semibold">{tr("Причина", "Reason", "Себеп")}: {r.reason}</p>
-                    {r.description && (
-                      <p className="mt-2 whitespace-pre-wrap break-words text-sm">
-                        {tr("Комментарии", "Comment", "Пікір")}: {r.description}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span>
-                      {tr("Пожаловался", "Reported by", "Шағымданушы")}:{" "}
-                      {r.reporter_name || tr("Пользователь старой жалобы", "Earlier reporter", "Бұрын шағымданған пайдаланушы")}
-                    </span>
-                    {r.reporter_user_ref && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy === r.id}
-                        onClick={() => void message(r)}
-                      >
-                        <MessageSquare className="mr-2 h-4 w-4" />{tr("Написать", "Message", "Жазу")}
-                      </Button>
-                    )}
-                  </div>
-                  {r.correction_deadline && (
-                    <div className="space-y-2 rounded-xl border p-3 text-sm">
-                      <p className="whitespace-pre-wrap">
-                        {tr("Исправить", "Correction", "Түзету")}: {r.correction_text}
-                      </p>
-                      {incomingReport(r)
-                        ? (
-                          <ModerationCountdown
-                            deadline={r.correction_deadline}
-                          />
-                        )
-                        : (
-                          <p className="text-muted-foreground">
-                            {tr("Срок исправления", "Correction deadline", "Түзету мерзімі")}:{" "}
-                            {new Date(r.correction_deadline).toLocaleString(
-                              language, { hourCycle: "h23" },
-                            )}
-                          </p>
-                        )}
+                    </ReportField>
+                    <ReportField label={tr("На кого пожаловались", "Reported seller", "Шағым түскен сатушы")}
+                      value={r.seller_name || "—"}>
+                      {r.creator_account_id && (
+                        <Button size="sm" variant="toggle" onClick={() => setPreview({ reportId: r.id })}>
+                          {tr("К продавцу", "View seller", "Сатушыға")}
+                        </Button>
+                      )}
+                    </ReportField>
+                    <ReportField label={tr("На какой продукт", "Reported product", "Шағым түскен өнім")}
+                      value={r.target_type === "account"
+                        ? tr("Пожаловались только на профиль", "Profile only", "Тек профильге шағым түсті")
+                        : r.product_title || tr("Продукт удалён", "Product deleted", "Өнім жойылған")}>
+                      {r.target_type === "product" && r.creator_account_id && r.product_id && (
+                        <Button size="sm" variant="toggle" onClick={() => setPreview({ reportId: r.id, productId: r.product_id! })}>
+                          {tr("К продукту", "View product", "Өнімге")}
+                        </Button>
+                      )}
+                    </ReportField>
+                    <ReportField label={tr("Причина", "Reason", "Себеп")}
+                      value={[r.reason, r.description].filter(Boolean).join(" — ")} />
+                    <ReportField label={tr("Дата и время", "Date and time", "Күні мен уақыты")}
+                      value={date.format(new Date(r.created_at)) + ", " + time.format(new Date(r.created_at))} />
+                  </dl>
+                  {r.status === "correction_requested" && r.correction_deadline && (
+                    <div className="rounded-lg bg-amber-500/10 p-3 text-sm">
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{r.correction_text}</p>
+                      <ModerationCountdown deadline={r.correction_deadline} />
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-2 border-t pt-3">
-                    {r.creator_account_id && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setPreview(r)}
-                      >
-                        {tr("Перейти к продукту", "View product", "Өнімді ашу")}
+                  {incomingReport(r) && (
+                    <div className="mt-auto grid grid-flow-col auto-cols-fr gap-1 border-t pt-3 sm:gap-2 max-[360px]:-mx-1 max-[360px]:[&>button]:px-0.5 [&>button]:h-auto [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:px-1 [&>button]:py-2 [&>button]:text-[clamp(10px,2.8vw,14px)] [&>button]:leading-tight [&>button]:[overflow-wrap:anywhere]">
+                      <Button variant="toggle" disabled={busy === r.id} onClick={() => void decide(r, "dismissed")}>
+                        {tr("Отклонить жалобу", "Dismiss report", "Шағымды қабылдамау")}
                       </Button>
-                    )}
-                    {incomingReport(r) && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy === r.id}
-                          onClick={() => void decide(r, "dismissed")}
-                        >
-                          {tr("Отклонить жалобу", "Dismiss report", "Шағымды қабылдамау")}
+                      {r.status === "pending" && (
+                        <Button variant="toggle" disabled={busy === r.id} onClick={() => {
+                          setText("");
+                          setDiscardArmed(false);
+                          setCorrection(r);
+                        }}>
+                          {tr("Запросить исправление", "Request correction", "Түзетуді сұрау")}
                         </Button>
-                        {r.status === "pending" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy === r.id}
-                            onClick={() => {
-                              setText("");
-                              setDiscardArmed(false);
-                              setCorrection(r);
-                            }}
-                          >
-                            {tr("Запросить исправление (72 часа)", "Request correction (72 hours)", "Түзетуді сұрау (72 сағат)")}
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          disabled={busy === r.id}
-                          onClick={() => setBlock(r)}
-                        >
-                          {tr("Заблокировать аккаунт", "Block account", "Аккаунтты бұғаттау")}
-                        </Button>
-                      </>
-                    )}
-                  </div>
+                      )}
+                      <Button variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        disabled={busy === r.id} onClick={() => setBlock(r)}>
+                        {tr("Заблокировать аккаунт", "Block account", "Аккаунтты бұғаттау")}
+                      </Button>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -373,12 +309,26 @@ export default function ModeratorReportsPanel({
       </AlertDialog>
       {preview && (
         <ModeratorProductPreview
-          reportId={preview.id}
-          initialProductId={preview.product_id}
+          reportId={preview.reportId}
+          initialProductId={preview.productId}
           call={call}
           onClose={() => setPreview(null)}
         />
       )}
+    </div>
+  );
+}
+
+function ReportField({ label, value, children }: {
+  label: string;
+  value: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+      <dt className="text-xs text-muted-foreground">{label}:</dt>
+      <dd className="col-start-1 whitespace-pre-wrap font-medium">{value}</dd>
+      {children && <dd className="col-start-2 row-start-1 row-span-2">{children}</dd>}
     </div>
   );
 }

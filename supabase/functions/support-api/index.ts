@@ -3,6 +3,9 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { ATTACHMENT_LABEL, sanitizeChatAttachments, withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
 
+// Фоновая задача Supabase продолжает работать после закрытия чата.
+declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void }
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -48,8 +51,8 @@ serve(async (req) => {
       if (!who) return json({ error: 'Войдите в аккаунт, чтобы подать жалобу' }, 401)
       const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
       const description = typeof body.description === 'string' ? body.description.trim() : ''
-      if (!REPORT_REASONS.includes(reason as typeof REPORT_REASONS[number]) || description.length > 4000 || (reason === 'Другое' && !description)) {
-        return json({ error: 'Выберите причину. Для «Другое» обязателен комментарий (до 4000 символов).' }, 400)
+      if (!REPORT_REASONS.includes(reason as typeof REPORT_REASONS[number]) || description.length > 4000 || (['Другая', 'Другое', 'Другая причина'].includes(reason) && !description)) {
+        return json({ error: 'Выберите причину. Для «Другая» обязателен комментарий (до 4000 символов).' }, 400)
       }
       let sellerId = null
       if (action === 'report_account') {
@@ -97,6 +100,12 @@ serve(async (req) => {
     // get or create thread
     let { data: thread } = await supabase.from('support_threads').select('*').eq('user_type', user_type).eq('user_ref', user_ref).maybeSingle()
 
+    if (thread?.auto_reply_at && Date.parse(thread.auto_reply_at) <= Date.now() &&
+        (action === 'get_thread' || action === 'unread')) {
+      const { data: sent } = await supabase.rpc('deliver_support_replies', { p_thread: thread.id })
+      if (sent) thread.unread_for_user += 1
+    }
+
     // Header badge: the tables are closed to the browser, so the count comes from here. No thread yet means nothing unread.
     if (action === 'unread') return json({ success: true, unread: Number(thread?.unread_for_user ?? 0) })
 
@@ -126,20 +135,18 @@ serve(async (req) => {
       if (files === null) return json({ error: 'Bad attachments' }, 400)
       if (!clean && !files.length) return json({ error: 'Bad text' }, 400)
 
-      const { error } = await supabase.from('support_messages').insert({
-        thread_id: thread.id,
-        sender: 'user',
-        text: clean,
-        attachments: files,
+      const preview = clean || files.map((f) => ATTACHMENT_LABEL[f.kind]).join(', ')
+      const { error } = await supabase.rpc('post_support_message', {
+        p_thread: thread.id, p_sender: 'user', p_text: clean, p_files: files, p_preview: preview,
       })
       if (error) return json({ error: error.message }, 500)
-
-      const preview = clean || files.map((f) => ATTACHMENT_LABEL[f.kind]).join(', ')
-      await supabase.from('support_threads').update({
-        last_message_at: new Date().toISOString(),
-        last_message_preview: preview.slice(0, 200),
-        unread_for_moderator: (thread.unread_for_moderator ?? 0) + 1,
-      }).eq('id', thread.id)
+      if (typeof EdgeRuntime !== 'undefined') {
+        EdgeRuntime.waitUntil((async () => {
+          await new Promise(resolve => setTimeout(resolve, 25_000))
+          const { error } = await supabase.rpc('deliver_support_replies', { p_thread: thread.id })
+          if (error) console.error('Support reply failed', error)
+        })())
+      }
 
       const senderName = display_name || thread.display_name || user_ref || 'Пользователь'
       await notifyModerators(

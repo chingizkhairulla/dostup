@@ -5,6 +5,7 @@ export const REPORT_REASONS = [
   "Продукт не соответствует описанию",
   "Неприемлемый контент",
   "Выдаёт себя за другого человека",
+  "Другая",
   "Другое",
   // The storefront preview still submits these reasons.
   "Мошенничество или обман",

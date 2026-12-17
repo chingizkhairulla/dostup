@@ -35,7 +35,23 @@ export function formatTopicName(topic: string): string {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
+export const similarTopicMessage = {
+  ru: "Похожая тема уже существует. Попробуйте написать её в поиске",
+  en: "A similar topic already exists. Try searching for it",
+  kk: "Ұқсас тақырып бар. Оны іздеу жолағына жазып көріңіз",
+};
+
+// Сравнение целых названий сохраняет отдельные темы вроде «Деловой английский».
+function comparisonKey(topic: string) {
+  return normalizeTopic(topic.normalize("NFKC"))
+    .replace(/ё/g, "е")
+    .replace(/[.,!?…]+$/u, "")
+    .trim()
+    .replace(/ (язык|тілі|language)$/u, "");
+}
+
 export interface TopicValidationResult {
+  duplicate?: boolean;
   isValid: boolean;
   error?: string;
   normalized: string;
@@ -85,15 +101,13 @@ export function validateNewTopic(
 
   const normalized = normalizeTopic(trimmed);
 
-  // Проверка дубликатов
-  const duplicate = existingTopics.find(
-    (existing) => normalizeTopic(existing) === normalized
-  );
-
+  const key = comparisonKey(trimmed);
+  const duplicate = existingTopics.find((existing) => comparisonKey(existing) === key);
   if (duplicate) {
     return {
       isValid: false,
-      error: `Такая тема уже существует: «${duplicate}»`,
+      duplicate: true,
+      error: similarTopicMessage.ru,
       normalized,
       formatted: duplicate,
     };

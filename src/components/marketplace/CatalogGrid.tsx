@@ -6,9 +6,10 @@ import { catalogColumnCount, type CatalogProduct } from "@/lib/catalog";
 type CatalogGridProps = {
   products: CatalogProduct[];
   empty?: ReactNode;
+  onPreview?: (id: string) => void;
 };
 
-const CatalogGrid = ({ products, empty }: CatalogGridProps) => {
+const CatalogGrid = ({ products, empty, onPreview }: CatalogGridProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -41,7 +42,7 @@ const CatalogGrid = ({ products, empty }: CatalogGridProps) => {
           }}
         >
           {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <ProductCard key={product.id} product={product} onPreview={onPreview} />
           ))}
         </div>
       )}
