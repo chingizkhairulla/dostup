@@ -14,7 +14,7 @@ const BANNED = new Set([
   "qotagym", "kotagym", "sik", "sig", "kot", "qot", "fuck", "fuk", "fck", "shit", "bitch", "cunt",
   "dick", "cock", "pussy", "asshole", "whore", "slut", "bastard", "nigger", "nigga", "faggot",
   "retard", "rapist", "hitler", "nazi", "porn", "sex", "ass", "tit", "tits", "fag", "cum", "anal",
-  "qotak", "kotaq", "siski"
+  "qotak", "kotaq", "siski", "pizda", "pizde", "ebic", "blya", "condom", "mudac", "mudack", "zalupa"
 ]);
 
 export function nicknameError(nickname: string): NicknameError | null {

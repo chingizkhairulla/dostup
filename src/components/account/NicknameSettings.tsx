@@ -41,7 +41,8 @@ const NicknameSettings = () => {
     }
   };
 
-  // ponytail: no nickname loaded (legacy account without email) → nothing to edit
+  // ponytail: account without a nickname (legacy, no email) → nothing to edit.
+  // While it loads (first sign-in on this device) the field is shown at once, locked.
   if (current === null) return null;
 
   return (
@@ -55,6 +56,7 @@ const NicknameSettings = () => {
       }}
       serverError={serverError}
       onValidityChange={setOk}
+      disabled={current === undefined}
       className="pt-1"
       inputClassName="max-w-sm"
       action={

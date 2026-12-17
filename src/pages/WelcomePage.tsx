@@ -28,15 +28,19 @@ const WelcomePage = () => {
   const [saving, setSaving] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [nicknameError, setNicknameError] = useState<string | null>(null);
-  // null = the person already has a nickname (or it could not be loaded): no field.
-  const [suggestedNickname, setSuggestedNickname] = useState<string | null>(null);
+  // The field is always there; it fills in when the suggestion (or the person's own nickname) arrives.
+  const [suggestedNickname, setSuggestedNickname] = useState("");
+  const [ownNickname, setOwnNickname] = useState<string | null>(null);
 
   useEffect(() => {
     if (status !== "authenticated" || !needsOnboarding) return;
     const token = localStorage.getItem("creator_token") || "";
     invokeApi<{ nickname?: string; exists?: boolean }>("create-profile", { action: "suggest_nickname", token })
-      .then((res) => setSuggestedNickname(res.exists ? null : res.nickname || ""))
-      .catch(() => setSuggestedNickname(null));
+      .then((res) => {
+        setSuggestedNickname(res.nickname || "");
+        setOwnNickname(res.exists ? res.nickname || null : null);
+      })
+      .catch(() => undefined);
   }, [status, needsOnboarding]);
 
   useEffect(() => {
@@ -144,6 +148,7 @@ const WelcomePage = () => {
             errorMessage={setupError}
             askName={setupType !== "buyer"}
             suggestedNickname={suggestedNickname}
+            ownNickname={ownNickname}
             nicknameError={nicknameError}
             onContinue={(displayName, avatarFile, nickname) => void handleSetup(displayName, avatarFile, nickname)}
           />

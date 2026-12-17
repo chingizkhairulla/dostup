@@ -79,17 +79,17 @@ Deno.serve(async (req) => {
     }
 
     // First profile of a person: their chosen nickname (DB enforces format + uniqueness).
+    // Upsert: the account may already hold one (given to every account by the migration).
     const nickname = typeof body.nickname === 'string' ? body.nickname.trim() : ''
     if (nickname) {
       const { error: nickError } = await supabase
         .from('nicknames')
-        .insert({ auth_user_id: authUserId, nickname })
-      // 23505 on the primary key = this person already has one: keep it.
-      if (nickError?.code === '23505' && nickError.message.includes('nicknames_nickname_key')) {
+        .upsert({ auth_user_id: authUserId, nickname, updated_at: new Date().toISOString() }, { onConflict: 'auth_user_id' })
+      if (nickError?.code === '23505') {
         return json({ success: false, error: 'nickname_taken' }, 409)
       }
       if (nickError?.code === '23514') return json({ success: false, error: 'nickname_invalid' }, 400)
-      if (nickError && nickError.code !== '23505') {
+      if (nickError) {
         console.error('create-profile nickname error:', nickError)
         return json({ error: 'Failed to save nickname' }, 500)
       }

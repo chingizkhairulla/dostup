@@ -19,8 +19,10 @@ type SellerProfileSetupScreenProps = {
   errorMessage?: string | null;
   /** Buyers set up only a photo and a nickname. */
   askName?: boolean;
-  /** Suggested nickname; omit when the person already has one (field hidden). */
+  /** Nickname to start with; omit to hide the field (the person changes it in settings). */
   suggestedNickname?: string | null;
+  /** The person already has this nickname: kept as is unless changed. */
+  ownNickname?: string | null;
   nicknameError?: string | null;
   onContinue: (displayName: string, avatarFile: File | null, nickname: string) => void;
 };
@@ -30,6 +32,7 @@ const SellerProfileSetupScreen = ({
   errorMessage,
   askName = true,
   suggestedNickname,
+  ownNickname,
   nicknameError,
   onContinue,
 }: SellerProfileSetupScreenProps) => {
@@ -43,12 +46,12 @@ const SellerProfileSetupScreen = ({
   const [nickname, setNickname] = useState(suggestedNickname ?? "");
   const [nicknameOk, setNicknameOk] = useState(false);
   const askNickname = suggestedNickname != null;
-  const valid = (!askName || isDisplayNameValid(value)) && (!askNickname || nicknameOk);
+  const valid = (!askName || isDisplayNameValid(value)) && (!askNickname || nicknameOk || (!!ownNickname && nickname === ownNickname));
 
   const [nickServerError, setNickServerError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (suggestedNickname == null) return;
+    if (!suggestedNickname) return;
     setNickname(suggestedNickname);
     // The public name starts as the nickname; the seller may change it.
     setValue((prev) => prev || suggestedNickname);
@@ -206,6 +209,7 @@ const SellerProfileSetupScreen = ({
               setNickname(next);
               setNickServerError(null);
             }}
+            current={ownNickname}
             serverError={nickServerError}
             onValidityChange={setNicknameOk}
             disabled={saving}
