@@ -4,6 +4,7 @@ import {
   createSellerProfile,
   displayNameFrom,
   ensureCreatorAccount,
+  escapeIlike,
   findOrCreateProfile,
   isDisplayNameTaken,
   issueAppSession,
@@ -50,7 +51,7 @@ Deno.serve(async (req) => {
             const { data: acc } = await supabase
               .from('creator_accounts')
               .select('profile_id, auth_user_id, display_name, account_type')
-              .ilike('login', session.creator_name)
+              .ilike('login', escapeIlike(session.creator_name))
               .maybeSingle()
             if (acc?.profile_id) {
               profileId = acc.profile_id

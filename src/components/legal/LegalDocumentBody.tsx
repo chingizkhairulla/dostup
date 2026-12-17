@@ -25,7 +25,7 @@ const LegalDocumentBody = ({ markdown }: { markdown: string }) => {
   const blocks = normalizeNewlines(markdown).split(/\n{2,}/).filter(Boolean);
 
   return (
-    <div className="space-y-4 text-base leading-[1.7] text-[#1F2328]">
+    <div className="space-y-4 break-words text-base leading-[1.7] text-[#1F2328]">
       {blocks.map((block, index) => {
         const lines = block.split("\n");
         const first = lines[0];

@@ -1,5 +1,5 @@
 // Сервис интеллектуального определения категории, подкатегории и темы
-import { TAXONOMY_DEFINITIONS, getPresetTopics } from "./taxonomyData";
+import { getPresetTopics } from "./taxonomyData";
 import { type CatalogCategory } from "./catalog";
 
 export interface CategoryPrediction {
@@ -306,6 +306,22 @@ export function smartTextClassifier(
   };
 }
 
+async function askAi(body: Record<string, unknown>) {
+  const token = localStorage.getItem("creator_token") || "";
+  if (!token) return null;
+  try {
+    const res = await fetch("/api/predict-category", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, token }),
+    });
+    return res.ok ? await res.json() : null;
+  } catch (e) {
+    console.warn("AI request failed, using local rules:", e);
+    return null;
+  }
+}
+
 /**
  * Прогнозирует категорию, подкатегорию и тему с помощью Gemini API
  * (с резервным вызовом локального классификатора при отсутствии ключа или ошибке сети)
@@ -324,163 +340,21 @@ export async function predictProductCategory({
     .filter(Boolean)
     .join("\n");
 
-  const geminiKey =
-    (import.meta as any).env?.VITE_GEMINI_API_KEY ||
-    (import.meta as any).env?.VITE_GOOGLE_API_KEY ||
-    (typeof process !== "undefined" ? process.env?.GEMINI_API_KEY : "");
-
-  const openAiKey =
-    (import.meta as any).env?.VITE_OPENAI_API_KEY ||
-    (typeof process !== "undefined" ? process.env?.OPENAI_API_KEY : "");
-
-  // 1. Попытка через Gemini API
-  if (geminiKey) {
-    try {
-      const taxonomyPrompt = TAXONOMY_DEFINITIONS.map((c) => ({
-        slug: c.slug,
-        name: c.name_ru,
-        subcategories: c.subcategories.map((s) => ({
-          slug: s.slug,
-          name: s.name_ru,
-          topics: s.topics,
-        })),
-      }));
-
-      const systemInstruction = `Ты — AI-классификатор маркетплейса Dostup.
-Определи категорию, подкатегорию и тему продукта.
-СТРУКТУРА:
-${JSON.stringify(taxonomyPrompt, null, 2)}
-
-Верни ТОЛЬКО JSON формата:
-{
-  "categorySlug": "online-lessons" | "materials" | "subscriptions" | "events" | null,
-  "subcategorySlug": string | null,
-  "topic": string | null
-}
-Если категорию или тему нельзя уверенно определить по тексту, верни null для этого поля.
-Если тема найдена в списке тем для выбранной подкатегории, верни её ТОЧНО так, как она записана (включая эмодзи).`;
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`;
-
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [{ text: `${systemInstruction}\n\nПРОДУКТ:\n${fullText}` }],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.1,
-          },
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const textPart = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (textPart) {
-          const parsed = JSON.parse(textPart);
-          if (parsed.categorySlug) {
-            const cat = categories.find((c) => c.slug === parsed.categorySlug);
-            if (cat) {
-              const sub = cat.subcategories?.find((s) => s.slug === parsed.subcategorySlug);
-              const availableTopics = getPresetTopics(cat.slug, sub?.slug);
-              const resolvedTopic = parsed.topic
-                ? resolvePresetTopic(parsed.topic, availableTopics)
-                : "";
-
-              return {
-                categoryId: cat.id,
-                categorySlug: cat.slug,
-                categoryName: cat.name_ru,
-                subcategoryId: sub ? sub.id : "",
-                subcategorySlug: sub ? sub.slug : "",
-                subcategoryName: sub ? sub.name_ru : "",
-                topic: resolvedTopic,
-              };
-            }
-          }
-        }
-      }
-    } catch (e) {
-      console.warn("Gemini API call failed, trying backup:", e);
-    }
+  const prediction = await askAi({ action: "category", title, description, faq });
+  const cat = categories.find((c) => c.slug === prediction?.categorySlug);
+  if (cat) {
+    const sub = cat.subcategories?.find((s) => s.slug === prediction.subcategorySlug);
+    return {
+      categoryId: cat.id,
+      categorySlug: cat.slug,
+      categoryName: cat.name_ru,
+      subcategoryId: sub ? sub.id : "",
+      subcategorySlug: sub ? sub.slug : "",
+      subcategoryName: sub ? sub.name_ru : "",
+      topic: resolvePresetTopic(String(prediction.topic || ""), getPresetTopics(cat.slug, sub?.slug)),
+    };
   }
 
-  // 2. Попытка через OpenAI API (если задан ключ)
-  if (openAiKey) {
-    try {
-      const taxonomyPrompt = TAXONOMY_DEFINITIONS.map((c) => ({
-        slug: c.slug,
-        name: c.name_ru,
-        subcategories: c.subcategories.map((s) => ({
-          slug: s.slug,
-          name: s.name_ru,
-          topics: s.topics,
-        })),
-      }));
-
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${openAiKey}`,
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          response_format: { type: "json_object" },
-          messages: [
-            {
-              role: "system",
-              content: `Ты — классификатор продуктов Dostup. Определи категорию, подкатегорию и тему из структуры: ${JSON.stringify(
-                taxonomyPrompt
-              )}. Ответ только в JSON: {"categorySlug":"...","subcategorySlug":"...","topic":"..."}. Если не уверен в теме, верни topic: null.`,
-            },
-            {
-              role: "user",
-              content: fullText,
-            },
-          ],
-          temperature: 0.1,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const content = data.choices?.[0]?.message?.content;
-        if (content) {
-          const parsed = JSON.parse(content);
-          if (parsed.categorySlug) {
-            const cat = categories.find((c) => c.slug === parsed.categorySlug);
-            if (cat) {
-              const sub = cat.subcategories?.find((s) => s.slug === parsed.subcategorySlug);
-              const availableTopics = getPresetTopics(cat.slug, sub?.slug);
-              const resolvedTopic = parsed.topic
-                ? resolvePresetTopic(parsed.topic, availableTopics)
-                : "";
-
-              return {
-                categoryId: cat.id,
-                categorySlug: cat.slug,
-                categoryName: cat.name_ru,
-                subcategoryId: sub ? sub.id : "",
-                subcategorySlug: sub ? sub.slug : "",
-                subcategoryName: sub ? sub.name_ru : "",
-                topic: resolvedTopic,
-              };
-            }
-          }
-        }
-      }
-    } catch (e) {
-      console.warn("OpenAI fallback failed:", e);
-    }
-  }
-
-  // 3. Надежный локальный классификатор (быстро, без задержек и лимитов API)
   return smartTextClassifier(fullText, categories);
 }
 
@@ -654,116 +528,9 @@ export async function suggestCustomTopicWithEmoji({
   const fullText = [title, cleanDesc, cleanFaq].filter(Boolean).join("\n");
   if (!fullText.trim()) return "";
 
-  const openAiKey =
-    (import.meta as any).env?.VITE_OPENAI_API_KEY ||
-    (typeof process !== "undefined" ? process.env?.OPENAI_API_KEY : "");
-
-  if (openAiKey) {
-    try {
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${openAiKey}`,
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          response_format: { type: "json_object" },
-          messages: [
-            {
-              role: "system",
-              content: `Ты — AI-помощник на платформе Dostup. По названию, описанию и FAQ продукта определи или сформулируй точную, лаконичную и привлекательную тему (1-3 слова) на русском языке.
-ОБЯЗАТЕЛЬНО: первым символом должен быть подходящий эмодзи/смайлик (флаг страны для языка 🇩🇪, предмет 💼, 🛍️, 📈, 💻, 🎸, 🧪, 🎨, 🥗, 🤖, ♟️ и т.д.), затем один пробел, затем название темы с заглавной буквы.
-Важные правила:
-1. Тема должна точно передавать тематику и специализацию продукта (например: "💼 Бизнес на маркетплейсах", "🛍️ Продажи на Kaspi", "🇩🇪 Немецкий язык", "🐍 Python с нуля", "📈 Финансовая грамотность", "🎯 Таргетированная реклама").
-2. КРИТИЧЕСКИ ВАЖНО: НЕ путай географические упоминания (например, "в Казахстане", "по Казахстану", "Алматы", "Астана", "РК") с темой языка! Если продукт про бизнес, торговлю или продажи в Казахстане, тема должна быть про бизнес/продажи ("💼 Бизнес на маркетплейсах", "🛍️ Продажи на Kaspi", "💼 Бизнес в Казахстане"), но НИ В КОЕМ СЛУЧАЕ НЕ "Казахский язык". Тему "Казахский язык" выбирай ТОЛЬКО если продукт непосредственно обучает казахскому языку или правилам грамматики.
-Ответь ТОЛЬКО валидным JSON формата: {"topic": "💼 Бизнес на маркетплейсах"}`,
-            },
-            {
-              role: "user",
-              content: `Категория: ${categorySlug || "не указана"}\nПодкатегория: ${subcategorySlug || "не указана"}\nНазвание: ${title}\nОписание: ${cleanDesc.slice(0, 700)}\nFAQ: ${cleanFaq.slice(0, 400)}`,
-            },
-          ],
-          temperature: 0.1,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const content = data.choices?.[0]?.message?.content;
-        if (content) {
-          const parsed = JSON.parse(content);
-          if (parsed?.topic && typeof parsed.topic === "string" && parsed.topic.trim()) {
-            return ensureTopicHasEmoji(parsed.topic.trim(), categorySlug);
-          }
-        }
-      }
-    } catch (e) {
-      console.warn("OpenAI topic suggestion failed:", e);
-    }
-  }
-
-  const geminiKey =
-    (import.meta as any).env?.VITE_GEMINI_API_KEY ||
-    (import.meta as any).env?.VITE_GOOGLE_API_KEY ||
-    (typeof process !== "undefined" ? process.env?.GEMINI_API_KEY : "");
-
-  if (geminiKey) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `Ты — AI-помощник на платформе Dostup. По названию, описанию и FAQ продукта определи или сформулируй точную и лаконичную тему (1-3 слова) на русском языке.
-ОБЯЗАТЕЛЬНО: в самом начале должен быть подходящий эмодзи/смайлик (флаг страны для языка 🇩🇪, предмет 🎸, 🧪, 🐍, ♟️, или значок), затем пробел, затем название темы с заглавной буквы.
-Примеры:
-- 🇩🇪 Немецкий язык
-- 🇫🇷 Французский язык
-- 🎸 Гитара
-- 🐍 Python
-- 🎓 SAT
-- 🧪 Химия
-- 🎨 Рисование
-- 🥗 Здоровое питание
-- 📱 Мобильная разработка
-- ♟️ Шахматы
-
-Категория: ${categorySlug || "не указана"}
-Подкатегория: ${subcategorySlug || "не указана"}
-Название: ${title}
-Описание: ${cleanDesc.slice(0, 500)}
-FAQ: ${cleanFaq.slice(0, 300)}
-
-Ответь ТОЛЬКО валидным JSON формата: {"topic": "🇩🇪 Немецкий язык"}`,
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.1,
-          },
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const textPart = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (textPart) {
-          const parsed = JSON.parse(textPart);
-          if (parsed?.topic && typeof parsed.topic === "string" && parsed.topic.trim()) {
-            return ensureTopicHasEmoji(parsed.topic.trim(), categorySlug);
-          }
-        }
-      }
-    } catch (e) {
-      console.warn("Gemini topic suggestion failed, using local rules:", e);
-    }
+  const suggestion = await askAi({ action: "topic", title, description, faq, categorySlug, subcategorySlug });
+  if (typeof suggestion?.topic === "string" && suggestion.topic.trim()) {
+    return ensureTopicHasEmoji(suggestion.topic.trim(), categorySlug);
   }
 
   // Локальный подбор по правилам

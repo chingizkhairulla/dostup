@@ -1,7 +1,9 @@
 import { json, optionsResponse } from './http.ts'
 import { authorizeUpload, deleteDraftUpload, presignPut } from './s3.ts'
+import { resolveSessionProfileId } from './profiles.ts'
 import { serviceClient } from './session.ts'
 import { materialRelayKey, MAX_MATERIAL_PROXY_BYTES } from './materialUploadPolicy.ts'
+import { getPublicKey } from './keys.ts'
 
 const AVATAR_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024
@@ -25,36 +27,24 @@ async function handleAvatarUpload(body: Record<string, unknown>, req?: Request):
   const token = asString(body.creatorToken) || asString(body.sessionToken) || asString(body.token)
   const supabase = serviceClient()
 
-  let profileId = asString(body.profileId)
+  let profileId: string | null = null
 
   if (token) {
     const { data: session } = await supabase
       .from('creator_sessions')
-      .select('profile_id, creator_name')
+      .select('token, creator_name, profile_id')
       .eq('token', token)
+      .gt('expires_at', new Date().toISOString())
       .maybeSingle()
 
-    if (session) {
-      if (session.profile_id) {
-        profileId = profileId || session.profile_id
-      } else if (typeof session.creator_name === 'string' && session.creator_name.startsWith('buyer:')) {
-        profileId = profileId || session.creator_name.slice(6)
-      } else if (session.creator_name) {
-        const { data: acc } = await supabase
-          .from('creator_accounts')
-          .select('profile_id')
-          .ilike('login', session.creator_name)
-          .maybeSingle()
-        if (acc?.profile_id) profileId = profileId || acc.profile_id
-      }
-    }
+    if (session) profileId = await resolveSessionProfileId(supabase, session)
   }
 
   // Fallback to JWT if available
   if (!profileId && req) {
     const authHeader = req.headers.get('authorization') || ''
     const jwt = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || ''
+    const anonKey = getPublicKey()
     if (jwt && jwt !== anonKey) {
       try {
         const { data: { user } } = await supabase.auth.getUser(jwt)

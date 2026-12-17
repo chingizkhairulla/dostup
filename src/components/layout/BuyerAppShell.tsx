@@ -45,7 +45,7 @@ const AppShell = ({ children, activeSection, sellerTab, mobileNav, className }: 
       <AppNavigationRail activeSection={activeSection} sellerTab={sellerTab} />
       <div className={className}>
         <div
-          className="md:pl-[var(--app-rail-width)]"
+          className="md:pl-[var(--app-rail-width)] motion-safe:transition-[padding] motion-safe:duration-200 motion-safe:ease-out"
           style={{ ["--app-rail-width" as string]: `${railWidth}px` }}
         >
           {children}

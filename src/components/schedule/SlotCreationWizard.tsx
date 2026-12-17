@@ -18,9 +18,10 @@ import CoverCropEditor from "@/components/creator/CoverCropEditor";
 import { useCoverCrop } from "@/hooks/useCoverCrop";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
-import ProductSwitcher from "@/components/creator/ProductSwitcher";
+import { ProductMultiSwitcher } from "@/components/creator/ProductSwitcher";
 import { invokeApi, sessionCreds } from "@/lib/sessionApi";
 import { splitIntoLessons } from "@/lib/timeSlots";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface SlotSettings {
   slotDuration?: number;
@@ -28,6 +29,9 @@ interface SlotSettings {
   maxParticipants?: number;
   customParticipants?: string;
   productId?: string;
+  // Every product gets its own slot at this time; set once the seller ticks products.
+  productIds?: string[];
+  productIdsTouched?: boolean;
   title: string;
   description: string;
   imageUrl: string;
@@ -65,6 +69,7 @@ export interface SlotCreationWizardProps {
         slotDuration?: number;
         maxParticipants?: number;
         productId?: string;
+        productIds?: string[];
         title?: string;
         description?: string;
         imageUrl?: string;
@@ -93,6 +98,11 @@ export interface SlotCreationWizardProps {
   onDeleteSlots?: (dates: string[]) => Promise<void> | void;
   isPending?: boolean;
 }
+
+const timeToMinutesLocal = (time: string) => {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+};
 
 // Helper to add or subtract minutes from HH:MM
 const addMinutesToTime = (timeStr: string, minutesToAdd: number) => {
@@ -552,6 +562,13 @@ export default function SlotCreationWizard({
     return { start: "09:00", end: isMob ? "19:00" : "21:00" };
   });
   const [isRangeOpen, setIsRangeOpen] = useState(false);
+  const { t: tr } = useLanguage();
+
+  // The working range is kept per teacher: the "Move lesson" suggestions use it.
+  const applyWorkingHours = (hours: { start: string; end: string }) => {
+    setWorkingHours(hours);
+    invokeApi("manage-schedules", { action: "set_working_hours", ...sessionCreds(), ...hours }).catch(() => {});
+  };
   const [isMobileRangeOpen, setIsMobileRangeOpen] = useState(false);
   const [isConfirmClearOpen, setIsConfirmClearOpen] = useState(false);
   const [isMobileConfirmClearOpen, setIsMobileConfirmClearOpen] = useState(false);
@@ -785,6 +802,16 @@ export default function SlotCreationWizard({
       const defaultEnd = isMob ? "19:00" : "21:00";
       setWorkingHours({ start: "09:00", end: defaultEnd });
       setTempWorkingHours({ start: "09:00", end: defaultEnd });
+      invokeApi<{ workingHours: { start: string; end: string } | null }>("manage-schedules", {
+        action: "get_working_hours",
+        ...sessionCreds(),
+      })
+        .then((data) => {
+          if (!data?.workingHours) return;
+          setWorkingHours(data.workingHours);
+          setTempWorkingHours(data.workingHours);
+        })
+        .catch(() => {});
       setIsRangeOpen(false);
       setIsMobileRangeOpen(false);
       setIsConfirmClearOpen(false);
@@ -1170,13 +1197,23 @@ export default function SlotCreationWizard({
   }, [editableDaysOnDesktop, effectiveIntervalsByDay, weekDates, isIntervalUnderGrid]);
 
   // Default initial settings for when a slot is first clicked
-  const createDefaultSlotSettings = (initialProductIdOrExisting?: string | { product_id?: string; lesson_link?: string | null }): SlotSettings => {
-    const pId = typeof initialProductIdOrExisting === "object" ? initialProductIdOrExisting?.product_id : initialProductIdOrExisting;
-    const link = typeof initialProductIdOrExisting === "object" ? initialProductIdOrExisting?.lesson_link || "" : "";
+  const createDefaultSlotSettings = (
+    initialProductIdOrExisting?: string | { product_id?: string; lesson_link?: string | null; date?: string; start_time?: string },
+  ): SlotSettings => {
+    const existing = typeof initialProductIdOrExisting === "object" ? initialProductIdOrExisting : undefined;
+    const pId = existing ? existing.product_id : (initialProductIdOrExisting as string | undefined);
+    const link = existing?.lesson_link || "";
+    const mainProductId = pId || defaultProductId || products[0]?.id || "";
+    // Products that already have a slot at this time.
+    const sameTime = existing?.date && existing.start_time
+      ? (existingSlots || []).filter((es) => es.date === existing.date && es.start_time.slice(0, 5) === existing.start_time!.slice(0, 5))
+      : [];
+    const productIds = [...new Set([mainProductId, ...sameTime.map((es) => es.product_id || "")].filter(Boolean))];
     return {
       slotDuration: 60,
       maxParticipants: 1,
-      productId: pId || defaultProductId || products[0]?.id || "",
+      productId: mainProductId,
+      productIds,
       title: "",
       description: "",
       imageUrl: "",
@@ -1584,14 +1621,30 @@ export default function SlotCreationWizard({
     });
   }, [selectedList]);
 
+  const slotProductIds = (settings: SlotSettings | null | undefined): string[] => {
+    if (settings?.productIds?.length) return settings.productIds;
+    const main = settings?.productId || defaultProductId || products[0]?.id || "";
+    return main ? [main] : [];
+  };
+
   const isDifferentProduct = useMemo(() => {
     if (selectedList.length <= 1) return false;
-    const firstP = selectedList[0].productId || defaultProductId || products[0]?.id || "";
-    return selectedList.some((s) => {
-      const p = s.productId || defaultProductId || products[0]?.id || "";
-      return p !== firstP;
-    });
+    const first = [...slotProductIds(selectedList[0])].sort().join(",");
+    return selectedList.some((s) => [...slotProductIds(s)].sort().join(",") !== first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedList, defaultProductId, products]);
+
+  const setSelectedSlotsProducts = (ids: string[]) => {
+    if (selectedSlotKeys.size === 0 || ids.length === 0) return;
+    setSlotSettingsMap((prev) => {
+      const copy = { ...prev };
+      selectedSlotKeys.forEach((key) => {
+        const current = copy[key] || createDefaultSlotSettings();
+        copy[key] = { ...current, productId: ids[0], productIds: ids, productIdsTouched: true };
+      });
+      return copy;
+    });
+  };
 
   const isDifferentRepeat = useMemo(() => {
     if (selectedList.length <= 1) return false;
@@ -1650,6 +1703,21 @@ export default function SlotCreationWizard({
       });
     });
 
+    // A product unticked on a time that keeps other products: its slot there goes away.
+    Object.entries(slotSettingsMap).forEach(([key, settings]) => {
+      if (!settings.productIdsTouched) return;
+      const [dStr, start, end] = key.split("_");
+      const keep = slotProductIds(settings);
+      const startMin = timeToMinutesLocal(start);
+      let endMin = timeToMinutesLocal(end);
+      if (endMin <= startMin) endMin += 24 * 60;
+      (existingSlots || []).forEach((s) => {
+        if (s.date !== dStr || isSlotInPast(s) || !s.product_id || keep.includes(s.product_id)) return;
+        const m = timeToMinutesLocal(s.start_time.slice(0, 5));
+        if (m >= startMin && m < endMin && !deletedSlotIds.includes(s.id)) deletedSlotIds.push(s.id);
+      });
+    });
+
     if (activeDays.length === 0 && deletedSlotIds.length === 0) {
       onOpenChange(false);
       return;
@@ -1664,6 +1732,7 @@ export default function SlotCreationWizard({
         slotDuration?: number;
         maxParticipants?: number;
         productId?: string;
+        productIds?: string[];
         title?: string;
         description?: string;
         imageUrl?: string;
@@ -1689,6 +1758,8 @@ export default function SlotCreationWizard({
           start: interval.start,
           end: interval.end,
           productId: settings.productId || defaultProductId || products[0]?.id || undefined,
+          // Sent only when the seller ticked products: then each one gets its own slot.
+          productIds: settings.productIdsTouched ? slotProductIds(settings) : undefined,
           slotDuration: settings.slotDuration || 60,
           maxParticipants: settings.maxParticipants || 1,
           title: settings.title.trim() || undefined,
@@ -2466,7 +2537,7 @@ export default function SlotCreationWizard({
                           tempWorkingHours={tempWorkingHours}
                           setTempWorkingHours={setTempWorkingHours}
                           onApply={() => {
-                            setWorkingHours(tempWorkingHours);
+                            applyWorkingHours(tempWorkingHours);
                             setIsMobileRangeOpen(false);
                           }}
                           t={t}
@@ -2706,7 +2777,7 @@ export default function SlotCreationWizard({
                           tempWorkingHours={tempWorkingHours}
                           setTempWorkingHours={setTempWorkingHours}
                           onApply={() => {
-                            setWorkingHours(tempWorkingHours);
+                            applyWorkingHours(tempWorkingHours);
                             setIsRangeOpen(false);
                           }}
                           t={t}
@@ -2790,13 +2861,13 @@ export default function SlotCreationWizard({
                 <div className="sticky top-4 space-y-3.5">
                   <div className="flex items-center justify-between">
                     <p className="text-base sm:text-[17px] font-medium text-foreground">
-                      {t.repeatSummary}
+                      {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
                     </p>
                   </div>
                   <div className="space-y-2">
                     {editableDaysOnDesktop.length === 0 ? (
                       <div className="p-4 border rounded-xl text-center text-xs sm:text-sm text-muted-foreground border-dashed bg-card/50">
-                        {t.noSlotsWarning}
+                        {tr("slotPickTimeHint")}
                       </div>
                     ) : (
                       renderTimesByDay()
@@ -3421,13 +3492,12 @@ export default function SlotCreationWizard({
                             </span>
                           )}
                         </Label>
-                        <ProductSwitcher
+                        <ProductMultiSwitcher
                           products={products}
-                          selectedId={isDifferentProduct ? null : (currentPanelSettings?.productId || defaultProductId || products[0]?.id || null)}
-                          onChange={(newProdId) => updateSelectedSlotsField("productId", newProdId)}
+                          selectedIds={isDifferentProduct ? [] : slotProductIds(currentPanelSettings)}
+                          onChange={setSelectedSlotsProducts}
                           disabled={selectedSlotKeys.size === 0}
                           placeholder={isDifferentProduct ? t.different : undefined}
-                          hideIcon
                           className="w-full justify-between h-11 sm:h-12 min-h-[44px] px-4 border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-all rounded-xl shadow-xs cursor-pointer text-xs sm:text-sm font-semibold"
                         />
                       </div>
@@ -3586,13 +3656,13 @@ export default function SlotCreationWizard({
               >
                 <span className="text-base font-semibold text-foreground flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-primary" />
-                  {t.repeatSummary}
+                  {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
                 </span>
                 <ChevronDown
                   className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileTimesExpanded && "rotate-180")}
                 />
               </button>
-<div
+              <div
                 aria-hidden={!isMobileTimesExpanded}
                 className={cn(
                   "grid transition-[grid-template-rows,visibility] duration-300 ease-out",
@@ -3603,7 +3673,7 @@ export default function SlotCreationWizard({
                   {editableDaysOnDesktop.length > 0 ? (
                     <div className="space-y-2 pt-2 pb-1">{renderTimesByDay()}</div>
                   ) : (
-                    <div className="h-9 mt-2 flex items-center text-xs text-muted-foreground">{t.noSlotsWarning}</div>
+                    <div className="py-2 mt-2 text-xs text-muted-foreground">{tr("slotPickTimeHint")}</div>
                   )}
                 </div>
               </div>
@@ -3844,12 +3914,11 @@ export default function SlotCreationWizard({
                           </span>
                         )}
                       </Label>
-                      <ProductSwitcher
+                      <ProductMultiSwitcher
                         products={products}
-                        selectedId={isDifferentProduct ? null : (currentPanelSettings?.productId || defaultProductId || products[0]?.id || null)}
-                        onChange={(newProdId) => updateSelectedSlotsField("productId", newProdId)}
+                        selectedIds={isDifferentProduct ? [] : slotProductIds(currentPanelSettings)}
+                        onChange={setSelectedSlotsProducts}
                         placeholder={isDifferentProduct ? t.different : undefined}
-                        hideIcon
                         className="w-full justify-between h-11 min-h-[44px] px-3.5 border-border hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-all rounded-xl shadow-xs cursor-pointer text-xs font-semibold"
                       />
                     </div>

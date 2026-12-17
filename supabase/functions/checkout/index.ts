@@ -14,6 +14,7 @@ import {
   subscriptionGrantsAccess,
   type SubscriptionRow,
 } from '../_shared/subscription.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -70,14 +71,14 @@ Deno.serve(async (req) => {
         .from('product_teachers')
         .select('teacher_name')
         .eq('product_id', productId)
-        .ilike('teacher_name', teacherName)
+        .ilike('teacher_name', escapeIlike(teacherName))
         .maybeSingle()
       if (!assigned) return json({ teacherId: null })
 
       const { data: user } = await supabase
         .from('simple_users')
         .select('id')
-        .ilike('name', teacherName)
+        .ilike('name', escapeIlike(teacherName))
         .eq('role', 'teacher')
         .maybeSingle()
       return json({ teacherId: user?.id ?? null })

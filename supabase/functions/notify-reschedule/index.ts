@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getServiceKey } from "../_shared/keys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -172,6 +173,16 @@ async function sendFCMToUser(
   return successCount;
 }
 
+const MONTHS = ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."];
+const WEEKDAYS = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+
+// "2026-12-11" → "11 дек., Пт"
+function formatDay(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return date;
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${WEEKDAYS[d.getUTCDay()]}`;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -200,8 +211,38 @@ serve(async (req) => {
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseServiceKey = getServiceKey();
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    const movedTo = `Урок перенесён на ${formatDay(record.new_date)}, ${String(record.new_time || "").slice(0, 5)}`;
+
+    // A student moved their own lesson: tell the teacher. A seller's push tokens are not tied
+    // to an account, so the seller sees it in the app's notifications only.
+    if (record.rescheduled_by === "student") {
+      let teacherId: string | null = null;
+      if (record.schedule_id) {
+        const { data: schedule } = await supabase
+          .from("schedules")
+          .select("teacher_id")
+          .eq("id", record.schedule_id)
+          .maybeSingle();
+        teacherId = schedule?.teacher_id ?? null;
+      }
+      if (!teacherId) {
+        return new Response(
+          JSON.stringify({ success: true, message: "No teacher to notify" }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      const sentToTeacher = await sendFCMToUser(supabase, teacherId, "teacher", record.product_title || "Урок перенесён", movedTo, {
+        type: "reschedule",
+        rescheduleId: record.id,
+      });
+      return new Response(
+        JSON.stringify({ success: true, sent: sentToTeacher }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     const studentUserId = record.simple_user_id;
     if (!studentUserId) {
@@ -219,9 +260,9 @@ serve(async (req) => {
       reasonText = record.reasons.join(", ");
     }
 
-    const title = "Урок перенесён";
-    let body = `Урок "${record.product_title}" перенесён с ${record.old_date} ${record.old_time?.slice(0, 5)} на ${record.new_date} ${record.new_time?.slice(0, 5)}`;
-    
+    const title = record.product_title || "Урок перенесён";
+    let body = movedTo;
+
     if (reasonText) {
       body += `. Причина: ${reasonText}`;
     }
