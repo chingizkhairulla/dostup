@@ -49,7 +49,7 @@ const AuthEntryScreen = ({
             placeholder={t("email")}
             value={email}
             onChange={(e) => onEmailChange(e.target.value)}
-            className="h-12 rounded-xl"
+            className="h-12 rounded-xl focus-visible:ring-offset-0"
             autoFocus
             disabled={busy}
           />

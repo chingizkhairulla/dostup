@@ -1,12 +1,27 @@
 // Same rules as public.nickname_is_valid in the DB (the DB is the final check).
 export const NICKNAME_MAX = 30;
 
-export type NicknameError = "nicknameChars" | "nicknameShort" | "nicknameDots";
+export type NicknameError = "nicknameChars" | "nicknameShort" | "nicknameDots" | "nicknameBanned";
+
+// Swear words: banned when they are a whole part of the nickname (parts split by ".", "_" and digits),
+// so "hui123" and "big.ass" are banned while "nazira" and "classic" are fine.
+const BANNED = new Set([
+  "hui", "huy", "xui", "xuy", "huesos", "hueb", "pizd", "pizdec", "ebat", "eban", "ebal", "ebis",
+  "yobt", "yoba", "blyad", "blyat", "blat", "mudak", "mudil", "gandon", "gondon", "pidor", "pidar",
+  "pidr", "zalup", "dolboeb", "dolboyeb", "uebok", "uebis", "ublyudok", "shlyux", "shlyuh", "govno",
+  "drochil", "ssuka", "suchka", "zhopa", "jopa", "mraz", "suka", "suk", "xer", "ebu", "siktir",
+  "sigtir", "kotak", "kotag", "qotaq", "kanshyk", "qanshyq", "qansiq", "jalap", "zhalap", "shoshka",
+  "qotagym", "kotagym", "sik", "sig", "kot", "qot", "fuck", "fuk", "fck", "shit", "bitch", "cunt",
+  "dick", "cock", "pussy", "asshole", "whore", "slut", "bastard", "nigger", "nigga", "faggot",
+  "retard", "rapist", "hitler", "nazi", "porn", "sex", "ass", "tit", "tits", "fag", "cum", "anal",
+  "qotak", "kotaq", "siski"
+]);
 
 export function nicknameError(nickname: string): NicknameError | null {
   if (!/^[a-z0-9._]*$/.test(nickname)) return "nicknameChars";
   if (nickname.length < 3) return "nicknameShort";
   if (/^[._]|[._]$|[._]{2}/.test(nickname)) return "nicknameDots";
+  if (nickname.split(/[._0-9]+/).some((part) => BANNED.has(part))) return "nicknameBanned";
   return null;
 }
 

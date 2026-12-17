@@ -58,8 +58,8 @@ const NicknameSettings = () => {
       className="pt-1"
       inputClassName="max-w-sm"
       action={
-        ok && value !== current ? (
-          <Button type="button" size="sm" onClick={() => void save()} disabled={saving} className="rounded-xl px-4 shrink-0 h-10">
+        value && value !== current ? (
+          <Button type="button" size="sm" onClick={() => void save()} disabled={!ok || saving} className="rounded-xl px-4 shrink-0 h-10 min-h-0 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Check className="h-4 w-4 mr-1.5" />{t("save")}</>}
           </Button>
         ) : null

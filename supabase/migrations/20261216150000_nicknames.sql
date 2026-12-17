@@ -12,7 +12,19 @@ AS $$
   SELECT coalesce(
     p_nickname ~ '^[a-z0-9._]{3,30}$'
     AND p_nickname !~ '(^[._]|[._]$|[._]{2})'
-    AND p_nickname NOT IN ('admin', 'administrator', 'support', 'help', 'dostup', 'moderator'),
+    AND p_nickname NOT IN ('admin', 'administrator', 'support', 'help', 'dostup', 'moderator')
+    -- Swear words: banned as a whole part of the nickname (parts split by ".", "_" and digits).
+    AND NOT (regexp_split_to_array(p_nickname, '[._0-9]+') && ARRAY[
+      'hui', 'huy', 'xui', 'xuy', 'huesos', 'hueb', 'pizd', 'pizdec', 'ebat', 'eban', 'ebal',
+      'ebis', 'yobt', 'yoba', 'blyad', 'blyat', 'blat', 'mudak', 'mudil', 'gandon', 'gondon',
+      'pidor', 'pidar', 'pidr', 'zalup', 'dolboeb', 'dolboyeb', 'uebok', 'uebis', 'ublyudok',
+      'shlyux', 'shlyuh', 'govno', 'drochil', 'ssuka', 'suchka', 'zhopa', 'jopa', 'mraz', 'suka',
+      'suk', 'xer', 'ebu', 'siktir', 'sigtir', 'kotak', 'kotag', 'qotaq', 'kanshyk', 'qanshyq',
+      'qansiq', 'jalap', 'zhalap', 'shoshka', 'qotagym', 'kotagym', 'sik', 'sig', 'kot', 'qot',
+      'fuck', 'fuk', 'fck', 'shit', 'bitch', 'cunt', 'dick', 'cock', 'pussy', 'asshole', 'whore',
+      'slut', 'bastard', 'nigger', 'nigga', 'faggot', 'retard', 'rapist', 'hitler', 'nazi', 'porn',
+      'sex', 'ass', 'tit', 'tits', 'fag', 'cum', 'anal', 'qotak', 'kotaq', 'siski'
+    ]),
     false
   )
 $$;

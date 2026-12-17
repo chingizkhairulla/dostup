@@ -588,7 +588,7 @@ export const AccountSettingsView = ({
             !mobileSectionOpen && "hidden md:flex",
           )}
         >
-          <div className="animate-fade-in flex-1 flex flex-col min-h-full">{renderSectionContent()}</div>
+          <div key={String(mobileSectionOpen)} className="animate-fade-in flex-1 flex flex-col min-h-full">{renderSectionContent()}</div>
         </main>
       </div>
 

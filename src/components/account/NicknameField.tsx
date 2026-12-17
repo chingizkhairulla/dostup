@@ -83,7 +83,7 @@ const NicknameField = ({
           autoCapitalize="none"
           spellCheck={false}
           disabled={disabled}
-          className={cn("pr-10 focus-visible:ring-offset-0", error && "border-destructive focus-visible:ring-destructive")}
+          className={cn("pr-10 focus-visible:ring-offset-0", error && "border-destructive focus-visible:border-input focus-visible:ring-destructive")}
         />
         {/* Centering lives on the wrapper: animate-spin overrides the icon's own transform. */}
         {(status === "checking" || (status === "ok" && !error)) && (
