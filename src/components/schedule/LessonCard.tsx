@@ -103,7 +103,7 @@ export default function LessonCard({
         <div className="relative pointer-events-none flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
           <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-sm font-semibold tabular-nums">{timeLabel}</span>
           {/* The fill label and who booked stay together on one line. */}
-          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+          <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
             <LessonFillLabel isGroup={isGroup} booked={booked} capacity={capacity} />
             {!isGroup && students.length > 0 && (
               <span className="min-w-0 max-w-[7rem] truncate rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground" title={students[0].name}>
@@ -116,7 +116,7 @@ export default function LessonCard({
                   <button
                     type="button"
                     className={cn(
-                      "pointer-events-auto h-7 pl-2 pr-1 flex items-center gap-0.5 rounded-md border text-xs font-medium transition-colors",
+                      "pointer-events-auto h-7 shrink-0 whitespace-nowrap pl-2 pr-1 flex items-center gap-0.5 rounded-md border text-xs font-medium transition-colors",
                       namesOpen
                         ? "bg-primary/10 text-primary border-primary/40"
                         : "border-border text-foreground hover:bg-primary/10 hover:text-primary hover:border-primary/40",
@@ -140,9 +140,9 @@ export default function LessonCard({
           </span>
           {/* Own line under the time, whatever the title's length. */}
           {(title || freeSlot) && (
-            <span className="basis-full flex min-w-0 items-baseline gap-1.5">
+            <span className="basis-full flex min-w-0 flex-wrap items-baseline gap-x-1.5">
               {title && (
-                <span className="min-w-0 truncate text-sm text-muted-foreground" title={title}>
+                <span className="min-w-0 max-w-full truncate text-sm text-muted-foreground" title={title}>
                   {title}
                 </span>
               )}

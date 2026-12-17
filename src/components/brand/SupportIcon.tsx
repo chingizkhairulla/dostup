@@ -27,8 +27,8 @@ const SupportIcon = ({ strokeWidth = 1.75, ...props }: SVGProps<SVGSVGElement>) 
     <rect x="1.75" y="10.5" width="3.75" height="6.25" rx="1.75" />
     <rect x="18.5" y="10.5" width="3.75" height="6.25" rx="1.75" />
     {/* Microphone boom ending in a round mouthpiece; its bottom sits on y=22, the bell's bottom line */}
-    <path d="M20.375 16.75v1a3 3 0 0 1-3 3h-1.5" />
-    <circle cx="14.375" cy="20.75" r="1.25" fill="currentColor" />
+    <path d="M20.375 16.75v1.25a3 3 0 0 1-3 3h-0.9" />
+    <circle cx="15.5" cy="21" r="1" fill="currentColor" />
   </svg>
 );
 
