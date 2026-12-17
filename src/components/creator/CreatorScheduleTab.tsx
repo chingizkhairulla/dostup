@@ -1303,12 +1303,13 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
           const schedule = getScheduleForSlot(slot.id);
           const maxParticipants = slot.max_participants ?? (schedule?.event_type === "group" ? (schedule.max_participants ?? 1) : 1);
           const raw = timeSlots.find((s) => s.id === slot.id);
+          const productTitle = products.find((p) => p.id === schedule?.product_id)?.title;
 
           return (
             <LessonCard
               key={slot.id}
               timeLabel={`${slot.start_time.slice(0, 5)} – ${slot.end_time.slice(0, 5)}`}
-              title={slot.title}
+              title={[productTitle, slot.title].filter(Boolean).join(" · ")}
               isGroup={schedule?.event_type === "group" || maxParticipants > 1}
               past={!!raw && slotInterval(raw.date, raw.start_time, raw.end_time).end <= scheduleNow}
               capacity={maxParticipants}

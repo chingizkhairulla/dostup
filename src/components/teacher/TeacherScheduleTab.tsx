@@ -1311,12 +1311,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           const schedule = getScheduleForSlot(slot.id);
           const maxParticipants = slot.max_participants ?? (schedule?.event_type === "group" ? (schedule.max_participants ?? 1) : 1);
           const raw = timeSlots.find((s) => s.id === slot.id);
+          const productTitle = products.find((p) => p.id === schedule?.product_id)?.title;
 
           return (
             <LessonCard
               key={slot.id}
               timeLabel={`${slot.start_time.slice(0, 5)} – ${slot.end_time.slice(0, 5)}`}
-              title={slot.title}
+              title={[productTitle, slot.title].filter(Boolean).join(" · ")}
               isGroup={maxParticipants > 1}
               capacity={maxParticipants}
               students={slotBookings.map((b) => ({ id: b.id, name: b.user?.name || "—" }))}
