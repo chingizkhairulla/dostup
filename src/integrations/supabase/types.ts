@@ -1633,6 +1633,10 @@ export type Database = {
         Args: { p_except_id?: string; p_handle: string }
         Returns: boolean
       }
+      nickname_is_available: {
+        Args: { p_nickname: string }
+        Returns: boolean
+      }
       immutable_unaccent: { Args: { txt: string }; Returns: string }
       is_reserved_handle: { Args: { p_handle: string }; Returns: boolean }
       search_catalog: {
