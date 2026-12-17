@@ -57,7 +57,14 @@ const ProductEditorLayout = ({
       {showTabs ? (
         // The extra right margin keeps the tabs clear of the window's close
         // cross, which sits at the top right corner.
-        <div className="mb-3 ml-3 mr-12 mt-3 flex shrink-0 rounded-full border border-border bg-muted/40 p-1">
+        <div className="relative mb-3 ml-3 mr-12 mt-3 flex shrink-0 rounded-full border border-border bg-muted/40 p-1">
+          <span
+            aria-hidden
+            className={cn(
+              "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-background shadow-sm motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out",
+              tab === "preview" && "translate-x-full",
+            )}
+          />
           {(["editor", "preview"] as const).map((value) => (
             <button
               key={value}
@@ -65,9 +72,9 @@ const ProductEditorLayout = ({
               onClick={() => setTab(value)}
               aria-pressed={tab === value}
               className={cn(
-                "flex-1 rounded-full px-3 py-1.5 text-sm font-medium transition-colors focus-ring",
+                "relative flex-1 rounded-full px-3 py-1.5 text-sm font-medium transition-colors duration-200 focus-ring",
                 tab === value
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
