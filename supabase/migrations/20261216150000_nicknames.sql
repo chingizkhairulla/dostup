@@ -12,7 +12,7 @@ AS $$
   SELECT coalesce(
     p_nickname ~ '^[a-z0-9._]{3,30}$'
     AND p_nickname !~ '(^[._]|[._]$|[._]{2})'
-    AND p_nickname NOT IN ('admin', 'administrator', 'support', 'help', 'dostup', 'moderator')
+    AND p_nickname NOT IN ('admin', 'administrator', 'support', 'help', 'dostup', 'moderator', 'root', 'system', 'official', 'staff', 'trydostup', 'security', 'billing')
     -- Swear words: banned as a whole part of the nickname (parts split by ".", "_" and digits).
     AND NOT (regexp_split_to_array(p_nickname, '[._0-9]+') && ARRAY[
       'hui', 'huy', 'xui', 'xuy', 'huesos', 'hueb', 'pizd', 'pizdec', 'ebat', 'eban', 'ebal',
@@ -23,7 +23,19 @@ AS $$
       'qansiq', 'jalap', 'zhalap', 'shoshka', 'qotagym', 'kotagym', 'sik', 'sig', 'kot', 'qot',
       'fuck', 'fuk', 'fck', 'shit', 'bitch', 'cunt', 'dick', 'cock', 'pussy', 'asshole', 'whore',
       'slut', 'bastard', 'nigger', 'nigga', 'faggot', 'retard', 'rapist', 'hitler', 'nazi', 'porn',
-      'sex', 'ass', 'tit', 'tits', 'fag', 'cum', 'anal', 'qotak', 'kotaq', 'siski', 'pizda', 'pizde', 'ebic', 'blya', 'condom', 'mudac', 'mudack', 'zalupa'
+      'sex', 'ass', 'tit', 'tits', 'fag', 'cum', 'anal', 'qotak', 'kotaq', 'siski', 'pizda',
+      'pizde', 'ebic', 'blya', 'condom', 'mudac', 'mudack', 'zalupa', 'dollbaeb', 'dollboeb',
+      'dolbaeb', 'dolbayeb', 'dollbayeb', 'uebic', 'gavno', 'gavnoed', 'drochill', 'her', 'niger',
+      'niga', 'porno', 'cex', 'virgin', 'huilo', 'huila', 'huinya', 'huynya', 'nahui', 'nahuy',
+      'pohui', 'pohuy', 'xyi', 'xyu', 'hyi', 'pizdets', 'pizdez', 'pisda', 'pizdabol', 'pzdc',
+      'eblan', 'ebanat', 'ebanko', 'zaebal', 'zaebis', 'ueban', 'yeban', 'yebat', 'bliad', 'bljad',
+      'blyadina', 'mudila', 'mudlo', 'pidoras', 'pidaras', 'pederast', 'pedik', 'pidrila', 'shluha',
+      'shlyuha', 'shalava', 'prostitutka', 'govnyuk', 'syka', 'cyka', 'suchara', 'zopa', 'churka',
+      'chernozhopy', 'hach', 'zhid', 'jid', 'hohol', 'katsap', 'kacap', 'sigeyin', 'sigem',
+      'sheshen', 'anasyn', 'ananyn', 'amyna', 'amyn', 'amjalap', 'kotakbas', 'qotaqbas', 'fucker',
+      'fucking', 'motherfucker', 'bullshit', 'dickhead', 'prick', 'twat', 'wanker', 'boobs', 'boob',
+      'penis', 'vagina', 'dildo', 'horny', 'nude', 'nudes', 'xxx', 'milf', 'hentai', 'blowjob',
+      'handjob', 'anus', 'pedo', 'pedophile', 'incest', 'rape', 'kkk', 'isis', 'terrorist'
     ]),
     false
   )
