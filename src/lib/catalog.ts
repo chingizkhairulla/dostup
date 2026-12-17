@@ -190,15 +190,6 @@ export function subcategoryLabel(
   return language === "kk" ? subcategory.name_kk : subcategory.name_ru;
 }
 
-export function visibleTaxonomy(categories: CatalogCategory[]): CatalogCategory[] {
-  return categories
-    .filter((category) => category.product_count > 0)
-    .map((category) => ({
-      ...category,
-      subcategories: category.subcategories.filter((subcategory) => subcategory.product_count > 0),
-    }));
-}
-
 export function billingPeriodLabel(period: BillingPeriod, language: Language) {
   const labels: Record<BillingPeriod, Record<Language, string>> = {
     month: { ru: "в месяц", kk: "айына", en: "per month" },

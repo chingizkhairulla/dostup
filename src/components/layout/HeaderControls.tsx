@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { BadgeCheck, Bell, Headset, Loader2, LogOut, MessageCircle, Settings, UserRound } from "lucide-react";
+import { BadgeCheck, Bell, Loader2, LogOut, MessageCircle, Settings, UserRound } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -23,6 +23,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
+import SupportIcon from "@/components/brand/SupportIcon";
 import { useSupportUnread, type SupportUserType } from "@/hooks/useSupportUnread";
 import { cn } from "@/lib/utils";
 
@@ -148,7 +149,7 @@ export function HeaderSupportButton({ mobileNav }: HeaderSupportButtonProps) {
         className={headerIconButtonClass(open)}
       >
         <div className="relative flex items-center justify-center">
-          <Headset className={HEADER_ICON_CLASS} strokeWidth={1.75} />
+          <SupportIcon className={HEADER_ICON_CLASS} />
           {unread > 0 && (
             <span className="absolute -right-1 -top-1 md:-right-2 md:-top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground motion-safe:animate-scale-in">
               {unread > 9 ? "9+" : unread}

@@ -39,7 +39,7 @@ const AppHeader = ({ children, className, below }: AppHeaderProps) => {
     <div ref={ref} className={cn("sticky top-0 z-30 safe-area-inset", className)}>
       <InstallBanner />
       <header className="border-b border-border/70 bg-background/90 backdrop-blur">
-        <div className="flex h-16 items-center justify-between gap-6 pl-6 pr-6">
+        <div className="flex h-16 items-center justify-between gap-6 pl-6 pr-6 max-[379px]:gap-2 max-[379px]:px-4">
           <Link to="/" className="flex shrink-0 items-center focus-ring rounded-md" aria-label="Dostup">
             <AuthMark variant="brand" className="h-[28px] w-auto" />
           </Link>

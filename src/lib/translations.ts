@@ -516,7 +516,7 @@ export const translations = {
     marketplaceHeadline: "Покупай. Обучайся. Продавай.",
     footerCopyright: "© 2026 Dostup",
     footerTerms: "Условия пользования",
-    footerPrivacy: "Политика безопасности",
+    footerPrivacy: "Политика конфиденциальности",
     footerContactEmail: "chingizkhairulla@gmail.com",
     termsPageTitle: "Условия использования",
     privacyPageTitle: "Политика конфиденциальности",
