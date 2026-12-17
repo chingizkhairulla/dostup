@@ -831,6 +831,7 @@ export const translations = {
     studentNames: "Имена учеников",
     lessonMovedTo: "Урок перенесён на {date}, {time}",
     lessonLinkAdd: "Ссылка на урок",
+    lessonLinkMissing: "Преподаватель ещё не добавил ссылку",
   },
   kk: {
     interfaceLanguage: "Қолданба тілі",
@@ -1652,6 +1653,7 @@ export const translations = {
     studentNames: "Оқушылардың аттары",
     lessonMovedTo: "Сабақ {date}, {time} уақытына ауыстырылды",
     lessonLinkAdd: "Сабаққа сілтеме",
+    lessonLinkMissing: "Мұғалім әлі сілтеме қоспады",
   },
 } as const;
 

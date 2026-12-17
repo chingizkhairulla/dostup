@@ -53,7 +53,6 @@ export default function LessonCard({
   students = [],
   bookedCount,
   hasLink,
-  linkDisabled,
   action,
   onOpen,
   onLink,
@@ -72,7 +71,6 @@ export default function LessonCard({
   students?: { id: string; name: string }[];
   bookedCount?: number;
   hasLink?: boolean;
-  linkDisabled?: boolean;
   action?: ReactNode;
   onOpen?: () => void;
   onLink?: () => void;
@@ -160,10 +158,9 @@ export default function LessonCard({
             <button
               type="button"
               onClick={onLink}
-              disabled={linkDisabled}
               title={t("lessonLinkAdd")}
               aria-label={t("lessonLinkAdd")}
-              className={cn(iconButton, "disabled:pointer-events-none disabled:opacity-40", hasLink ? "text-primary hover:bg-primary/10" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+              className={cn(iconButton, hasLink ? "text-primary hover:bg-primary/10" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
             >
               <Video className="w-4 h-4" />
             </button>

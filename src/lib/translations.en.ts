@@ -759,4 +759,5 @@ export const englishTranslations = {
   studentNames: "Student names",
   lessonMovedTo: "Lesson moved to {date}, {time}",
   lessonLinkAdd: "Lesson link",
+  lessonLinkMissing: "The teacher hasn't added a link yet",
 };

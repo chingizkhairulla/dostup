@@ -130,7 +130,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
   useEffect(() => {
     if (!selectedDate || viewMode !== "week") return;
 
-    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+    const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
@@ -148,12 +148,12 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
       setSelectedDate(null);
     };
 
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("touchstart", handlePointerDown);
+    // Capture phase: runs before a dialog closes on the same pointerdown, so a click outside an
+    // open window (e.g. «Перенести урок») is still seen as the window's click and keeps the day.
+    document.addEventListener("pointerdown", handlePointerDown, true);
 
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown, true);
     };
   }, [selectedDate, viewMode]);
   const [isDayScheduleDialogOpen, setIsDayScheduleDialogOpen] = useState(false);

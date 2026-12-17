@@ -260,8 +260,7 @@ const ScheduleTab = () => {
           openLabel={entry.isMine ? t("scheduleLessonDetails") : t("scheduleBook")}
           onOpen={entry.isMine ? () => setDetails(slot) : entry.available ? () => void book(entry) : undefined}
           hasLink={!!slot.lesson_link}
-          linkDisabled={!slot.lesson_link}
-          onLink={bookingId ? () => { openLink(slot.lesson_link); } : undefined}
+          onLink={bookingId ? () => { if (slot.lesson_link) openLink(slot.lesson_link); else toast(t("lessonLinkMissing")); } : undefined}
           onMove={bookingId && !entry.isGroup && future ? () => setMoveTarget({ bookingId, date: slot.date, startTime: slot.start_time, endTime: slot.end_time }) : undefined}
           onDelete={bookingId && future ? () => setBookingToCancel(bookingId) : undefined}
           deleteLabel={t("scheduleCancelBooking")}
