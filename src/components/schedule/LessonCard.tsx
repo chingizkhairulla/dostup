@@ -88,22 +88,21 @@ export default function LessonCard({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const booked = bookedCount ?? students.length;
   const showActions = !past && !unavailable;
-  // Nobody booked yet: the teacher's free slot.
-  const freeSlot = booked === 0 && !past;
 
   return (
     <div className={cn("rounded-xl border overflow-hidden", past || unavailable ? "border-border bg-muted/70" : "border-primary/30 bg-card")}>
       <div
-        className={cn("relative flex flex-wrap items-center gap-2 p-3", onOpen && "transition-colors hover:bg-muted/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring")}
+        className={cn("relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 p-3", onOpen && "transition-colors hover:bg-muted/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring")}
       >
         {onOpen && (
           <button type="button" className="absolute inset-0 cursor-pointer rounded-xl" onClick={onOpen}
             aria-label={`${openLabel ?? t("scheduleLessonDetails")} · ${timeLabel}${title ? ` · ${title}` : ""}`} />
         )}
-        <div className="relative pointer-events-none flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
+        {/* Phone: the whole first row, so the fill label sits right of the time. */}
+        <div className="relative pointer-events-none col-span-2 sm:col-span-1 flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-sm font-semibold tabular-nums">{timeLabel}</span>
-          {/* The fill label and who booked stay together on one line. */}
-          <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+          {/* Time and fill label first; who booked wraps to the next line when the row is full. */}
+          <>
             <LessonFillLabel isGroup={isGroup} booked={booked} capacity={capacity} />
             {!isGroup && students.length > 0 && (
               <span className="min-w-0 max-w-[7rem] truncate rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground" title={students[0].name}>
@@ -137,21 +136,17 @@ export default function LessonCard({
                 </PopoverContent>
               </Popover>
             )}
-          </span>
-          {/* Own line under the time, whatever the title's length. */}
-          {(title || freeSlot) && (
-            <span className="basis-full flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-              {title && (
-                <span className="min-w-0 max-w-full truncate text-sm text-muted-foreground" title={title}>
-                  {title}
-                </span>
-              )}
-              {freeSlot && <span className="shrink-0 text-xs text-muted-foreground">{t("moveFreeSlot")}</span>}
-            </span>
-          )}
+          </>
         </div>
 
-        <div className="relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto flex items-center gap-1 shrink-0 ml-auto">
+        {/* Own line under the time, whatever the title's length. */}
+        {title && (
+          <span className="relative pointer-events-none col-start-1 row-start-2 min-w-0 truncate text-sm text-muted-foreground" title={title}>
+            {title}
+          </span>
+        )}
+
+        <div className="relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto col-start-2 row-start-2 sm:row-start-1 sm:row-span-2 flex items-center justify-end gap-1">
           {past && <span className="text-xs text-muted-foreground">{t("schedulePast")}</span>}
           {showActions && action}
           {showActions && onLink && (
