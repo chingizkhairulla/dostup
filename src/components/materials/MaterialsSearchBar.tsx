@@ -11,9 +11,7 @@ interface Props {
 }
 
 const MaterialsSearchBar = ({ value, onChange, resultCount, className }: Props) => {
-  const { language } = useLanguage();
-  const placeholder = language === "kk" ? "Атау бойынша іздеу…" : "Поиск по названию…";
-  const found = language === "kk" ? "Табылды" : "Найдено";
+  const { t } = useLanguage();
   return (
     <div className={className}>
       <div className="relative">
@@ -21,7 +19,8 @@ const MaterialsSearchBar = ({ value, onChange, resultCount, className }: Props) 
         <Input
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
+          placeholder={t("materialsSearchByTitle")}
+          aria-label={t("materialsSearchByTitle")}
           className="pl-9 pr-9"
         />
         {value && (
@@ -30,6 +29,7 @@ const MaterialsSearchBar = ({ value, onChange, resultCount, className }: Props) 
             variant="ghost"
             size="icon"
             onClick={() => onChange("")}
+            aria-label={t("materialsClearSearch")}
             className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
           >
             <X className="w-4 h-4" />
@@ -38,7 +38,7 @@ const MaterialsSearchBar = ({ value, onChange, resultCount, className }: Props) 
       </div>
       {value.trim() && typeof resultCount === "number" && (
         <p className="text-xs text-muted-foreground mt-1.5">
-          {found}: {resultCount}
+          {t("materialsResultsCount", { count: resultCount })}
         </p>
       )}
     </div>

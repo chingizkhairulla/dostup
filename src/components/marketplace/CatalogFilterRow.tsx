@@ -38,7 +38,7 @@ const CatalogFilterRow = ({
         aria-pressed={!subcategorySlug}
         onClick={() => onSubcategoryChange("")}
         className={cn(
-          "inline-flex h-9 items-center rounded-full border px-4 text-sm font-medium focus-ring",
+          "inline-flex h-9 items-center rounded-full border px-4 text-sm font-medium transition-colors focus-ring",
           !subcategorySlug
             ? cn("border-[#FF6B00]/30", activeClass)
             : "border-[#E3E5E8] bg-white text-[#1F2328] hover:border-[#D0D3D8]",

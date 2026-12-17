@@ -818,6 +818,7 @@ export type Database = {
       }
       products: {
         Row: {
+          materials_sort_mode: string
           access_duration_days: number | null
           billing_period: string | null
           capacity: number | null
@@ -849,6 +850,7 @@ export type Database = {
           video_url: string | null
         }
         Insert: {
+          materials_sort_mode?: string
           access_duration_days?: number | null
           billing_period?: string | null
           capacity?: number | null
@@ -880,6 +882,7 @@ export type Database = {
           video_url?: string | null
         }
         Update: {
+          materials_sort_mode?: string
           access_duration_days?: number | null
           billing_period?: string | null
           capacity?: number | null

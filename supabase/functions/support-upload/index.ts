@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { presignChatVideo } from '../_shared/chatAttachments.ts'
+import { getServiceKey } from '../_shared/keys.ts'
 
 // Multipart sibling of support-api: takes one file for a support thread and puts it in the
 // private support-attachments bucket. It returns a storage path, never a public URL — the
@@ -39,7 +40,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, getServiceKey())
 
     const isJson = (req.headers.get('content-type') || '').includes('application/json')
     const body = isJson ? await req.json().catch(() => ({})) as Record<string, unknown> : null

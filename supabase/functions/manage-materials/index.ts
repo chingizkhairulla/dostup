@@ -1,4 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { isAllowedLink } from '../_shared/links.ts'
 import {
   assertCanManageProduct,
   creatorOwnsProduct,
@@ -44,6 +45,23 @@ Deno.serve(async (req) => {
       return json({ materials: access ? filterBuyerMaterials(data ?? [], access) : data ?? [] })
     }
 
+    if (action === 'product_sort') {
+      const productId = String(body.productId || '')
+      if (!productId || caller.kind !== 'creator' || !(await creatorOwnsProduct(supabase, caller.accountId, productId))) {
+        return forbidden()
+      }
+      if (body.sortMode === undefined) {
+        const { data, error } = await supabase.from('products').select('materials_sort_mode').eq('id', productId).single()
+        if (error) return json({ error: error.message }, 500)
+        return json({ sortMode: data.materials_sort_mode })
+      }
+      const sortMode = body.sortMode
+      if (!['manual', 'newest', 'oldest'].includes(sortMode)) return json({ error: 'Invalid sort mode' }, 400)
+      const { error } = await supabase.from('products').update({ materials_sort_mode: sortMode }).eq('id', productId)
+      if (error) return json({ error: error.message }, 500)
+      return json({ sortMode })
+    }
+
     if (action === 'list_student') {
       if (caller.kind !== 'user') return forbidden()
       const access = await buyerProductAccess(supabase, caller.userId)
@@ -85,7 +103,12 @@ Deno.serve(async (req) => {
           .is('deleted_at', null)
         teacherMaterials = teacherMaterials.concat(data ?? [])
       }
-      return json({ materials: filterBuyerMaterials([...(creatorMaterials ?? []), ...teacherMaterials], access), purchases: purchasesList })
+      const { data: products, error: sortError } = await supabase
+        .from('products').select('id, materials_sort_mode').in('id', productIds)
+      // Keep the library available while the schema is being rolled out.
+      if (sortError && sortError.code !== '42703') return json({ error: sortError.message }, 500)
+      const sortModes = Object.fromEntries((products ?? []).map((p) => [p.id, p.materials_sort_mode]))
+      return json({ materials: filterBuyerMaterials([...(creatorMaterials ?? []), ...teacherMaterials], access), purchases: purchasesList, sortModes })
     }
 
     if (action === 'list_all_creator') {
@@ -118,6 +141,7 @@ Deno.serve(async (req) => {
       if (material.type === 'text' ? typeof material.content !== 'string' || !material.content.trim() : !title) {
         return json({ error: 'Bad input' }, 400)
       }
+      if (!isAllowedLink(material.file_url)) return json({ error: 'Invalid link' }, 400)
       const productId = String(material.product_id)
       if (!(await assertCanManageProduct(supabase, caller, productId))) return forbidden()
       const row: Record<string, unknown> = {
@@ -152,6 +176,7 @@ Deno.serve(async (req) => {
       delete updates.id
       delete updates.product_id
       delete updates.teacher_id
+      if (!isAllowedLink(updates.file_url)) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase.from('materials').update(updates).eq('id', id).select().single()
       if (error) return json({ error: error.message }, 500)
       return json({ material: data })

@@ -3,7 +3,8 @@ import BuyerName from "@/components/creator/BuyerName";
 import { buyerInitial } from "@/lib/nickname";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Check, ChevronDown, ChevronRight, Layers, Loader2, Search, X } from "lucide-react";
+import EmptyState from "@/components/ui/empty-state";
+import { Check, ChevronDown, ChevronRight, Layers, Loader2, Search, UserX, Users, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge } from "@/lib/catalog";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
@@ -418,9 +419,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         {activeOpen && (
           <>
             {activePurchases.length === 0 ? (
-              <div className="text-center py-6">
-                <p className="text-sm text-muted-foreground">{t("noPaidUsers")}</p>
-              </div>
+              <EmptyState icon={Users} title={t("noPaidUsers")} className="py-6" />
             ) : (
               activePurchases.map((purchase, index) => renderBuyerCard(purchase, index))
             )}
@@ -448,9 +447,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         {inactiveOpen && (
           <>
             {inactivePurchases.length === 0 ? (
-              <div className="text-center py-6">
-                <p className="text-sm text-muted-foreground">{t("noInactiveUsers")}</p>
-              </div>
+              <EmptyState icon={UserX} title={t("noInactiveUsers")} className="py-6" />
             ) : (
               inactivePurchases.map((purchase, index) => renderBuyerCard(purchase, index))
             )}

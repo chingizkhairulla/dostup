@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { Star } from "lucide-react";
+import { MessageSquareText, Star } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { ratingDistribution, topReviews, useProductReviews } from "@/hooks/useProductReviews";
 import AllReviewsDialog, { type RatingFilter } from "@/components/reviews/AllReviewsDialog";
+import EmptyState from "@/components/ui/empty-state";
 import ReviewItem, { Stars } from "@/components/reviews/ReviewItem";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +48,7 @@ export default function ProductReviewsSection({ productId, preview = false }: { 
       </div>
 
       {reviewCount === 0 ? (
-        <p className="public-meta">{t("reviewsEmpty")}</p>
+        <EmptyState icon={MessageSquareText} title={t("reviewsEmpty")} />
       ) : (
         <>
           <div className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:p-6">

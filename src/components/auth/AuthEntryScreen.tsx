@@ -8,7 +8,7 @@ import { AuthMark } from "@/components/auth/AuthMark";
 import { getTestAccountEmail } from "@/lib/testAccounts";
 import { LOGIN_CARD_CLASS } from "@/lib/loginModal";
 import { cn } from "@/lib/utils";
-import { Loader2 } from "lucide-react";
+import { Loader2, Mail } from "lucide-react";
 
 interface AuthEntryScreenProps {
   email: string;
@@ -41,18 +41,24 @@ const AuthEntryScreen = ({
         </div>
 
         <form onSubmit={onContinue} className="space-y-3">
-          <Input
-            id="entryEmail"
-            type="text"
-            autoComplete="username"
-            inputMode="email"
-            placeholder={t("email")}
-            value={email}
-            onChange={(e) => onEmailChange(e.target.value)}
-            className="h-12 rounded-xl focus-visible:ring-offset-0"
-            autoFocus
-            disabled={busy}
-          />
+          <div className="relative">
+            <Mail
+              className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              id="entryEmail"
+              type="text"
+              autoComplete="username"
+              inputMode="email"
+              placeholder={t("email")}
+              value={email}
+              onChange={(e) => onEmailChange(e.target.value)}
+              className="h-12 rounded-xl pl-11 focus-visible:ring-offset-0"
+              autoFocus
+              disabled={busy}
+            />
+          </div>
           <Button
             type="submit"
             variant="cta"
