@@ -53,6 +53,7 @@ export default function LessonCard({
   students = [],
   bookedCount,
   hasLink,
+  linkHref,
   action,
   onOpen,
   onLink,
@@ -71,6 +72,8 @@ export default function LessonCard({
   students?: { id: string; name: string }[];
   bookedCount?: number;
   hasLink?: boolean;
+  /** Opens the lesson link directly (buyer side). */
+  linkHref?: string;
   action?: ReactNode;
   onOpen?: () => void;
   onLink?: () => void;
@@ -149,7 +152,20 @@ export default function LessonCard({
         <div className="relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto col-start-2 row-start-2 sm:row-start-1 sm:row-span-2 flex items-center justify-end gap-1">
           {past && <span className="text-xs text-muted-foreground">{t("schedulePast")}</span>}
           {showActions && action}
-          {showActions && onLink && (
+          {/* A real link, not window.open: popup and ad blockers let it through. */}
+          {showActions && linkHref && (
+            <a
+              href={linkHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t("lessonLinkAdd")}
+              aria-label={t("lessonLinkAdd")}
+              className={cn(iconButton, "text-primary hover:bg-primary/10")}
+            >
+              <Video className="w-4 h-4" />
+            </a>
+          )}
+          {showActions && !linkHref && onLink && (
             <button
               type="button"
               onClick={onLink}

@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import ProductSwitcher from "@/components/creator/ProductSwitcher";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
-import { openLink } from "@/lib/safeLink";
+import { safeHref } from "@/lib/safeLink";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import CancellationReasonDialog from "@/components/CancellationReasonDialog";
@@ -260,7 +260,8 @@ const ScheduleTab = () => {
           openLabel={entry.isMine ? t("scheduleLessonDetails") : t("scheduleBook")}
           onOpen={entry.isMine ? () => setDetails(slot) : entry.available ? () => void book(entry) : undefined}
           hasLink={!!slot.lesson_link}
-          onLink={bookingId ? () => { if (slot.lesson_link) openLink(slot.lesson_link); else toast(t("lessonLinkMissing")); } : undefined}
+          linkHref={bookingId ? safeHref(slot.lesson_link) : undefined}
+          onLink={bookingId ? () => toast(t("lessonLinkMissing")) : undefined}
           onMove={bookingId && !entry.isGroup && future ? () => setMoveTarget({ bookingId, date: slot.date, startTime: slot.start_time, endTime: slot.end_time }) : undefined}
           onDelete={bookingId && future ? () => setBookingToCancel(bookingId) : undefined}
           deleteLabel={t("scheduleCancelBooking")}
