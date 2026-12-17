@@ -100,7 +100,8 @@ type CatalogPage = { offset: number; limit: number };
 
 /**
  * A list that shows `firstPage` products and then `nextPage` more on each «Показать ещё».
- * A page shorter than asked for means the catalog has run out.
+ * Each page asks for one product more than it shows: that extra one says whether there is
+ * anything left, so «Показать ещё» never appears when exactly a page's worth remains.
  */
 export function usePagedCatalog(
   filters: CatalogFilters,
@@ -110,10 +111,14 @@ export function usePagedCatalog(
 ) {
   return useInfiniteQuery({
     queryKey: ["catalog-paged", filters, firstPage, nextPage],
-    queryFn: ({ pageParam }) => searchCatalog(filters, pageParam.limit, pageParam.offset),
+    queryFn: async ({ pageParam }) => {
+      const rows = await searchCatalog(filters, pageParam.limit + 1, pageParam.offset);
+      return { rows: rows.slice(0, pageParam.limit), hasMore: rows.length > pageParam.limit };
+    },
     initialPageParam: { offset: 0, limit: firstPage } as CatalogPage,
     getNextPageParam: (lastPage, _pages, lastParam) =>
-      lastPage.length < lastParam.limit ? undefined : { offset: lastParam.offset + lastParam.limit, limit: nextPage },
+      lastPage.hasMore ? { offset: lastParam.offset + lastParam.limit, limit: nextPage } : undefined,
+    select: (data) => data.pages.flatMap((page) => page.rows),
     enabled,
   });
 }

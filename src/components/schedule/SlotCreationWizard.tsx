@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Clock, ChevronDown, ChevronUp, Settings, ChevronLeft, ChevronRight, Trash2, Check, MapPin, Plus, X, Pencil, Calendar as CalendarIcon, Timer, Users, Package, Video, Copy } from "lucide-react";
+import { Clock, ChevronDown, Settings, ChevronLeft, ChevronRight, Trash2, Check, MapPin, Plus, X, Pencil, Calendar as CalendarIcon, Timer, Users, Package, Video, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { format, addDays, startOfWeek, isSameDay, parseISO, isValid, differenceInCalendarWeeks } from "date-fns";
@@ -2018,7 +2018,7 @@ export default function SlotCreationWizard({
                 onMouseEnter={() => handleCellMouseEnter(cellId)}
                 className={cn(
                   "h-6 w-full transition-colors select-none",
-                  m === 0 ? "border-t border-foreground/35" : "border-t border-border/75",
+                  m === 0 ? "border-t border-foreground/35" : "border-t border-foreground/20",
                   isPast
                     ? "bg-muted/60 [background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(0,0,0,0.12)_5px,rgba(0,0,0,0.12)_10px)] dark:[background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(255,255,255,0.12)_5px,rgba(255,255,255,0.12)_10px)] cursor-not-allowed opacity-80"
                     : isSelected
@@ -2076,7 +2076,7 @@ export default function SlotCreationWizard({
                   onTouchStart={() => toggleCell(cellId)}
                   className={cn(
                     "h-5 sm:h-6 w-full transition-colors select-none",
-                    m === 0 ? "border-t border-foreground/35" : "border-t border-border/75",
+                    m === 0 ? "border-t border-foreground/35" : "border-t border-foreground/20",
                     isPast
                       ? "bg-muted/60 [background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(0,0,0,0.12)_5px,rgba(0,0,0,0.12)_10px)] dark:[background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(255,255,255,0.12)_5px,rgba(255,255,255,0.12)_10px)] cursor-not-allowed opacity-80"
                       : isSelected
@@ -2372,7 +2372,6 @@ export default function SlotCreationWizard({
               {/* MOBILE STEP 1: Single day grid with arrows */}
               <div
                 className="block sm:hidden p-3 space-y-2.5"
-                style={{ paddingBottom: `${mobileBottomBarHeight + 8}px` }}
               >
                 {/* Day Switcher Bar with < and > */}
                 <div
@@ -2886,7 +2885,6 @@ export default function SlotCreationWizard({
               {/* MOBILE STEP 2: day grid with blocks; parameters live in the bottom panel */}
               <div
                 className="block sm:hidden p-3 space-y-2.5"
-                style={{ paddingBottom: `${mobileBottomBarHeight + 8}px` }}
                 onPointerDownCapture={handleStep2PointerDown}
               >
                 {/* Day Switcher Bar with < and > */}
@@ -2963,7 +2961,7 @@ export default function SlotCreationWizard({
                       <div className="absolute inset-0 pointer-events-none flex flex-col">
                         {displayHours.map((_, i) => (
                           <div key={i} className="relative border-b border-foreground/35" style={{ height: "48px" }}>
-                            <div className="absolute left-0 right-0 top-6 border-t border-border/75" />
+                            <div className="absolute left-0 right-0 top-6 border-t border-foreground/20" />
                           </div>
                         ))}
                       </div>
@@ -3130,7 +3128,7 @@ export default function SlotCreationWizard({
                       <div className="absolute inset-0 pointer-events-none flex flex-col">
                         {displayHours.map((_, i) => (
                           <div key={i} className="relative border-b border-foreground/35" style={{ height: "48px" }}>
-                            <div className="absolute left-0 right-0 top-6 border-t border-border/75" />
+                            <div className="absolute left-0 right-0 top-6 border-t border-foreground/20" />
                           </div>
                         ))}
                       </div>
@@ -3646,324 +3644,10 @@ export default function SlotCreationWizard({
             </div>
             </>
           )}
-        </div>
-
-        {/* Custom Repeat Date Dialog (Modal with calendar, segmented inputs, no bottom buttons) */}
-        <Dialog open={isCustomRepeatDialogOpen} onOpenChange={setIsCustomRepeatDialogOpen}>
-          <DialogContent hideCloseButton className="max-w-sm sm:max-w-md w-full p-5 sm:p-6 rounded-2xl bg-card border border-border space-y-4">
-            {/* Header */}
-            <div className="flex items-center justify-between pb-1 border-b border-border/50">
-              <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                {language === "ru" ? "Повторять до даты" : "Күнге дейін қайталау"}
-              </DialogTitle>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 w-8 min-h-0 p-0 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted"
-                onClick={() => setIsCustomRepeatDialogOpen(false)}
-                title={t.cancel}
-              >
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
-
-            {/* Segmented Date Input: [ Day ] . [ Month ] . [ Year ] */}
-            <div className="flex items-end justify-center gap-1.5 py-1">
-              <div className="w-20">
-                <Input
-                  ref={dayInputRef}
-                  type="text"
-                  inputMode="numeric"
-                  placeholder={language === "ru" ? "День" : "Күн"}
-                  maxLength={2}
-                  value={repeatDay}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "").slice(0, 2);
-                    setRepeatDay(val);
-                    if (val.length === 2) {
-                      monthInputRef.current?.focus();
-                      monthInputRef.current?.select();
-                    }
-                    updateRepeatUntilFromParts(val, repeatMonth, repeatYear);
-                  }}
-                  className="h-11 text-center font-semibold text-sm sm:text-base rounded-xl border-border bg-background focus:border-primary placeholder:text-muted-foreground/70"
-                />
-              </div>
-              <span className="text-muted-foreground font-bold text-2xl select-none pb-1.5 leading-none">.</span>
-              <div className="w-24">
-                <Input
-                  ref={monthInputRef}
-                  type="text"
-                  inputMode="numeric"
-                  placeholder={language === "ru" ? "Месяц" : "Ай"}
-                  maxLength={2}
-                  value={repeatMonth}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "").slice(0, 2);
-                    setRepeatMonth(val);
-                    if (val.length === 2) {
-                      yearInputRef.current?.focus();
-                      yearInputRef.current?.select();
-                    }
-                    updateRepeatUntilFromParts(repeatDay, val, repeatYear);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Backspace" && !repeatMonth) {
-                      dayInputRef.current?.focus();
-                    }
-                  }}
-                  className="h-11 text-center font-semibold text-sm sm:text-base rounded-xl border-border bg-background focus:border-primary placeholder:text-muted-foreground/70"
-                />
-              </div>
-              <span className="text-muted-foreground font-bold text-2xl select-none pb-1.5 leading-none">.</span>
-              <div className="w-20">
-                <Input
-                  ref={yearInputRef}
-                  type="text"
-                  inputMode="numeric"
-                  placeholder={language === "ru" ? "Год" : "Жыл"}
-                  maxLength={4}
-                  value={repeatYear}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "").slice(0, 4);
-                    setRepeatYear(val);
-                    updateRepeatUntilFromParts(repeatDay, repeatMonth, val);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Backspace" && !repeatYear) {
-                      monthInputRef.current?.focus();
-                    }
-                  }}
-                  className="h-11 text-center font-semibold text-sm sm:text-base rounded-xl border-border bg-background focus:border-primary placeholder:text-muted-foreground/70"
-                />
-              </div>
-            </div>
-
-            {/* Calendar picker with circular highlighted dates and disabled past arrow */}
-            <div className="flex justify-center border border-border/70 rounded-xl p-2 bg-muted/20">
-              <Calendar
-                mode="single"
-                selected={repeatUntil ? parseISO(repeatUntil) : undefined}
-                onSelect={(date) => {
-                  if (date && !isPastOrToday(date)) {
-                    const isoStr = format(date, "yyyy-MM-dd");
-                    setRepeatUntil(isoStr);
-                    setRepeatDay(format(date, "dd"));
-                    setRepeatMonth(format(date, "MM"));
-                    setRepeatYear(format(date, "yyyy"));
-                    updateSelectedSlotsField("repeatUntil", isoStr);
-                    updateSelectedSlotsField("repeatPeriod", "custom");
-                  }
-                }}
-                fromMonth={new Date()}
-                disabled={isPastOrToday}
-                locale={language === "ru" ? ru : kk}
-                initialFocus
-                classNames={{
-                  cell: "h-9 w-9 text-center text-sm p-0 relative flex items-center justify-center bg-transparent",
-                  day: "h-8 w-8 p-0 font-medium rounded-full flex items-center justify-center transition-colors hover:bg-primary/15 hover:text-primary",
-                  day_selected: "!bg-primary !text-primary-foreground font-bold hover:!bg-primary hover:!text-primary-foreground !rounded-full shadow-sm focus:!bg-primary focus:!text-primary-foreground",
-                  day_today: "text-muted-foreground font-semibold rounded-full border border-muted-foreground/30",
-                  day_outside: "text-muted-foreground opacity-50",
-                  day_disabled: "text-muted-foreground opacity-50 cursor-not-allowed pointer-events-none",
-                  nav_button: "h-7 w-7 bg-transparent p-0 opacity-70 hover:opacity-100 hover:bg-primary/10 hover:text-primary rounded-lg transition-colors",
-                  nav_button_previous: "absolute left-1 disabled:invisible",
-                  nav_button_next: "absolute right-1",
-                }}
-              />
-            </div>
-          </DialogContent>
-        </Dialog>
-
-        {/* Lesson Details Dialog - hidden while cropping to prevent overlapping */}
-        <Dialog open={isDetailsDialogOpen && !coverCrop.source} onOpenChange={setIsDetailsDialogOpen}>
-          <DialogContent hideCloseButton className="max-w-lg sm:max-w-xl w-full p-5 sm:p-6 rounded-2xl bg-card border border-border">
-            <VisuallyHidden>
-              <DialogTitle>{t.details}</DialogTitle>
-            </VisuallyHidden>
-
-            <div className="space-y-3.5">
-              {/* 1. Cover Area (Photos only, with cropper when selecting) */}
-              <div className="space-y-1.5">
-                <Label className="text-sm sm:text-base font-semibold text-foreground">
-                  {t.cover}
-                </Label>
-
-                {currentPanelSettings?.imageUrl ? (
-                  <div className="relative rounded-2xl overflow-hidden border border-border h-40 sm:h-44 w-full bg-muted/30 group">
-                    <img
-                      src={currentPanelSettings.imageUrl}
-                      alt="Cover"
-                      className="w-full h-full object-cover"
-                    />
-                    {/* Hover overlay with Pencil and text in the center like on profile photo */}
-                    <label
-                      className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 text-white cursor-pointer select-none"
-                    >
-                      <div className="flex items-center gap-2 bg-black/40 hover:bg-black/60 px-3.5 py-2 rounded-xl backdrop-blur-xs transition-colors shadow-sm">
-                        <Pencil className="w-4 h-4 text-white shrink-0" />
-                        <span className="text-xs sm:text-sm font-medium">
-                          {language === "ru" ? "Поменять обложку" : "Мұқабаны ауыстыру"}
-                        </span>
-                      </div>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            coverCrop.loadFile(file);
-                          }
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
-                    {/* Trash in bottom-right corner */}
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="icon"
-                      className="absolute bottom-2 right-2 h-8 w-8 rounded-lg shadow-md z-10"
-                      onClick={() => updateSelectedSlotsField("imageUrl", "")}
-                      title={language === "ru" ? "Удалить" : "Жою"}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ) : (
-                  <label className="flex items-center justify-center h-40 sm:h-44 border-2 border-dashed border-border hover:border-primary/50 rounded-2xl cursor-pointer hover:bg-muted/30 transition-all">
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center shadow-xs">
-                      <Plus className="w-7 h-7 sm:w-8 sm:h-8" />
-                    </div>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          coverCrop.loadFile(file);
-                        }
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-
-              {/* 2. Title field */}
-              <div className="space-y-1.5">
-                <Label className="text-sm sm:text-base font-semibold text-foreground">
-                  {t.titleLabel}
-                </Label>
-                <Input
-                  value={currentPanelSettings?.title || ""}
-                  placeholder={language === "ru" ? "Например: Английский для начинающих" : "Мысалы: Бастаушыларға ағылшын тілі"}
-                  onChange={(e) => updateSelectedSlotsField("title", e.target.value)}
-                  className="h-9 sm:h-10 text-sm rounded-xl"
-                />
-              </div>
-
-              {/* 3. Description field */}
-              <div className="space-y-1.5">
-                <Label className="text-sm sm:text-base font-semibold text-foreground">
-                  {t.description}
-                </Label>
-                <Textarea
-                  rows={3}
-                  value={currentPanelSettings?.description || ""}
-                  placeholder={language === "ru" ? "Кратко опишите тему занятия, план урока или требования к участникам..." : "Сабақтың тақырыбы мен жоспарын жазыңыз..."}
-                  onChange={(e) => updateSelectedSlotsField("description", e.target.value)}
-                  className="min-h-[80px] text-sm rounded-xl resize-y"
-                />
-              </div>
-
-              {/* 4. Location field */}
-              <div className="space-y-1.5">
-                <Label className="text-sm sm:text-base font-semibold text-foreground">
-                  {t.location}
-                </Label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                  <Input
-                    value={currentPanelSettings?.location || ""}
-                    placeholder={
-                      language === "ru"
-                        ? "Напишите адрес, если мероприятие пройдет оффлайн"
-                        : "Іс-шара оффлайн өтсе, мекенжайын жазыңыз"
-                    }
-                    onChange={(e) => updateSelectedSlotsField("location", e.target.value)}
-                    className="h-9 sm:h-10 text-sm rounded-xl pl-9"
-                  />
-                </div>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-
-        {/* Cover cropping as a nested Radix Dialog (portal-based overlay would be blocked by the open wizard Dialog's pointer-events: none) */}
-        <Dialog
-          open={Boolean(coverCrop.source)}
-          onOpenChange={(nextOpen) => {
-            if (!nextOpen && !cropSaving) coverCrop.resetCrop();
-          }}
-        >
-          <DialogContent
-            hideCloseButton
-            onPointerDownOutside={(e) => e.preventDefault()}
-            onInteractOutside={(e) => e.preventDefault()}
-            onEscapeKeyDown={(e) => e.preventDefault()}
-            className="w-[calc(100%-1.5rem)] max-w-lg sm:max-w-xl rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-3 pb-1 border-b border-border/50">
-              <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                {language === "ru" ? "Настройка обложки" : "Мұқабаны баптау"}
-              </DialogTitle>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 min-h-0 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted"
-                onClick={() => {
-                  if (!cropSaving) coverCrop.resetCrop();
-                }}
-                title={language === "kk" ? "Өзгерістер сақталмайды" : "Изменения не сохранятся"}
-                aria-label="Закрыть"
-              >
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
-
-            {/* Line around showing settings are inside cover */}
-            <div className="p-3 sm:p-4 rounded-2xl border-2 border-primary/30 bg-muted/10 space-y-3">
-              {coverCrop.source && (
-                <CoverCropEditor
-                  source={coverCrop.source}
-                  mediaType={coverCrop.mediaType}
-                  previewStyle={coverCrop.previewStyle}
-                  zoom={coverCrop.zoom}
-                  onZoom={coverCrop.setZoom}
-                  onPointerDown={coverCrop.onPointerDown}
-                  onPointerMove={coverCrop.onPointerMove}
-                  onPointerUp={coverCrop.onPointerUp}
-                  saving={cropSaving}
-                  hideCancel
-                  onCancel={() => {
-                    coverCrop.resetCrop();
-                  }}
-                  onSave={() => void handleSaveCrop()}
-                />
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
-
-        {/* Mobile bottom container: step panel ("Выбранное время" / "Параметры") + step switcher */}
-        <div ref={mobileBottomBarRef} className="flex sm:hidden fixed bottom-0 left-0 right-0 z-30 flex-col">
+          {/* Phone: the step panel continues the page under the grid and opens downward */}
+          <div className="block sm:hidden px-3" style={{ paddingBottom: `${mobileBottomBarHeight + 8}px` }}>
           {step === 1 && (
-            <div className="bg-card border-t border-border/80 p-3 px-4 shadow-lg space-y-2">
+            <div className="bg-card border border-border/80 rounded-xl p-3 px-4 shadow-2xs">
               <button
                 type="button"
                 onClick={() => setIsMobileTimesExpanded((v) => !v)}
@@ -3974,23 +3658,30 @@ export default function SlotCreationWizard({
                   <Clock className="w-4 h-4 text-primary" />
                   {editableDaysOnDesktop.length === 0 ? tr("slotPickTimeTitle") : t.repeatSummary}
                 </span>
-                <ChevronUp
+                <ChevronDown
                   className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileTimesExpanded && "rotate-180")}
                 />
               </button>
-              {isMobileTimesExpanded &&
-                (editableDaysOnDesktop.length > 0 ? (
-                  <AlwaysScrollArea viewportClassName="max-h-[calc(100dvh-200px)] pr-3">
-                    <div className="space-y-2 pb-1">{renderTimesByDay()}</div>
-                  </AlwaysScrollArea>
-                ) : (
-                  <div className="py-2 text-xs text-muted-foreground">{tr("slotPickTimeHint")}</div>
-                ))}
+              <div
+                aria-hidden={!isMobileTimesExpanded}
+                className={cn(
+                  "grid transition-[grid-template-rows,visibility] duration-300 ease-out",
+                  isMobileTimesExpanded ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]"
+                )}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  {editableDaysOnDesktop.length > 0 ? (
+                    <div className="space-y-2 pt-2 pb-1">{renderTimesByDay()}</div>
+                  ) : (
+                    <div className="py-2 mt-2 text-xs text-muted-foreground">{tr("slotPickTimeHint")}</div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 
           {step === 2 && (
-            <div className="bg-card border-t border-border/80 p-3 px-4 shadow-lg space-y-2">
+            <div className="bg-card border border-border/80 rounded-xl p-3 px-4 shadow-2xs">
               <button
                 type="button"
                 onClick={() => setIsMobileParamsExpanded((v) => !v)}
@@ -4001,12 +3692,19 @@ export default function SlotCreationWizard({
                   <Settings className="w-4 h-4 text-primary" />
                   {t.step2}
                 </span>
-                <ChevronUp
+                <ChevronDown
                   className={cn("w-5 h-5 text-muted-foreground transition-transform duration-300", isMobileParamsExpanded && "rotate-180")}
                 />
               </button>
-              {isMobileParamsExpanded && (
-                <AlwaysScrollArea viewportClassName="max-h-[calc(100dvh-200px)] pr-3">
+<div
+                aria-hidden={!isMobileParamsExpanded}
+                className={cn(
+                  "grid transition-[grid-template-rows,visibility] duration-300 ease-out",
+                  isMobileParamsExpanded ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]"
+                )}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <div className="pt-2">
                   <div
                     className={cn(
                       "space-y-4 p-4 m-px mb-1 rounded-2xl border bg-card shadow-sm transition-all",
@@ -4352,11 +4050,329 @@ export default function SlotCreationWizard({
                     )}
                   </div>
                   </div>
-                </AlwaysScrollArea>
-              )}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
+          </div>
+        </div>
+
+        {/* Custom Repeat Date Dialog (Modal with calendar, segmented inputs, no bottom buttons) */}
+        <Dialog open={isCustomRepeatDialogOpen} onOpenChange={setIsCustomRepeatDialogOpen}>
+          <DialogContent hideCloseButton className="max-w-sm sm:max-w-md w-full p-5 sm:p-6 rounded-2xl bg-card border border-border space-y-4">
+            {/* Header */}
+            <div className="flex items-center justify-between pb-1 border-b border-border/50">
+              <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
+                {language === "ru" ? "Повторять до даты" : "Күнге дейін қайталау"}
+              </DialogTitle>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 min-h-0 p-0 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted"
+                onClick={() => setIsCustomRepeatDialogOpen(false)}
+                title={t.cancel}
+              >
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+
+            {/* Segmented Date Input: [ Day ] . [ Month ] . [ Year ] */}
+            <div className="flex items-end justify-center gap-1.5 py-1">
+              <div className="w-20">
+                <Input
+                  ref={dayInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={language === "ru" ? "День" : "Күн"}
+                  maxLength={2}
+                  value={repeatDay}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, "").slice(0, 2);
+                    setRepeatDay(val);
+                    if (val.length === 2) {
+                      monthInputRef.current?.focus();
+                      monthInputRef.current?.select();
+                    }
+                    updateRepeatUntilFromParts(val, repeatMonth, repeatYear);
+                  }}
+                  className="h-11 text-center font-semibold text-sm sm:text-base rounded-xl border-border bg-background focus:border-primary placeholder:text-muted-foreground/70"
+                />
+              </div>
+              <span className="text-muted-foreground font-bold text-2xl select-none pb-1.5 leading-none">.</span>
+              <div className="w-24">
+                <Input
+                  ref={monthInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={language === "ru" ? "Месяц" : "Ай"}
+                  maxLength={2}
+                  value={repeatMonth}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, "").slice(0, 2);
+                    setRepeatMonth(val);
+                    if (val.length === 2) {
+                      yearInputRef.current?.focus();
+                      yearInputRef.current?.select();
+                    }
+                    updateRepeatUntilFromParts(repeatDay, val, repeatYear);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Backspace" && !repeatMonth) {
+                      dayInputRef.current?.focus();
+                    }
+                  }}
+                  className="h-11 text-center font-semibold text-sm sm:text-base rounded-xl border-border bg-background focus:border-primary placeholder:text-muted-foreground/70"
+                />
+              </div>
+              <span className="text-muted-foreground font-bold text-2xl select-none pb-1.5 leading-none">.</span>
+              <div className="w-20">
+                <Input
+                  ref={yearInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={language === "ru" ? "Год" : "Жыл"}
+                  maxLength={4}
+                  value={repeatYear}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, "").slice(0, 4);
+                    setRepeatYear(val);
+                    updateRepeatUntilFromParts(repeatDay, repeatMonth, val);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Backspace" && !repeatYear) {
+                      monthInputRef.current?.focus();
+                    }
+                  }}
+                  className="h-11 text-center font-semibold text-sm sm:text-base rounded-xl border-border bg-background focus:border-primary placeholder:text-muted-foreground/70"
+                />
+              </div>
+            </div>
+
+            {/* Calendar picker with circular highlighted dates and disabled past arrow */}
+            <div className="flex justify-center border border-border/70 rounded-xl p-2 bg-muted/20">
+              <Calendar
+                mode="single"
+                selected={repeatUntil ? parseISO(repeatUntil) : undefined}
+                onSelect={(date) => {
+                  if (date && !isPastOrToday(date)) {
+                    const isoStr = format(date, "yyyy-MM-dd");
+                    setRepeatUntil(isoStr);
+                    setRepeatDay(format(date, "dd"));
+                    setRepeatMonth(format(date, "MM"));
+                    setRepeatYear(format(date, "yyyy"));
+                    updateSelectedSlotsField("repeatUntil", isoStr);
+                    updateSelectedSlotsField("repeatPeriod", "custom");
+                  }
+                }}
+                fromMonth={new Date()}
+                disabled={isPastOrToday}
+                locale={language === "ru" ? ru : kk}
+                initialFocus
+                classNames={{
+                  cell: "h-9 w-9 text-center text-sm p-0 relative flex items-center justify-center bg-transparent",
+                  day: "h-8 w-8 p-0 font-medium rounded-full flex items-center justify-center transition-colors hover:bg-primary/15 hover:text-primary",
+                  day_selected: "!bg-primary !text-primary-foreground font-bold hover:!bg-primary hover:!text-primary-foreground !rounded-full shadow-sm focus:!bg-primary focus:!text-primary-foreground",
+                  day_today: "text-muted-foreground font-semibold rounded-full border border-muted-foreground/30",
+                  day_outside: "text-muted-foreground opacity-50",
+                  day_disabled: "text-muted-foreground opacity-50 cursor-not-allowed pointer-events-none",
+                  nav_button: "h-7 w-7 bg-transparent p-0 opacity-70 hover:opacity-100 hover:bg-primary/10 hover:text-primary rounded-lg transition-colors",
+                  nav_button_previous: "absolute left-1 disabled:invisible",
+                  nav_button_next: "absolute right-1",
+                }}
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Lesson Details Dialog - hidden while cropping to prevent overlapping */}
+        <Dialog open={isDetailsDialogOpen && !coverCrop.source} onOpenChange={setIsDetailsDialogOpen}>
+          <DialogContent hideCloseButton className="max-w-lg sm:max-w-xl w-full p-5 sm:p-6 rounded-2xl bg-card border border-border">
+            <VisuallyHidden>
+              <DialogTitle>{t.details}</DialogTitle>
+            </VisuallyHidden>
+
+            <div className="space-y-3.5">
+              {/* 1. Cover Area (Photos only, with cropper when selecting) */}
+              <div className="space-y-1.5">
+                <Label className="text-sm sm:text-base font-semibold text-foreground">
+                  {t.cover}
+                </Label>
+
+                {currentPanelSettings?.imageUrl ? (
+                  <div className="relative rounded-2xl overflow-hidden border border-border h-40 sm:h-44 w-full bg-muted/30 group">
+                    <img
+                      src={currentPanelSettings.imageUrl}
+                      alt="Cover"
+                      className="w-full h-full object-cover"
+                    />
+                    {/* Hover overlay with Pencil and text in the center like on profile photo */}
+                    <label
+                      className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 text-white cursor-pointer select-none"
+                    >
+                      <div className="flex items-center gap-2 bg-black/40 hover:bg-black/60 px-3.5 py-2 rounded-xl backdrop-blur-xs transition-colors shadow-sm">
+                        <Pencil className="w-4 h-4 text-white shrink-0" />
+                        <span className="text-xs sm:text-sm font-medium">
+                          {language === "ru" ? "Поменять обложку" : "Мұқабаны ауыстыру"}
+                        </span>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            coverCrop.loadFile(file);
+                          }
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {/* Trash in bottom-right corner */}
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="icon"
+                      className="absolute bottom-2 right-2 h-8 w-8 rounded-lg shadow-md z-10"
+                      onClick={() => updateSelectedSlotsField("imageUrl", "")}
+                      title={language === "ru" ? "Удалить" : "Жою"}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <label className="flex items-center justify-center h-40 sm:h-44 border-2 border-dashed border-border hover:border-primary/50 rounded-2xl cursor-pointer hover:bg-muted/30 transition-all">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center shadow-xs">
+                      <Plus className="w-7 h-7 sm:w-8 sm:h-8" />
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          coverCrop.loadFile(file);
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+
+              {/* 2. Title field */}
+              <div className="space-y-1.5">
+                <Label className="text-sm sm:text-base font-semibold text-foreground">
+                  {t.titleLabel}
+                </Label>
+                <Input
+                  value={currentPanelSettings?.title || ""}
+                  placeholder={language === "ru" ? "Например: Английский для начинающих" : "Мысалы: Бастаушыларға ағылшын тілі"}
+                  onChange={(e) => updateSelectedSlotsField("title", e.target.value)}
+                  className="h-9 sm:h-10 text-sm rounded-xl"
+                />
+              </div>
+
+              {/* 3. Description field */}
+              <div className="space-y-1.5">
+                <Label className="text-sm sm:text-base font-semibold text-foreground">
+                  {t.description}
+                </Label>
+                <Textarea
+                  rows={3}
+                  value={currentPanelSettings?.description || ""}
+                  placeholder={language === "ru" ? "Кратко опишите тему занятия, план урока или требования к участникам..." : "Сабақтың тақырыбы мен жоспарын жазыңыз..."}
+                  onChange={(e) => updateSelectedSlotsField("description", e.target.value)}
+                  className="min-h-[80px] text-sm rounded-xl resize-y"
+                />
+              </div>
+
+              {/* 4. Location field */}
+              <div className="space-y-1.5">
+                <Label className="text-sm sm:text-base font-semibold text-foreground">
+                  {t.location}
+                </Label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                  <Input
+                    value={currentPanelSettings?.location || ""}
+                    placeholder={
+                      language === "ru"
+                        ? "Напишите адрес, если мероприятие пройдет оффлайн"
+                        : "Іс-шара оффлайн өтсе, мекенжайын жазыңыз"
+                    }
+                    onChange={(e) => updateSelectedSlotsField("location", e.target.value)}
+                    className="h-9 sm:h-10 text-sm rounded-xl pl-9"
+                  />
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Cover cropping as a nested Radix Dialog (portal-based overlay would be blocked by the open wizard Dialog's pointer-events: none) */}
+        <Dialog
+          open={Boolean(coverCrop.source)}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen && !cropSaving) coverCrop.resetCrop();
+          }}
+        >
+          <DialogContent
+            hideCloseButton
+            onPointerDownOutside={(e) => e.preventDefault()}
+            onInteractOutside={(e) => e.preventDefault()}
+            onEscapeKeyDown={(e) => e.preventDefault()}
+            className="w-[calc(100%-1.5rem)] max-w-lg sm:max-w-xl rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3 pb-1 border-b border-border/50">
+              <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
+                {language === "ru" ? "Настройка обложки" : "Мұқабаны баптау"}
+              </DialogTitle>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 min-h-0 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted"
+                onClick={() => {
+                  if (!cropSaving) coverCrop.resetCrop();
+                }}
+                title={language === "kk" ? "Өзгерістер сақталмайды" : "Изменения не сохранятся"}
+                aria-label="Закрыть"
+              >
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+
+            {/* Line around showing settings are inside cover */}
+            <div className="p-3 sm:p-4 rounded-2xl border-2 border-primary/30 bg-muted/10 space-y-3">
+              {coverCrop.source && (
+                <CoverCropEditor
+                  source={coverCrop.source}
+                  mediaType={coverCrop.mediaType}
+                  previewStyle={coverCrop.previewStyle}
+                  zoom={coverCrop.zoom}
+                  onZoom={coverCrop.setZoom}
+                  onPointerDown={coverCrop.onPointerDown}
+                  onPointerMove={coverCrop.onPointerMove}
+                  onPointerUp={coverCrop.onPointerUp}
+                  saving={cropSaving}
+                  hideCancel
+                  onCancel={() => {
+                    coverCrop.resetCrop();
+                  }}
+                  onSave={() => void handleSaveCrop()}
+                />
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Mobile bottom bar: the step switcher only; the step panels live in the page above */}
+        <div ref={mobileBottomBarRef} className="flex sm:hidden fixed bottom-0 left-0 right-0 z-30 flex-col">
           <div className="flex items-center justify-center py-2.5 px-4 border-t bg-card shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
             {renderStepSwitcher()}
           </div>
