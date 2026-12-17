@@ -424,10 +424,10 @@ const ScheduleTab = () => {
       </Dialog>
       <BuyerSlotDetailsDialog slot={details} onClose={() => setDetails(null)} />
       <CancellationReasonDialog isOpen={!!bookingToCancel} onClose={() => setBookingToCancel(null)} onConfirm={handleCancelBooking} isPending={cancelBooking.isPending} />
-      <MoveLessonDialog target={moveTarget} creds={studentCreds()} onClose={() => setMoveTarget(null)} onMoved={() => {
-        void queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
-        void queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
-      }} />
+      <MoveLessonDialog target={moveTarget} creds={studentCreds()} onClose={() => setMoveTarget(null)} onMoved={() => Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["simple-bookings"] }),
+        queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] }),
+      ])} />
       <RejectRescheduleDialog isOpen={!!rejectingRequestId} onClose={() => setRejectingRequestId(null)} onConfirm={(comment) => {
         if (rejectingRequestId) rejectIncomingReschedule.mutate({ requestId: rejectingRequestId, comment });
       }} isPending={rejectIncomingReschedule.isPending} />

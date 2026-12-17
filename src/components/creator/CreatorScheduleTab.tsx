@@ -316,14 +316,15 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
     enabled: slotIds.length > 0,
   });
 
-  const invalidateSlotsAndBookings = () => {
-    queryClient.invalidateQueries({ queryKey: ["creator-slots"] });
-    queryClient.invalidateQueries({ queryKey: ["creator-bookings"] });
-    queryClient.invalidateQueries({ queryKey: ["creator-month-slots"] });
-    queryClient.invalidateQueries({ queryKey: ["creator-month-bookings"] });
-    queryClient.invalidateQueries({ queryKey: ["creator-week-slots"] });
-    queryClient.invalidateQueries({ queryKey: ["creator-week-bookings"] });
-  };
+  const invalidateSlotsAndBookings = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["creator-slots"] }),
+      queryClient.invalidateQueries({ queryKey: ["creator-bookings"] }),
+      queryClient.invalidateQueries({ queryKey: ["creator-month-slots"] }),
+      queryClient.invalidateQueries({ queryKey: ["creator-month-bookings"] }),
+      queryClient.invalidateQueries({ queryKey: ["creator-week-slots"] }),
+      queryClient.invalidateQueries({ queryKey: ["creator-week-bookings"] }),
+    ]);
 
   // Fetch pending outgoing reschedule requests (creator -> student)
   const { data: outgoingReschedules = [] } = useQuery({

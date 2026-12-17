@@ -337,14 +337,15 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     enabled: slotIds.length > 0,
   });
 
-  const invalidateSlotsAndBookings = () => {
-    queryClient.invalidateQueries({ queryKey: ["teacher-slots"] });
-    queryClient.invalidateQueries({ queryKey: ["teacher-bookings"] });
-    queryClient.invalidateQueries({ queryKey: ["teacher-month-slots"] });
-    queryClient.invalidateQueries({ queryKey: ["teacher-month-bookings"] });
-    queryClient.invalidateQueries({ queryKey: ["teacher-week-slots"] });
-    queryClient.invalidateQueries({ queryKey: ["teacher-week-bookings"] });
-  };
+  const invalidateSlotsAndBookings = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["teacher-slots"] }),
+      queryClient.invalidateQueries({ queryKey: ["teacher-bookings"] }),
+      queryClient.invalidateQueries({ queryKey: ["teacher-month-slots"] }),
+      queryClient.invalidateQueries({ queryKey: ["teacher-month-bookings"] }),
+      queryClient.invalidateQueries({ queryKey: ["teacher-week-slots"] }),
+      queryClient.invalidateQueries({ queryKey: ["teacher-week-bookings"] }),
+    ]);
 
   // Fetch pending outgoing reschedule requests (teacher -> student)
   const { data: outgoingReschedules = [] } = useQuery({
