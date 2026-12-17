@@ -315,13 +315,15 @@ export const AccountSettingsView = ({
 
                   <NicknameSettings />
 
-                  {isSeller && <BioSettingsCard key={activeProfileId || role} embedded />}
+                  <div className="space-y-2">
+                    {isSeller && <BioSettingsCard key={activeProfileId || role} embedded />}
 
-                  {formattedDate && (
-                    <p className="text-xs text-muted-foreground pt-1">
-                      {t("memberSince")} {formattedDate}
-                    </p>
-                  )}
+                    {formattedDate && (
+                      <p className="text-xs text-muted-foreground">
+                        {t("memberSince")} {formattedDate}
+                      </p>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -402,13 +404,13 @@ export const AccountSettingsView = ({
       case "app":
         return (
           <Card>
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Download className="w-5 h-5 text-primary" />
                 {t("installApp")}
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-4">
               <p className="text-sm text-muted-foreground">
                 {t("installAppDescription")}
               </p>
@@ -417,7 +419,7 @@ export const AccountSettingsView = ({
                   ✓ {{ en: "The app is already installed", kk: "Қолданба орнатылған", ru: "Приложение уже установлено" }[language]}
                 </p>
               ) : (
-                <Link to="/install">
+                <Link to="/install" className="block">
                   <Button variant="outline" className="w-full">
                     {t("viewInstallInstructions")}
                   </Button>

@@ -16,13 +16,14 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 interface Props {
   onBrowseCourses?: () => void;
+  onMobileChatOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Buyer's messenger: purchased products are read-only channels and the sellers are personal
  * chats on the left; the open chat fills the right pane. Support has its own header button.
  */
-const MessagesTab = ({ onBrowseCourses }: Props) => {
+const MessagesTab = ({ onBrowseCourses, onMobileChatOpenChange }: Props) => {
   const { t } = useLanguage();
   const { user } = useSimpleAuth();
   const { accessiblePurchases, productIds, isLoading: productsLoading } = useAccessibleProducts();
@@ -204,6 +205,7 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
       header={header}
       loading={loading}
       bodyRef={bodyRef}
+      onMobileChatOpenChange={onMobileChatOpenChange}
       footer={
         // A channel only the author writes in: say so, or the empty bottom reads as a bug.
         isSupport || loading || channels.length === 0 ? undefined : (

@@ -4,7 +4,6 @@ import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import BackButton from "@/components/marketplace/BackButton";
 import PublicContainer from "@/components/marketplace/PublicContainer";
-import PublicFooter from "@/components/layout/PublicFooter";
 import ShareProductButton from "@/components/share/ShareProductButton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -62,7 +61,6 @@ const StorefrontPage = () => {
           </>
         )}
       </PublicContainer>
-      <PublicFooter />
     </div>
   );
 };

@@ -21,6 +21,7 @@ import CancellationReasonDialog from "@/components/CancellationReasonDialog";
 import RescheduleSlotDialog from "@/components/RescheduleSlotDialog";
 import EditSlotTimeDialog from "@/components/EditSlotTimeDialog";
 import { useCreatorProducts } from "@/hooks/useProducts";
+import SectionHeader from "@/components/layout/SectionHeader";
 import NoProductsEmptyState from "./NoProductsEmptyState";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTimezone } from "@/contexts/TimezoneContext";
@@ -1592,12 +1593,9 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
 
   return (
     <div className="space-y-6">
-      {/* Header row: title + actions */}
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="text-lg font-semibold text-foreground leading-7">
-          {language === "kk" ? "Кесте" : "Расписание"}
-        </h2>
-        <div className="flex items-center gap-2 flex-wrap">
+      <SectionHeader
+        title={language === "kk" ? "Кесте" : "Расписание"}
+        actions={
           <Button
             size="sm"
             onClick={() => setIsWizardOpen(true)}
@@ -1606,8 +1604,8 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
             <Settings2 className="w-4 h-4" />
             {language === "ru" ? "Редактор слотов" : "Слоттар редакторы"}
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Week Calendar Mode */}
       {viewMode === "week" && (

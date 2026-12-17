@@ -173,7 +173,7 @@ const AccountSheet = ({
       />
 
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl p-4 pt-3 [&>button:last-child]:hidden">
+        <SheetContent side="bottom" className="z-[90] max-h-[85vh] overflow-y-auto rounded-t-2xl p-4 pt-3 [&>button:last-child]:hidden">
           {/* Header: Title on left, Close button (X) in top-right corner */}
           <div className="flex items-center justify-between pb-1 px-1">
             <SheetTitle className="text-base font-semibold text-foreground">

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -46,10 +46,34 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onOpenChange]);
 
+  // On phones the on-screen keyboard shrinks the visible area (an installed iOS app scrolls the
+  // whole page up instead). Pin the window to what is actually visible so the header stays put
+  // and the chat input sits right above the keyboard.
+  const [viewportStyle, setViewportStyle] = useState<CSSProperties | undefined>(undefined);
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      if (window.innerWidth >= 640) {
+        setViewportStyle(undefined);
+        return;
+      }
+      setViewportStyle({ height: vv.height, transform: `translateY(${vv.offsetTop}px)` });
+    };
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [open]);
+
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[45] flex items-stretch justify-center sm:items-center sm:p-4 md:p-6">
+    <div className="fixed inset-0 z-[45] flex items-start justify-center sm:items-center sm:p-4 md:p-6">
       <div
         className="login-modal-backdrop absolute inset-0"
         onClick={() => onOpenChange(false)}
@@ -60,7 +84,8 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
         role="dialog"
         aria-modal="true"
         aria-label={label ?? (typeof title === "string" ? title : t("notifications"))}
-        className="relative z-10 flex h-full w-full flex-col overflow-hidden border-border/80 bg-background shadow-2xl motion-safe:animate-fade-in sm:h-[85vh] sm:max-h-[720px] sm:max-w-2xl sm:rounded-2xl sm:border"
+        style={viewportStyle}
+        className="relative z-10 flex h-[100dvh] w-full flex-col overflow-hidden border-border/80 bg-background shadow-2xl motion-safe:animate-fade-in sm:h-[85vh] sm:max-h-[720px] sm:max-w-2xl sm:rounded-2xl sm:border"
       >
         {/* Back arrow on the left on phones, matching the settings window; on a computer the
             window floats over the page and closes with a click beside it or Esc. */}

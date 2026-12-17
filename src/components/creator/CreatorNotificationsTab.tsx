@@ -401,7 +401,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
     );
   }
 
-  const hasNotifications = sortedBookings.length > 0 || pendingPurchases.length > 0 || cancellations.length > 0 || rescheduleRequests.length > 0;
+  const hasNotifications = sortedBookings.length > 0 || cancellations.length > 0 || rescheduleRequests.length > 0;
 
   return (
     <div className="space-y-4">

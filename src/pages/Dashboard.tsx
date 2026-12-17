@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 const Dashboard = () => {
   const [lastViewedAt, setLastViewedAt] = useState<Date | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const { user, status, profileType } = useSimpleAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -239,36 +240,50 @@ const Dashboard = () => {
     <BuyerAppShell
       activeSection={isAccountView ? undefined : buyerSection}
       mobileNav={
-        <BuyerMobileNav
-          activeTab={isAccountView ? "account" : notificationsOpen ? "notifications" : buyerSection}
-        />
+        isMessages && mobileChatOpen ? undefined : (
+          <BuyerMobileNav
+            activeTab={isAccountView ? "account" : notificationsOpen ? "notifications" : buyerSection}
+          />
+        )
       }
     >
       <div
         className={cn(
           isMessages
-            ? "flex h-[100dvh] flex-col overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0"
+            ? cn(
+                "flex h-[100dvh] flex-col overflow-hidden md:pb-0",
+                mobileChatOpen ? "pb-0" : "pb-[calc(4rem+env(safe-area-inset-bottom))]",
+              )
             : "min-h-screen pb-20 md:pb-6",
         )}
       >
         <AppHeader>
-          <HeaderSupportButton mobileNav={(close) => <BuyerMobileNav onNavigate={close} />} />
+          <HeaderSupportButton />
           <HeaderNotificationsButton
             active={notificationsOpen}
             count={newNotificationsCount}
             onClick={() => setNotificationsOpen(true)}
           />
-          <HeaderAccountControl mobileNav={<BuyerMobileNav onNavigate={closeOverlays} />} />
+          <HeaderAccountControl
+            mobileNav={(close) => (
+              <BuyerMobileNav
+                onNavigate={() => {
+                  close();
+                  closeOverlays();
+                }}
+              />
+            )}
+          />
         </AppHeader>
 
         {/* The messenger runs edge to edge and owns its own scrolling. */}
-        <main className={isMessages ? "min-h-0 flex-1" : "px-4 py-6 md:px-6"}>
+        <main className={isMessages ? "min-h-0 flex-1" : "px-4 pt-1 pb-6 md:px-6"}>
           {isAccountView ? (
             <div className="mx-auto max-w-5xl">
               <AccountTab />
             </div>
           ) : isMessages ? (
-            <MessagesTab onBrowseCourses={() => navigate("/")} />
+            <MessagesTab onBrowseCourses={() => navigate("/")} onMobileChatOpenChange={setMobileChatOpen} />
           ) : buyerSection === "schedule" ? (
             <ScheduleTab />
           ) : buyerSection === "materials" ? (

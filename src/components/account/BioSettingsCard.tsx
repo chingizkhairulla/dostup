@@ -1,13 +1,12 @@
-import { useEffect, useId, useState } from "react";
-import { Eye, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
+import { AutoResizeTextarea } from "@/components/ui/AutoResizeTextarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { invokeApi } from "@/lib/sessionApi";
 import { toast } from "sonner";
 
 const BIO_MAX_LENGTH = 500;
+const AUTO_SAVE_DELAY_MS = 700;
 
 /**
  * Public seller description. Shared by creator and online-school profiles,
@@ -20,7 +19,8 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean }) => {
   const [value, setValue] = useState("");
   const [initial, setInitial] = useState("");
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -44,55 +44,69 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean }) => {
     };
   }, [profileId]);
 
-  const save = async () => {
-    if (saving || value === initial) return;
-    setSaving(true);
-    try {
-      await invokeApi("manage-profile", {
-        action: "set_bio",
-        profileId,
-        token: localStorage.getItem("creator_token") || "",
-        bio: value,
-      });
-      setInitial(value);
-      toast.success(t("sellerDescriptionSaved"));
-    } catch {
-      toast.error(t("sellerDescriptionError"));
-    } finally {
-      setSaving(false);
+  const saveBio = useCallback(
+    async (nextValue: string) => {
+      if (savingRef.current || nextValue === initial) return;
+      savingRef.current = true;
+      try {
+        await invokeApi("manage-profile", {
+          action: "set_bio",
+          profileId,
+          token: localStorage.getItem("creator_token") || "",
+          bio: nextValue,
+        });
+        setInitial(nextValue);
+      } catch {
+        toast.error(t("sellerDescriptionError"));
+      } finally {
+        savingRef.current = false;
+      }
+    },
+    [initial, profileId, t],
+  );
+
+  useEffect(() => {
+    if (loading || value === initial) return;
+    timerRef.current = window.setTimeout(() => {
+      void saveBio(value);
+    }, AUTO_SAVE_DELAY_MS);
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [loading, value, initial, saveBio]);
+
+  const handleBlur = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (!loading && value !== initial) {
+      void saveBio(value);
     }
   };
 
   const fields = (
-    <div className="space-y-3">
-        <label htmlFor={inputId} className="text-sm font-medium">{t("sellerDescriptionLabel")}</label>
-        {/* Round 3: the customer asked for a clear note, at the top, that all of
-            this is public — the earlier small grey hint went unnoticed. */}
-        <p
-          data-testid="bio-public-note"
-          className="flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm text-foreground"
-        >
-          <Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-          <span>{t("sellerDescriptionHint")}</span>
-        </p>
-        <Textarea
-          id={inputId}
-          value={value}
-          onChange={(event) => setValue(event.target.value.slice(0, BIO_MAX_LENGTH))}
-          rows={5}
-          maxLength={BIO_MAX_LENGTH}
-          disabled={loading}
-          className="resize-none"
-        />
-        <div className="flex items-center justify-between gap-3">
+    <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={inputId} className="text-sm font-medium">{t("sellerDescriptionLabel")}</label>
           <span className="text-xs tabular-nums text-muted-foreground">
             {value.length} / {BIO_MAX_LENGTH}
           </span>
-          <Button type="button" onClick={() => void save()} disabled={saving || loading || value === initial}>
-            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            {t("save")}
-          </Button>
         </div>
+        <AutoResizeTextarea
+          id={inputId}
+          value={value}
+          onChange={(event) => setValue(event.target.value.slice(0, BIO_MAX_LENGTH))}
+          onBlur={handleBlur}
+          rows={2}
+          maxHeight={600}
+          maxLength={BIO_MAX_LENGTH}
+          disabled={loading}
+          className="text-sm"
+        />
     </div>
   );
   return embedded ? <section>{fields}</section> : <Card><CardContent className="pt-6">{fields}</CardContent></Card>;

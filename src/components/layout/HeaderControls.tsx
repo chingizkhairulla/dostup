@@ -175,7 +175,6 @@ export function HeaderSupportButton({ mobileNav }: HeaderSupportButtonProps) {
             </span>
           </div>
         }
-        mobileNav={mobileNav?.(() => setOpen(false))}
       >
         <div className="min-h-0 flex-1 bg-muted/30">
           <Suspense
@@ -231,7 +230,11 @@ export function ActiveProfileAvatar({ className }: { className?: string }) {
 }
 
 /** Header settings button — opens account settings modal directly on both desktop and mobile. */
-export function HeaderAccountControl({ mobileNav }: { mobileNav?: React.ReactNode } = {}) {
+export function HeaderAccountControl({
+  mobileNav,
+}: {
+  mobileNav?: ReactNode | ((close: () => void) => ReactNode);
+} = {}) {
   const { t } = useLanguage();
   const { user, profileType, profiles } = useSimpleAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -275,7 +278,7 @@ export function HeaderAccountControl({ mobileNav }: { mobileNav?: React.ReactNod
         </span>
       </button>
       <AccountSettingsDialog
-        mobileNav={mobileNav}
+        mobileNav={typeof mobileNav === "function" ? mobileNav(() => setSettingsOpen(false)) : mobileNav}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         role={profileType || "buyer"}

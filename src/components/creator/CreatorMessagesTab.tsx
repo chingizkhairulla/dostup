@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BadgeCheck, Loader2, Megaphone, MoreVertical, Package, Pencil, Trash2, UserRound } from "lucide-react";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -45,13 +46,14 @@ interface Props {
   creatorName: string;
   supportDisplayName?: string;
   onGoToProducts?: () => void;
+  onMobileChatOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Author's messenger: one channel per product and the personal chats with buyers on the left,
  * the open chat with its composer on the right. Support lives behind its own header button.
  */
-const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }: Props) => {
+const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts, onMobileChatOpenChange }: Props) => {
   const { t } = useLanguage();
   const { data: products = [], isLoading: productsLoading } = useCreatorProducts();
   const supportUnread = useSupportUnread("creator", creatorName);
@@ -234,11 +236,8 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
 
   if (!productsLoading && products.length === 0) {
     return (
-      <div className="space-y-3 px-4 py-6 md:px-6">
-        <div className="flex items-center gap-2">
-          <Megaphone className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold">{t("messages")}</h2>
-        </div>
+      <div className="space-y-3 px-4 pt-1 pb-6 md:px-6">
+        <SectionHeader title={t("messages")} />
         <NoProductsEmptyState section="announcements" onGoToProducts={onGoToProducts} />
       </div>
     );
@@ -293,6 +292,7 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
         header={header}
         loading={productsLoading}
         bodyRef={bodyRef}
+        onMobileChatOpenChange={onMobileChatOpenChange}
         footer={
           !isChannel || !productId ? undefined : (
             <AnnouncementComposer

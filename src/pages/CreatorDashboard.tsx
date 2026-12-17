@@ -43,6 +43,7 @@ const CreatorDashboard = () => {
   const activeTab = urlTab;
   // Notifications open over the current tab and close back onto it, like account settings.
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [creatorName, setCreatorName] = useState<string | null>(null);
   const [profileId, setProfileId] = useState<string | null>(() => localStorage.getItem("profile_id"));
   const [needsDisplayName, setNeedsDisplayName] = useState(false);
@@ -264,27 +265,27 @@ const CreatorDashboard = () => {
       className={cn(
         "bg-background",
         isMessages ? "flex h-[100dvh] flex-col overflow-hidden" : "min-h-screen",
-        isMobile && (isMessages ? "pb-[calc(4rem+env(safe-area-inset-bottom))]" : "pb-20"),
+        isMobile && (isMessages ? (mobileChatOpen ? "pb-0" : "pb-[calc(4rem+env(safe-area-inset-bottom))]") : "pb-20"),
       )}
     >
       <AppHeader>
-        <HeaderSupportButton
-          mobileNav={(close) => <CreatorMobileNav activeTab={activeTab} onTabChange={handleTabChange} onNavigate={close} />}
-        />
+        <HeaderSupportButton />
         <HeaderNotificationsButton
           active={notificationsOpen}
           count={newNotificationsCount}
           onClick={openNotifications}
         />
         <HeaderAccountControl
-          mobileNav={<CreatorMobileNav activeTab={activeTab} onTabChange={handleTabChange} />}
+          mobileNav={(close) => (
+            <CreatorMobileNav activeTab={activeTab} onTabChange={handleTabChange} onNavigate={close} />
+          )}
         />
       </AppHeader>
 
       {/* The messenger runs edge to edge and owns its own scrolling. */}
       <main
         className={
-          isMessages ? "min-h-0 flex-1" : isMobile ? "px-4 py-6" : "mx-auto w-full max-w-5xl px-6 py-6"
+          isMessages ? "min-h-0 flex-1" : isMobile ? "px-4 pt-1 pb-6" : "mx-auto w-full max-w-5xl px-6 pt-1 pb-6"
         }
       >
           {activeTab === "products" && (
@@ -297,6 +298,7 @@ const CreatorDashboard = () => {
               <CreatorMessagesTab
                 creatorName={creatorName}
                 onGoToProducts={() => handleTabChange("products")}
+                onMobileChatOpenChange={setMobileChatOpen}
               />
             </div>
           )}
@@ -344,7 +346,9 @@ const CreatorDashboard = () => {
       </NotificationsDialog>
 
       {/* Bottom Navigation - Mobile Only */}
-      {isMobile && <CreatorMobileNav activeTab={activeTab} onTabChange={handleTabChange} />}
+      {isMobile && !notificationsOpen && !(isMessages && mobileChatOpen) && (
+        <CreatorMobileNav activeTab={activeTab} onTabChange={handleTabChange} />
+      )}
     </div>
     </AppShell>
   );
