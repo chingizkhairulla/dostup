@@ -1,6 +1,7 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import {
   PROFILE_COLUMNS,
+  escapeIlike,
   isDisplayNameTaken,
   issueAppSession,
   listProfiles,
@@ -10,6 +11,7 @@ import {
   type ProfileRow,
 } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
+import { getPublicKey } from '../_shared/keys.ts'
 
 const HANDLE_RE = /^[a-z0-9-]{3,30}$/
 
@@ -32,7 +34,7 @@ async function resolveAuthUserId(
   // 1. JWT from Authorization header
   const authHeader = req.headers.get('authorization') || req.headers.get('Authorization') || ''
   const jwt = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || ''
+  const anonKey = getPublicKey()
   if (jwt && jwt !== anonKey) {
     try {
       const { data: { user }, error: userErr } = await supabase.auth.getUser(jwt)
@@ -83,7 +85,7 @@ async function resolveAuthUserId(
         const { data: acc } = await supabase
           .from('creator_accounts')
           .select('auth_user_id, profile_id')
-          .ilike('login', session.creator_name)
+          .ilike('login', escapeIlike(session.creator_name))
           .maybeSingle()
         if (acc?.auth_user_id) return acc.auth_user_id
         if (acc?.profile_id) {
@@ -154,7 +156,13 @@ Deno.serve(async (req) => {
     // ---- ACTIONS ----
 
     if (action === 'get_handle') {
+      const { data: nick } = await supabase
+        .from('nicknames')
+        .select('nickname')
+        .eq('auth_user_id', authUserId)
+        .maybeSingle()
       return json({
+        nickname: nick?.nickname ?? null,
         displayName: row.display_name ?? null,
         handle: row.handle ?? null,
         avatarUrl: row.avatar_url ?? null,
@@ -162,6 +170,21 @@ Deno.serve(async (req) => {
         createdAt: row.created_at ?? null,
         type: row.type,
       })
+    }
+
+    // One nickname per person, shared by all their profiles; the DB enforces format + uniqueness.
+    if (action === 'set_nickname') {
+      const nickname = typeof body.nickname === 'string' ? body.nickname.trim() : ''
+      const { error } = await supabase
+        .from('nicknames')
+        .upsert({ auth_user_id: authUserId, nickname, updated_at: new Date().toISOString() })
+      if (error?.code === '23505') return json({ error: 'nickname_taken' }, 409)
+      if (error?.code === '23514' || error?.code === '23502') return json({ error: 'nickname_invalid' }, 400)
+      if (error) {
+        console.error('set_nickname error:', error)
+        return json({ error: 'Failed' }, 500)
+      }
+      return json({ ok: true, nickname })
     }
 
     if (action === 'set_display_name') {

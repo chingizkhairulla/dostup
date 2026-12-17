@@ -1,5 +1,8 @@
+import { getServiceKey } from "../_shared/keys.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buyerHasProductAccess } from "../_shared/subscription.ts";
+import { buyerCanOpenMaterial, materialForStoragePath } from "../_shared/material-access.ts";
+import { resolveUser } from "../_shared/session.ts";
+import { escapeIlike } from "../_shared/profiles.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -49,7 +52,7 @@ Deno.serve(async (req) => {
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseServiceKey = getServiceKey();
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     let authorized = false;
@@ -67,7 +70,7 @@ Deno.serve(async (req) => {
         const { data: account } = await supabase
           .from('creator_accounts')
           .select('id')
-          .ilike('login', creatorName)
+          .ilike('login', escapeIlike(creatorName))
           .maybeSingle();
         const { data: product } = await supabase
           .from('products')
@@ -81,25 +84,10 @@ Deno.serve(async (req) => {
         }
       }
     } else if (sessionToken) {
-      const { data: session } = await supabase
-        .from('creator_sessions')
-        .select('profile_id')
-        .eq('token', sessionToken)
-        .gt('expires_at', new Date().toISOString())
-        .maybeSingle();
-
-      if (session?.profile_id) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('id, type, display_name')
-          .eq('id', session.profile_id)
-          .maybeSingle();
-
-        if (profile?.type === 'buyer') {
-          if (await buyerHasProductAccess(supabase, profile.id, productId)) {
-            authorized = true;
-          }
-        }
+      const user = await resolveUser(supabase, sessionToken);
+      const material = user ? await materialForStoragePath(supabase, path) : null;
+      if (user && material && material.product_id === productId) {
+        authorized = await buyerCanOpenMaterial(supabase, user.userId, material);
       }
     }
 

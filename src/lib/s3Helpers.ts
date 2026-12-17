@@ -83,6 +83,7 @@ export async function uploadFileToS3(
     teacherId?: string;
     sessionToken?: string;
     onProgress?: UploadProgressCallback;
+    signal?: AbortSignal;
   }
 ): Promise<string> {
   return uploadMaterialObject(file, {
@@ -94,5 +95,6 @@ export async function uploadFileToS3(
       sessionToken: options.sessionToken || localStorage.getItem("simple_session_token") || "",
     },
     onProgress: options.onProgress,
+    signal: options.signal,
   });
 }

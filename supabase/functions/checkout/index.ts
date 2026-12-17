@@ -6,6 +6,7 @@ import {
   unauthorized,
 } from '../_shared/session.ts'
 import { latestSubmissionForPurchase } from '../_shared/purchase.ts'
+import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
 import { accessPeriodFor, PERIOD_PRODUCT_COLUMNS, type PeriodProduct } from '../_shared/accessPeriod.ts'
 import {
   isSubscriptionProduct,
@@ -13,6 +14,7 @@ import {
   subscriptionGrantsAccess,
   type SubscriptionRow,
 } from '../_shared/subscription.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -55,7 +57,9 @@ Deno.serve(async (req) => {
         return json({ product: { ...rest, kaspi_link: null, kaspi_phone: null, pricing_options: strippedOptions } })
       }
 
-      return json({ product: data })
+      if (!data) return json({ product: null })
+      const [product] = await fillLinkedPaymentDetails(supabase, [data])
+      return json({ product })
     }
 
     if (action === 'lookup_teacher') {
@@ -67,14 +71,14 @@ Deno.serve(async (req) => {
         .from('product_teachers')
         .select('teacher_name')
         .eq('product_id', productId)
-        .ilike('teacher_name', teacherName)
+        .ilike('teacher_name', escapeIlike(teacherName))
         .maybeSingle()
       if (!assigned) return json({ teacherId: null })
 
       const { data: user } = await supabase
         .from('simple_users')
         .select('id')
-        .ilike('name', teacherName)
+        .ilike('name', escapeIlike(teacherName))
         .eq('role', 'teacher')
         .maybeSingle()
       return json({ teacherId: user?.id ?? null })

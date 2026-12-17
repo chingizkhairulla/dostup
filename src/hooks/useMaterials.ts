@@ -17,6 +17,7 @@ interface Material {
   parent_id?: string | null;
   allow_view?: boolean;
   allow_download?: boolean;
+  show_on_trial?: boolean;
   available_at?: string | null;
   teacher_allow_download?: boolean;
   deleted_at?: string | null;
@@ -72,6 +73,7 @@ interface CreateMaterialInput {
   parent_id?: string | null;
   allow_view?: boolean;
   allow_download?: boolean;
+  show_on_trial?: boolean;
   available_at?: string | null;
   teacher_allow_download?: boolean;
   file_size?: number | null;
@@ -82,12 +84,27 @@ export const useCreateMaterial = () => {
 
   return useMutation({
     mutationFn: async (material: CreateMaterialInput) => {
-      const data = await invokeApi<{ material: Material }>("manage-materials", {
+      const request = {
         action: "create",
         ...sessionCreds(),
         material,
-      });
-      return data.material;
+      };
+      try {
+        const data = await invokeApi<{ material: Material }>("manage-materials", request);
+        return data.material;
+      } catch (error) {
+        const content = material.content?.trim();
+        if (material.type !== "text" || material.title.trim() || !content ||
+            !(error instanceof Error) || error.message !== "Bad input") {
+          throw error;
+        }
+        // Older Edge Functions require a truthy title but store whitespace unchanged.
+        const data = await invokeApi<{ material: Material }>("manage-materials", {
+          ...request,
+          material: { ...material, title: " " },
+        }, 0);
+        return data.material;
+      }
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["materials", variables.product_id] });
@@ -246,6 +263,7 @@ export const uploadMaterialFile = async (
   file: File,
   productId: string,
   onProgress?: (progress: number) => void,
+  signal?: AbortSignal,
 ): Promise<string> => {
   const { uploadFileToS3 } = await import("@/lib/s3Helpers");
   const creatorToken = localStorage.getItem("creator_token") || "";
@@ -253,6 +271,12 @@ export const uploadMaterialFile = async (
   return uploadFileToS3(file, productId, "creator", {
     creatorToken,
     creatorName,
-    onProgress,
+    onProgress, signal,
   });
 };
+
+export function discardMaterialUpload(productId: string, storagePath: string) {
+  return invokeApi("s3-presign-upload", {
+    ...creatorCreds(), productId, storagePath, role: "creator", action: "discard",
+  }, 0);
+}

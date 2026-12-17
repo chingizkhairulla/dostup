@@ -86,11 +86,11 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
       className={cn(
         "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[15px] font-medium transition-colors",
         active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-        !expanded && "justify-center px-0",
+        !expanded && "px-2",
       )}
     >
       {active && (
-        <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-primary/70" aria-hidden />
+        <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-primary/70 motion-safe:animate-scale-in" aria-hidden />
       )}
       <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full">
         <Icon className="h-6 w-6 shrink-0" strokeWidth={1.75} />
@@ -107,7 +107,7 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
 
   return (
     <aside
-      className="hidden md:flex fixed inset-y-0 left-0 z-40 flex-col border-r border-border bg-background"
+      className="hidden md:flex fixed inset-y-0 left-0 z-40 flex-col overflow-hidden border-r border-border bg-background motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out"
       style={{ width }}
     >
       <div className="flex flex-1 flex-col min-h-0 pt-4">

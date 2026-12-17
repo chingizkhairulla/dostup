@@ -514,6 +514,7 @@ export type Database = {
           original_parent_id: string | null
           parent_id: string | null
           product_id: string
+          show_on_trial: boolean
           teacher_allow_download: boolean
           teacher_id: string | null
           title: string
@@ -534,6 +535,7 @@ export type Database = {
           original_parent_id?: string | null
           parent_id?: string | null
           product_id: string
+          show_on_trial?: boolean
           teacher_allow_download?: boolean
           teacher_id?: string | null
           title: string
@@ -554,6 +556,7 @@ export type Database = {
           original_parent_id?: string | null
           parent_id?: string | null
           product_id?: string
+          show_on_trial?: boolean
           teacher_allow_download?: boolean
           teacher_id?: string | null
           title?: string
@@ -815,6 +818,7 @@ export type Database = {
       }
       products: {
         Row: {
+          materials_sort_mode: string
           access_duration_days: number | null
           billing_period: string | null
           capacity: number | null
@@ -846,6 +850,7 @@ export type Database = {
           video_url: string | null
         }
         Insert: {
+          materials_sort_mode?: string
           access_duration_days?: number | null
           billing_period?: string | null
           capacity?: number | null
@@ -877,6 +882,7 @@ export type Database = {
           video_url?: string | null
         }
         Update: {
+          materials_sort_mode?: string
           access_duration_days?: number | null
           billing_period?: string | null
           capacity?: number | null
@@ -1625,6 +1631,10 @@ export type Database = {
       }
       handle_is_available: {
         Args: { p_except_id?: string; p_handle: string }
+        Returns: boolean
+      }
+      nickname_is_available: {
+        Args: { p_nickname: string }
         Returns: boolean
       }
       immutable_unaccent: { Args: { txt: string }; Returns: string }

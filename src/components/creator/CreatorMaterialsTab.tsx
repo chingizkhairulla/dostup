@@ -1,3 +1,6 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { creatorCreds, invokeApi } from "@/lib/sessionApi";
+import { orderMaterials, type MaterialSortMode } from "@/lib/materialOrder";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { Button } from "@/components/ui/button";
@@ -45,6 +48,8 @@ import { supabase } from "@/integrations/supabase/client";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import BookmarkStars from "@/components/materials/BookmarkStars";
+import TextMaterialDialog from "@/components/materials/TextMaterialDialog";
+import { downloadMaterialFiles, isDownloadableMaterial, materialActionClass, materialCardTitle, startMaterialDownloads } from "@/components/materials/materialCard";
 import { Switch } from "@/components/ui/switch";
 import {
   indexBookmarks,
@@ -71,12 +76,12 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { isS3Path, isOfficeDocument, buildS3RedirectUrl, buildStorageRedirectUrl, parseStoragePath } from "@/lib/fileRedirect";
 import { requestMaterialToken, buildProxyUrl } from "@/lib/materialToken";
-import { calculateMaterialFolderSizes, formatMaterialBytes } from "@/lib/materialStorage";
+import { calculateMaterialFolderSizes, formatMaterialBytes, isMaterialFile } from "@/lib/materialStorage";
+import { openLink } from "@/lib/safeLink";
 
 interface Props { creatorName: string; onGoToProducts?: () => void; }
 
@@ -178,6 +183,7 @@ const CreatorMaterialsTab = ({ creatorName, onGoToProducts }: Props) => {
 
       {product && section !== "storage" && (
         <CreatorMaterialsReadOnlyList
+          key={product.id}
           productId={product.id}
           section={section}
           viewer={viewer}
@@ -217,7 +223,6 @@ type ListProps = {
   renameValue: string;
   setRenameValue: (v: string) => void;
   startRename: (m: Mat) => void;
-  cancelRename: () => void;
   submitRename: () => void;
   isSavingRename: boolean;
   onDelete: (m: Mat) => void;
@@ -423,7 +428,6 @@ const MaterialList = (props: ListProps) => {
             renameValue={props.renameValue}
             setRenameValue={props.setRenameValue}
             startRename={props.startRename}
-            cancelRename={props.cancelRename}
             submitRename={props.submitRename}
             isSavingRename={props.isSavingRename}
             onDelete={props.onDelete}
@@ -467,8 +471,8 @@ interface Mat {
   file_url?: string | null;
   cover_url?: string | null;
   content?: string | null;
-  allow_download?: boolean;
   created_at?: string;
+  order_index: number;
 }
 
 const CreatorMaterialsReadOnlyList = ({
@@ -484,7 +488,7 @@ const CreatorMaterialsReadOnlyList = ({
   viewer: BookmarkViewer;
   onCurrentFolderChange?: (id: string | null) => void;
 }) => {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const { data: allMaterials = [], isLoading } = useProductMaterials(productId, { creatorOnly: true });
   const updateMaterial = useUpdateMaterial();
   const deleteMaterial = useDeleteMaterial();
@@ -504,19 +508,26 @@ const CreatorMaterialsReadOnlyList = ({
   // "home" → корень; иначе id папки из folderPath.
   const [dragOverCrumb, setDragOverCrumb] = useState<string | null>(null);
 
-  type SortMode = "newest" | "oldest" | "manual";
-  const SORT_STORAGE_KEY = "creator-materials-sort-mode";
-  const [sortMode, setSortMode] = useState<SortMode>(() => {
-    if (typeof window === "undefined") return "manual";
-    const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
-    if (saved === "newest" || saved === "oldest" || saved === "manual") return saved;
-    return "manual";
+  const queryClient = useQueryClient();
+  const sortKey = ["product-material-sort", productId];
+  const sortPreference = useQuery({
+    queryKey: sortKey,
+    enabled: section === "library" || section === "bookmarks",
+    queryFn: () => invokeApi<{ sortMode: MaterialSortMode }>("manage-materials", {
+      action: "product_sort", productId, ...creatorCreds(),
+    }),
   });
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(SORT_STORAGE_KEY, sortMode);
-    }
-  }, [sortMode]);
+  const saveSort = useMutation({
+    mutationFn: (sortMode: MaterialSortMode) => invokeApi<{ sortMode: MaterialSortMode }>("manage-materials", {
+      action: "product_sort", productId, sortMode, ...creatorCreds(),
+    }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(sortKey, data);
+      void queryClient.invalidateQueries({ queryKey: ["simple-materials"] });
+    },
+    onError: () => toast.error(t("materialsSortFailed")),
+  });
+  const sortMode = sortPreference.data?.sortMode ?? "manual";
 
   const q = query.trim().toLowerCase();
   const list = allMaterials as Mat[];
@@ -575,19 +586,13 @@ const CreatorMaterialsReadOnlyList = ({
     let base: Mat[];
     if (isBookmarksSection) {
       base = list.filter((m) => myBookmarkedIds.has(m.id));
-      if (q) base = base.filter((m) => m.title.toLowerCase().includes(q));
+      if (q) base = base.filter((m) => (m.title.trim() || m.content || "").toLowerCase().includes(q));
     } else if (q) {
-      base = list.filter((m) => m.title.toLowerCase().includes(q));
+      base = list.filter((m) => (m.title.trim() || m.content || "").toLowerCase().includes(q));
     } else {
       base = list.filter((m) => (m.parent_id ?? null) === currentFolderId);
     }
-    if (sortMode === "manual") return base;
-    const sorted = base.slice().sort((a, b) => {
-      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-      return sortMode === "newest" ? tb - ta : ta - tb;
-    });
-    return sorted;
+    return orderMaterials(base, sortMode);
   }, [list, q, currentFolderId, sortMode, isBookmarksSection, myBookmarkedIds]);
 
   const getIcon = (type: string) => {
@@ -784,16 +789,16 @@ const CreatorMaterialsReadOnlyList = ({
       return buildS3RedirectUrl(m.file_url, 'creator', undefined, action === 'download' ? m.title : undefined);
     }
     const path = parseStoragePath(m.file_url);
-    if (!path) return null;
-    return buildStorageRedirectUrl(path, action === 'download' ? m.title : undefined);
+    return path ? buildStorageRedirectUrl(path, action === 'download' ? m.title : undefined)
+      : /^https?:\/\//i.test(m.file_url) ? m.file_url : null;
   };
 
   const openMaterial = async (m: Mat) => {
     if (m.type === "link" && m.file_url) {
-      window.open(m.file_url, "_blank");
+      openLink(m.file_url);
       return;
     }
-    if (m.type === "file" && m.file_url) {
+    if (isMaterialFile(m.type) && m.file_url) {
       const vUrl = getFileUrl(m, 'view');
       if (vUrl) { window.open(vUrl, "_blank"); return; }
       if (isOfficeDocument(m.title) && isS3Path(m.file_url)) {
@@ -812,47 +817,20 @@ const CreatorMaterialsReadOnlyList = ({
   };
 
   const downloadFolder = async (folderId: string) => {
-    // Recursively gather every downloadable file under the folder.
-    const collectFiles = (parentId: string, acc: Mat[]): Mat[] => {
-      for (const m of list) {
-        if ((m.parent_id ?? null) !== parentId) continue;
-        if (m.type === "folder") collectFiles(m.id, acc);
-        else if (m.type === "file" && m.file_url && m.allow_download !== false) acc.push(m);
-      }
-      return acc;
-    };
-    const files = collectFiles(folderId, []);
-    if (files.length === 0) {
-      toast.info(language === "kk" ? "Қалтада жүктелетін файлдар жоқ" : "В папке нет файлов для скачивания");
+    const urls = downloadMaterialFiles(list, folderId, (material) => getFileUrl(material, 'download'));
+    if (!urls.length) {
+      toast.info(t("materialsNothingToDownload"));
       return;
     }
-    toast.success(
-      language === "kk"
-        ? `${files.length} файл жүктелуде...`
-        : `Скачивание ${files.length} файлов...`
-    );
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i];
-      const url = getFileUrl(f, 'download');
-      if (!url) continue;
-      const a = document.createElement("a");
-      a.href = url;
-      a.rel = "noopener";
-      a.download = f.title || "";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Stagger so the browser doesn't drop concurrent downloads.
-      await new Promise((r) => setTimeout(r, 350));
-    }
+    await startMaterialDownloads(urls);
   };
 
-  const startRename = (m: Mat) => { setRenamingId(m.id); setRenameValue(m.title); };
+  const startRename = (m: Mat) => { setRenamingId(m.id); setRenameValue(m.title.trim()); };
   const cancelRename = () => { setRenamingId(null); setRenameValue(""); };
   const submitRename = async () => {
     if (!renamingId) return;
     const newTitle = renameValue.trim();
-    if (!newTitle) return;
+    if (!newTitle && list.find(material => material.id === renamingId)?.type !== "text") return;
     try {
       await updateMaterial.mutateAsync({ id: renamingId, productId, title: newTitle });
       toast.success(language === "kk" ? "Сақталды" : "Сохранено");
@@ -920,11 +898,15 @@ const CreatorMaterialsReadOnlyList = ({
           <MaterialsSearchBar value={query} onChange={setQuery} resultCount={filtered.length} />
         </div>
         {!isBookmarksSection && (
-        <Select value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
+        <Select
+          value={sortMode}
+          disabled={sortPreference.isFetching || saveSort.isPending}
+          onValueChange={(value) => saveSort.mutate(value as MaterialSortMode)}
+        >
           {/* On phones the trigger shrinks to icon + arrow; the list it opens is unchanged. */}
           <SelectTrigger
             className="h-9 w-auto flex-shrink-0 gap-1.5 px-2 sm:min-w-[160px] sm:gap-2 sm:px-3"
-            aria-label={language === "kk" ? "Сұрыптау" : "Сортировка"}
+            aria-label={t("materialsSort")}
           >
             <ArrowUpDown className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
             <div className="hidden min-w-0 truncate sm:block">
@@ -932,9 +914,9 @@ const CreatorMaterialsReadOnlyList = ({
             </div>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="newest">{language === "kk" ? "Алдымен жаңалары" : "Сначала новые"}</SelectItem>
-            <SelectItem value="oldest">{language === "kk" ? "Алдымен ескілері" : "Сначала старые"}</SelectItem>
-            <SelectItem value="manual">{language === "kk" ? "Қолмен" : "Вручную"}</SelectItem>
+            <SelectItem value="newest">{t("sortNewest")}</SelectItem>
+            <SelectItem value="oldest">{t("materialsSortOldest")}</SelectItem>
+            <SelectItem value="manual">{t("materialsSortManual")}</SelectItem>
           </SelectContent>
         </Select>
         )}
@@ -1020,7 +1002,6 @@ const CreatorMaterialsReadOnlyList = ({
           renameValue={renameValue}
           setRenameValue={setRenameValue}
           startRename={startRename}
-          cancelRename={cancelRename}
           submitRename={submitRename}
           isSavingRename={updateMaterial.isPending}
           onDelete={(mat) => setDeletingMat(mat)}
@@ -1048,24 +1029,18 @@ const CreatorMaterialsReadOnlyList = ({
         />
       )}
 
-      <AlertDialog open={!!deletingMat} onOpenChange={(o) => !o && setDeletingMat(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{language === "kk" ? "Жою керек пе?" : "Удалить?"}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {language === "kk"
-                ? `"${deletingMat?.title}" жойылсын ба? Бұл әрекетті болдырмау мүмкін емес.`
-                : `Удалить "${deletingMat?.title}"? Это действие нельзя отменить.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} className="bg-destructive hover:bg-destructive/90">
+      <Dialog open={!!deletingMat} onOpenChange={(open) => !open && setDeletingMat(null)}>
+        <DialogContent hideCloseButton className="max-w-md">
+          <DialogTitle className="font-normal">
+            {language === "kk" ? "Жойылған материал себетке жіберіледі" : "После удаления, материал отправиться в корзину"}
+          </DialogTitle>
+          <div className="flex justify-end">
+            <Button variant="destructive" onClick={confirmDelete}>
               {language === "kk" ? "Жою" : "Удалить"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
@@ -1079,7 +1054,6 @@ const MaterialNode = ({
   renameValue,
   setRenameValue,
   startRename,
-  cancelRename,
   submitRename,
   isSavingRename,
   onDelete,
@@ -1113,7 +1087,6 @@ const MaterialNode = ({
   renameValue: string;
   setRenameValue: (v: string) => void;
   startRename: (m: Mat) => void;
-  cancelRename: () => void;
   submitRename: () => void;
   isSavingRename: boolean;
   onDelete: (m: Mat) => void;
@@ -1142,8 +1115,13 @@ const MaterialNode = ({
   const isFolder = material.type === "folder";
   const isRenaming = renamingId === material.id;
   const [dialogOpen, setDialogOpen] = useState(false);
-  const downloadUrl = material.type === "file" && material.file_url && material.allow_download !== false
-    ? getFileUrl(material, 'download') : null;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const clickTimer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  const title = materialCardTitle(material);
+  const canDownload = isDownloadableMaterial(material);
+  const downloadUrl = canDownload ? getFileUrl(material, 'download') : null;
+  const copyValue = material.type === "text" ? material.content : material.file_url;
   const isActiveTarget = !!(dragOverId === material.id && draggingId && draggingId !== material.id);
   const positionIsNoop = isActiveTarget && dropPosition
     ? isNoop(draggingId!, material.id, dropPosition)
@@ -1161,7 +1139,7 @@ const MaterialNode = ({
   const handleCardClick = () => {
     if (isRenaming) return;
     if (isFolder && !flat) { onOpenFolder(material.id); return; }
-    if (material.type === "link" && material.file_url) { window.open(material.file_url, "_blank", "noopener,noreferrer"); return; }
+    if (material.type === "link" && material.file_url) { openLink(material.file_url); return; }
     if (material.type === "text") { setDialogOpen(true); return; }
     if (!isFolder) onOpen(material);
   };
@@ -1188,12 +1166,27 @@ const MaterialNode = ({
 
   return (
     <div>
-      <ContextMenu>
+      <ContextMenu onOpenChange={open => {
+        window.clearTimeout(clickTimer.current);
+        setMenuOpen(open);
+      }}>
         <ContextMenuTrigger asChild disabled={isRenaming}>
         <Card
         data-material-card="true"
-        className={`${!isRenaming ? "cursor-pointer hover:bg-muted/70 transition-colors" : ""} ${showInsideRing ? "ring-2 ring-primary" : ""} ${draggingId === material.id ? "opacity-50" : ""}`}
-        onClick={handleCardClick}
+        className={`${!isRenaming ? "cursor-pointer hover:bg-muted/70 transition-colors" : ""} ${menuOpen ? "bg-muted" : ""} ${showInsideRing ? "ring-2 ring-primary" : ""} ${draggingId === material.id ? "opacity-50" : ""}`}
+        onClick={event => {
+          if (isRenaming || menuOpen) return;
+          window.clearTimeout(clickTimer.current);
+          if (event.detail === 0) handleCardClick();
+          else if (event.detail === 1) clickTimer.current = window.setTimeout(handleCardClick, 350);
+        }}
+        onDoubleClick={event => {
+          if (isRenaming || menuOpen) return;
+          window.clearTimeout(clickTimer.current);
+          event.currentTarget.dispatchEvent(new MouseEvent("contextmenu", {
+            bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY,
+          }));
+        }}
         draggable={!isRenaming && !flat}
         onDragStart={(e) => {
           e.stopPropagation();
@@ -1272,28 +1265,25 @@ const MaterialNode = ({
                 autoFocus
                 className="h-8 text-sm flex-1 min-w-0"
               />
-              <Button type="submit" size="icon" variant="ghost" className="h-8 w-8 min-h-0 flex-shrink-0" disabled={isSavingRename}>
+              <Button type="submit" size="icon" variant="ghost" className="h-8 w-8 min-h-0 flex-shrink-0 hover:bg-primary/15 hover:text-primary" aria-label="Сохранить название" disabled={isSavingRename}>
                 {isSavingRename ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-              </Button>
-              <Button type="button" size="icon" variant="ghost" className="h-8 w-8 min-h-0 flex-shrink-0" onClick={cancelRename}>
-                <X className="w-4 h-4" />
               </Button>
             </form>
           ) : (
             <>
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-sm truncate" title={material.title}>{material.title}</p>
+                <p className="font-medium text-sm truncate" title={title}>{title}</p>
               </div>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 min-h-0 shrink-0 text-muted-foreground"
+                className={materialActionClass}
                 title={language === "kk" ? "Атын өзгерту" : "Переименовать"}
                 onClick={(e) => { e.stopPropagation(); startRename(material); }}
               >
                 <Pencil className="w-3 h-3" />
               </Button>
-              <div className="grid w-[100px] shrink-0 grid-cols-3 items-center gap-0.5 sm:flex sm:w-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="grid w-[100px] shrink-0 grid-cols-3 items-center gap-0.5 sm:flex sm:w-auto [&_button:hover]:bg-primary/15 [&_button:hover]:text-primary [&_a:hover]:bg-primary/15 [&_a:hover]:text-primary [&_button:hover_svg]:text-primary" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                 <BookmarkStars
                   viewerType={viewerType}
                   state={bookmarkState}
@@ -1304,7 +1294,7 @@ const MaterialNode = ({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 min-h-0"
+                    className={materialActionClass}
                     title={language === "kk" ? "Барлық файлдарды жүктеу" : "Скачать все файлы"}
                     onClick={(e) => { e.stopPropagation(); onDownloadFolder(material.id); }}
                   >
@@ -1314,29 +1304,35 @@ const MaterialNode = ({
                 {downloadUrl && (
                   <a
                     href={downloadUrl}
-                    className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-8 w-8"
+                    className={materialActionClass}
+                    download
                     title={language === "kk" ? "Жүктеу" : "Скачать"}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Download className="w-4 h-4" />
                   </a>
                 )}
-                {(material.type === "link" && material.file_url || material.type === "text") && (
+                {!isFolder && !canDownload && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 min-h-0"
+                    className={materialActionClass}
                     title={material.type === "text" ? (language === "kk" ? "Мәтінді көшіру" : "Скопировать текст") : (language === "kk" ? "Сілтемені көшіру" : "Скопировать ссылку")}
-                    onClick={(e) => { e.stopPropagation(); copyToClipboard((material.type === "text" ? material.content : material.file_url) || ""); }}
+                    disabled={!copyValue}
+                    onClick={(e) => { e.stopPropagation(); void copyToClipboard(copyValue ?? ""); }}
                   >
                     <Copy className="w-4 h-4" />
                   </Button>
                 )}
-                {!isFolder && !downloadUrl && material.type !== "link" && material.type !== "text" && <span className="sm:hidden" />}
+                {canDownload && !downloadUrl && (
+                  <Button variant="ghost" size="icon" className={materialActionClass} disabled title={language === "kk" ? "Жүктеу" : "Скачать"}>
+                    <Download className="h-4 w-4" />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 min-h-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  className="h-8 w-8 min-h-0 text-destructive"
                   title={language === "kk" ? "Жою" : "Удалить"}
                   onClick={() => onDelete(material)}
                 >
@@ -1348,7 +1344,7 @@ const MaterialNode = ({
         </CardContent>
         </Card>
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
+        <ContextMenuContent className="w-max min-w-64 whitespace-nowrap">
           <ContextMenuItem onSelect={() => startRename(material)}>
             <Pencil className="w-4 h-4 mr-2" />
             {language === "kk" ? "Атын өзгерту" : "Переименовать"}
@@ -1401,7 +1397,7 @@ const MaterialNode = ({
           )}
           {material.type === "link" && material.file_url && (
             <>
-              <ContextMenuItem onSelect={() => window.open(material.file_url || "", "_blank", "noopener,noreferrer")}>
+              <ContextMenuItem onSelect={() => openLink(material.file_url)}>
                 <ExternalLink className="w-4 h-4 mr-2" />
                 {language === "kk" ? "Ашу" : "Открыть"}
               </ContextMenuItem>
@@ -1422,28 +1418,7 @@ const MaterialNode = ({
         </ContextMenuContent>
       </ContextMenu>
       {material.type === "text" && (
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent hideCloseButton className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle className="break-words">{material.title}</DialogTitle>
-            </DialogHeader>
-            <div className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">
-              {material.content}
-            </div>
-            <div className="flex justify-end pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5 h-7 px-2 text-xs"
-                onClick={() => copyToClipboard(material.content || "")}
-              >
-                <Copy className="w-3 h-3" />
-                {language === "kk" ? "Көшіру" : "Скопировать"}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+        <TextMaterialDialog material={dialogOpen ? material : null} onClose={() => setDialogOpen(false)} />
       )}
     </div>
   );
@@ -1550,7 +1525,7 @@ const CreatorTrashList = ({
           <Button
             size="sm"
             variant="outline"
-            className="text-destructive hover:text-destructive"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
             onClick={() => setConfirmEmpty(true)}
           >
             <Trash2 className="w-4 h-4 mr-1" />
@@ -1623,7 +1598,7 @@ const CreatorTrashList = ({
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="text-destructive hover:text-destructive"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
                       title={language === "kk" ? "Мәңгілікке жою" : "Удалить навсегда"}
                       onClick={() => setConfirmDelete({ id: m.id, title: m.title, file_url: m.file_url ?? null })}
                     >
@@ -1652,7 +1627,7 @@ const CreatorTrashList = ({
           <AlertDialogFooter>
             <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/85 active:bg-destructive/15 active:text-destructive"
               onClick={() => {
                 emptyTrash.mutate(
                   { productId },
@@ -1687,7 +1662,7 @@ const CreatorTrashList = ({
           <AlertDialogFooter>
             <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/85 active:bg-destructive/15 active:text-destructive"
               onClick={() => {
                 if (!confirmDelete) return;
                 permanentDelete.mutate(

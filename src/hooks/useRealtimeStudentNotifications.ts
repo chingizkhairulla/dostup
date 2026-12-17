@@ -220,6 +220,8 @@ export const useRealtimeStudentNotifications = (
           const reschedule = payload.new as any;
           
           if (reschedule.simple_user_id !== userId) return;
+          // The student moved it themselves: nothing to tell them.
+          if (reschedule.rescheduled_by === "student") return;
 
           playCancellationSound();
 

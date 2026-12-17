@@ -7,6 +7,7 @@ import type { Announcement } from "@/hooks/useAnnouncements";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatFileSize } from "@/lib/announcementHtml";
 import { cn } from "@/lib/utils";
+import { safeHref } from "@/lib/safeLink";
 import { parseAnnouncement, type ParsedAnnouncement } from "./parseAnnouncement";
 
 interface FeedProps {
@@ -141,7 +142,7 @@ const AnnouncementBubble = ({
         {parsed.files.map((file, i) => (
           <a
             key={`${file.url}-${i}`}
-            href={file.url}
+            href={safeHref(file.url)}
             target="_blank"
             rel="noopener noreferrer"
             className="flex min-w-0 items-center gap-3 rounded-xl bg-muted/60 px-3 py-2 transition-colors hover:bg-muted focus-ring"

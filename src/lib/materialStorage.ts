@@ -5,6 +5,9 @@ export interface MaterialStorageItem {
   file_size?: number | null;
 }
 
+export const isMaterialFile = (type: string): boolean =>
+  type === "file" || type === "image" || type === "video";
+
 export const formatMaterialBytes = (bytes?: number | null): string => {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) {
     return "—";

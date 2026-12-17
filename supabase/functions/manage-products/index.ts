@@ -1,4 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { hasAllowedProductLinks } from '../_shared/links.ts'
 import {
   CHECKOUT_COLUMNS,
   CREATOR_PRODUCT_COLUMNS,
@@ -11,7 +12,9 @@ import {
   forbidden,
 } from '../_shared/session.ts'
 import { latestSubmissionsForPurchases, recordVerificationEvent } from '../_shared/purchase.ts'
-import { subscriptionGrantsAccess } from '../_shared/subscription.ts'
+import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
+import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -23,11 +26,6 @@ Deno.serve(async (req) => {
     const caller = await resolveCaller(supabase, body)
     if (!caller) return unauthorized()
 
-    const requireCreator = () => {
-      if (caller.kind !== 'creator') return forbidden()
-      return null
-    }
-
     if (action === 'list') {
       if (caller.kind === 'creator') {
         const { data, error } = await supabase
@@ -36,13 +34,13 @@ Deno.serve(async (req) => {
           .eq('creator_account_id', caller.accountId)
           .order('created_at', { ascending: false })
         if (error) return json({ error: error.message }, 500)
-        return json({ products: data ?? [] })
+        return json({ products: await fillLinkedPaymentDetails(supabase, data ?? []) })
       }
       if (caller.role === 'teacher') {
         const { data: rows } = await supabase
           .from('product_teachers')
           .select('*, product:products(*)')
-          .ilike('teacher_name', caller.name)
+          .ilike('teacher_name', escapeIlike(caller.name))
         return json({ products: (rows ?? []).map((r: { product: unknown }) => r.product).filter(Boolean) })
       }
       return forbidden()
@@ -54,17 +52,18 @@ Deno.serve(async (req) => {
       const { data } = await supabase.from('products').select(CHECKOUT_COLUMNS).eq('id', id).maybeSingle()
       if (!data) return json({ error: 'Not found' }, 404)
       if (caller.kind === 'creator' && data.creator_account_id !== caller.accountId) return forbidden()
-      return json({ product: data })
+      const [product] = await fillLinkedPaymentDetails(supabase, [data])
+      return json({ product })
     }
 
     if (action === 'create') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const product = body.product && typeof body.product === 'object' ? body.product as Record<string, unknown> : null
       if (!product?.title) return json({ error: 'Missing title' }, 400)
       if (!product.category_id || !product.subcategory_id) {
         return json({ error: 'Missing category' }, 400)
       }
+      if (!hasAllowedProductLinks(product)) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase
         .from('products')
         .insert({
@@ -107,11 +106,11 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'update') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const id = String(body.id || '')
       const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
       if (!id || !updates) return json({ error: 'Bad input' }, 400)
+      if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
       delete updates.id
       delete updates.creator_account_id
@@ -122,8 +121,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'delete') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const id = String(body.id || body.productId || '')
       if (!id) return json({ error: 'Missing id' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
@@ -148,8 +146,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'list_creator_teachers') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const ids = await creatorProductIds(supabase, caller.accountId)
       if (!ids.length) return json({ teachers: [] })
       const { data, error } = await supabase
@@ -162,8 +159,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'add_teacher') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const productId = String(body.productId || '')
       const teacherName = String(body.teacherName || '').trim()
       if (!productId || !teacherName) return json({ error: 'Bad input' }, 400)
@@ -181,8 +177,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'remove_teacher') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const teacherId = String(body.teacherId || '')
       if (!teacherId) return json({ error: 'Missing teacherId' }, 400)
       const { data: row } = await supabase.from('product_teachers').select('product_id').eq('id', teacherId).maybeSingle()
@@ -194,8 +189,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'list_purchases') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const ids = await creatorProductIds(supabase, caller.accountId)
       if (!ids.length) return json({ purchases: [] })
       const { data, error } = await supabase
@@ -209,10 +203,16 @@ Deno.serve(async (req) => {
       const { data: users } = simpleIds.length
         ? await supabase.from('simple_users').select('id, name, phone').in('id', simpleIds)
         : { data: [] as { id: string; name: string; phone: string | null }[] }
-      let profiles: { id: string; display_name: string | null }[] = []
+      let profiles: { id: string; display_name: string | null; auth_user_id: string | null }[] = []
       if (profileIds.length) {
-        const profileRes = await supabase.from('profiles').select('id, display_name').in('id', profileIds)
+        const profileRes = await supabase.from('profiles').select('id, display_name, auth_user_id').in('id', profileIds)
         if (!profileRes.error) profiles = profileRes.data ?? []
+      }
+      const authIds = [...new Set(profiles.map((p) => p.auth_user_id).filter(Boolean))] as string[]
+      const nicknameByAuth = new Map<string, string>()
+      if (authIds.length) {
+        const { data: nicks } = await supabase.from('nicknames').select('auth_user_id, nickname').in('auth_user_id', authIds)
+        for (const n of nicks ?? []) nicknameByAuth.set(n.auth_user_id, n.nickname)
       }
       const userMap = new Map((users ?? []).map((u) => [u.id, u]))
       const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]))
@@ -257,7 +257,12 @@ Deno.serve(async (req) => {
           return {
             ...p,
             user: simple || (profile
-              ? { id: profile.id, name: profile.display_name || 'Buyer', phone: '' }
+              ? {
+                id: profile.id,
+                name: profile.display_name || '',
+                phone: '',
+                nickname: (profile.auth_user_id && nicknameByAuth.get(profile.auth_user_id)) || null,
+              }
               : null),
             latest_submission: submissions.get(p.id) || null,
             receipts: receiptsByPurchase.get(p.id) ?? [],
@@ -270,8 +275,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'update_purchase') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const purchaseId = String(body.purchaseId || '')
       const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
       if (!purchaseId || !updates) return json({ error: 'Bad input' }, 400)
@@ -333,8 +337,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'set_purchase_access') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const purchaseId = String(body.purchaseId || '')
       const mode = String(body.mode || '')
       if (!purchaseId || !['forever', 'until', 'revoke'].includes(mode)) return json({ error: 'Bad input' }, 400)
@@ -396,8 +399,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'list_subscriptions') {
-      const denied = requireCreator()
-      if (denied) return denied
+      if (caller.kind !== 'creator') return forbidden()
       const ids = await creatorProductIds(supabase, caller.accountId)
       if (!ids.length) return json({ subscriptions: [], counts: {} })
 
@@ -431,7 +433,7 @@ Deno.serve(async (req) => {
         billing_period: string
         price: number
       }) => {
-        if (subscriptionGrantsAccess(sub as { status: string; current_period_end: string })) {
+        if (subscriptionGrantsAccess(sub as Pick<SubscriptionRow, "status" | "current_period_end">)) {
           counts[sub.product_id] = (counts[sub.product_id] ?? 0) + 1
         }
         const profile = profileMap.get(sub.buyer_profile_id)

@@ -106,7 +106,7 @@ export function ProfileAccountRows({
       disabled={!!creatingType}
       className={cn(
         "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground disabled:opacity-60",
-        !expanded && "justify-center px-0",
+        !expanded && "px-2",
       )}
     >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-dashed border-border/80">
@@ -145,7 +145,7 @@ export function ProfileAccountRows({
           active
             ? "bg-muted text-foreground"
             : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-          !expanded && "justify-center px-0",
+          !expanded && "px-2",
         )}
       >
         {active && (
@@ -186,7 +186,7 @@ export function ProfileAccountRows({
 
   const bottomRowClass = cn(
     "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground",
-    !expanded && "justify-center px-0",
+    !expanded && "px-2",
   );
 
   return (

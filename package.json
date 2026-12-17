@@ -16,7 +16,7 @@
     "seed:demo:clean": "tsx scripts/seed-demo.ts --clean",
     "seed:preview": "tsx scripts/manage-preview-data.ts",
     "clean:preview": "tsx scripts/manage-preview-data.ts --clean",
-    "test:node": "tsx --test src/lib/announcementHtml.test.ts src/lib/materialStorage.test.ts src/lib/navOrder.test.ts src/lib/paymentEditor.test.ts src/lib/paymentFormat.test.ts src/lib/paymentMethods.test.ts src/components/creator/buyerAccess.test.ts"
+    "test:node": "node --import tsx --test src/lib/announcementHtml.test.ts src/lib/materialAddDraft.test.ts src/lib/materialDraft.test.ts src/lib/materialStorage.test.ts src/lib/navOrder.test.ts src/lib/paymentEditor.test.ts src/lib/paymentFormat.test.ts src/lib/paymentMethods.test.ts src/lib/purchasePayment.test.ts src/lib/timeSlots.test.ts src/components/creator/buyerAccess.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

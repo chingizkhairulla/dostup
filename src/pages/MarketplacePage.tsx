@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Loader2, Search } from "lucide-react";
+import { ArrowRight, Loader2, PackageSearch, Search } from "lucide-react";
+import ShowMoreButton from "@/components/marketplace/ShowMoreButton";
 import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
 import CategoryMenu from "@/components/marketplace/CategoryMenu";
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import PublicContainer from "@/components/marketplace/PublicContainer";
 import CatalogSectionHeader from "@/components/marketplace/CatalogSectionHeader";
+import EmptyState from "@/components/ui/empty-state";
 import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
 import PublicFooter from "@/components/layout/PublicFooter";
@@ -22,7 +24,7 @@ import {
   usePagedCatalog,
   type CatalogSort,
 } from "@/hooks/useCatalogSearch";
-import { categoryLabel, visibleTaxonomy } from "@/lib/catalog";
+import { categoryLabel } from "@/lib/catalog";
 import { profileHomePath } from "@/lib/creatorAuth";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +48,8 @@ const MarketplacePage = () => {
   }, [query]);
 
   const taxonomy = useCatalogTaxonomy();
-  const categories = visibleTaxonomy(taxonomy.data ?? []);
+  // Every category and subcategory shows, even before it has products.
+  const categories = taxonomy.data ?? [];
 
   // Three views: the rails (nothing chosen), one list for a chosen category, search results.
   const isSearch = Boolean(debouncedQuery);
@@ -67,8 +70,8 @@ const MarketplacePage = () => {
   const pageSize = isMobile ? 8 : 16;
   const newProducts = useNewProducts(showRails);
   const topRatedProducts = useTopRatedProducts(showRails);
-  // «Все продукты»: from the first published product to the latest, a rail's worth at first.
-  const allProducts = usePagedCatalog({ sort: "oldest" }, showRails, railSize, pageSize);
+  // «Все продукты»: from the first published product to the latest; the rest is on /all.
+  const allProducts = useCatalogSearch({ sort: "oldest" }, showRails, railSize);
   // A chosen category: newest first, with no rail titles.
   const categoryProducts = usePagedCatalog(
     { categorySlug, subcategorySlug, sort: "newest" },
@@ -81,8 +84,8 @@ const MarketplacePage = () => {
 
   const visibleNewProducts = (newProducts.data ?? []).slice(0, railSize);
   const visibleTopRatedProducts = (topRatedProducts.data ?? []).slice(0, railSize);
-  const allProductsList = allProducts.data?.pages.flat() ?? [];
-  const categoryProductsList = categoryProducts.data?.pages.flat() ?? [];
+  const allProductsList = allProducts.data ?? [];
+  const categoryProductsList = categoryProducts.data ?? [];
 
   const products = search.data ?? [];
   const loading = showRails
@@ -117,26 +120,13 @@ const MarketplacePage = () => {
     </Link>
   );
 
-  const showMore = (list: typeof allProducts) =>
-    list.hasNextPage ? (
-      <div className="mt-8 flex justify-center">
-        <button
-          type="button"
-          disabled={list.isFetchingNextPage}
-          onClick={() => void list.fetchNextPage()}
-          className="inline-flex h-11 items-center gap-2 rounded-full border border-[#E3E5E8] bg-white px-6 text-[15px] font-medium text-[#1F2328] transition-colors hover:border-[#FF6B00]/30 hover:bg-[#FF6B00]/10 active:bg-[#FF6B00] active:text-white focus-ring disabled:opacity-60"
-        >
-          {list.isFetchingNextPage && <Loader2 className="h-4 w-4 animate-spin" />}
-          {t("showMore")}
-        </button>
-      </div>
-    ) : null;
-
   const emptyCatalog = (
-    <div className="rounded-2xl border border-border px-6 py-16 text-center">
-      <p className="text-lg font-medium text-foreground">{t("catalogEmpty")}</p>
-      <p className="public-meta mt-2">{t("catalogEmptyHint")}</p>
-    </div>
+    <EmptyState
+      icon={PackageSearch}
+      title={t("catalogEmpty")}
+      hint={t("catalogEmptyHint")}
+      className="rounded-2xl border border-border py-16"
+    />
   );
 
   // Sellers have their own home; checked after the hooks so they always run in the same order.
@@ -182,12 +172,13 @@ const MarketplacePage = () => {
                     aria-pressed={active}
                     onClick={() => selectCategory(category.slug)}
                     className={cn(
-                      "inline-flex h-11 items-center rounded-full border px-6 text-[15px] font-medium focus-ring",
+                      "inline-flex h-11 items-center gap-2 rounded-full border px-6 text-[15px] font-medium transition-colors focus-ring",
                       active
                         ? "border-[#FF6B00]/30 bg-[#FF6B00]/10 text-[#1F2328]"
                         : "border-[#E3E5E8] bg-white text-[#1F2328] hover:border-[#D0D3D8]",
                     )}
                   >
+                    {category.emoji && <span aria-hidden>{category.emoji}</span>}
                     {categoryLabel(category, language)}
                   </button>
                 );
@@ -228,9 +219,11 @@ const MarketplacePage = () => {
 
                 {allProductsList.length > 0 ? (
                   <div>
-                    <CatalogSectionHeader title={t("allCatalogProducts")} />
+                    <CatalogSectionHeader
+                      title={t("allCatalogProducts")}
+                      action={seeAllLink("/all", t("allProductsSeeAll"))}
+                    />
                     <CatalogGrid products={allProductsList} />
-                    {showMore(allProducts)}
                   </div>
                 ) : (
                   emptyCatalog
@@ -261,11 +254,11 @@ const MarketplacePage = () => {
               </div>
             ) : isCategory ? (
               categoryProductsList.length === 0 ? (
-                emptyCatalog
+                <p className="py-16 text-center text-lg font-medium text-foreground">{t("noProducts")}</p>
               ) : (
                 <>
                   <CatalogGrid products={categoryProductsList} />
-                  {showMore(categoryProducts)}
+                  <ShowMoreButton list={categoryProducts} />
                 </>
               )
             ) : products.length === 0 ? (

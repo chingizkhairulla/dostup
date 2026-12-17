@@ -10,6 +10,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { ArrowLeft, Lock, Loader2, ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPriceTenge } from "@/lib/catalog";
+import { openLink } from "@/lib/safeLink";
 import { toast } from "sonner";
 import heroBackground from "@/assets/hero-background.jpg";
 
@@ -26,7 +27,7 @@ const CheckoutPage = () => {
     if (!product?.kaspi_link) return;
     
     // Open Kaspi link in new tab
-    window.open(product.kaspi_link, "_blank");
+    openLink(product.kaspi_link);
   };
 
   const handleContinueAfterPayment = async (e: React.FormEvent) => {

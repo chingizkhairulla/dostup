@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft, LayoutGrid } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -70,10 +70,11 @@ const CategoryMenu = ({ categories, onSelect }: CategoryMenuProps) => {
           type="button"
           aria-expanded={open}
           aria-haspopup="true"
+          aria-label={t("allCategories")}
           onClick={() => setOpen(true)}
           className={TRIGGER_CLASS}
         >
-          {t("allCategories")}
+          <LayoutGrid className="h-5 w-5 text-[#6B7280]" aria-hidden />
           <ChevronDown className="h-4 w-4 text-[#6B7280]" aria-hidden />
         </button>
         <Sheet open={open} onOpenChange={setOpen}>

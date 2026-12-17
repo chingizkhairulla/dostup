@@ -24,6 +24,9 @@ export interface Product {
   telegram_link: string | null;
   faq: Array<{ question: string; answer: string }> | null;
   kaspi_phone: string | null;
+  kaspi_card?: string | null;
+  bank?: string | null;
+  bank_name?: string | null;
   access_duration_days: number | null;
   is_paused?: boolean;
   paused_message?: string | null;
