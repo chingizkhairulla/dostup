@@ -2,6 +2,7 @@ import { checkSignals } from '../_shared/moderation.ts'
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
+  escapeIlike,
   findOrCreateProfile,
   issueAppSession,
   issueOnboardingSession,
@@ -14,6 +15,7 @@ import {
   publicProfiles,
   type ProfileRow,
 } from '../_shared/profiles.ts'
+import { getServiceKey } from '../_shared/keys.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -39,7 +41,7 @@ serve(async (req) => {
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+      getServiceKey(),
     )
 
     if (!(await checkSignals(supabase, req, body))) return new Response(JSON.stringify({ valid: false }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
@@ -141,7 +143,7 @@ serve(async (req) => {
         const { data: acc } = await supabase
           .from('creator_accounts')
           .select('profile_id, auth_user_id, display_name, account_type')
-          .ilike('login', session.creator_name)
+          .ilike('login', escapeIlike(session.creator_name))
           .maybeSingle()
         if (acc?.profile_id) {
           profileId = acc.profile_id

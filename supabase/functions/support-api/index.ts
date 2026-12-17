@@ -2,6 +2,7 @@ import { supportIdentity, REPORT_REASONS, checkSignals } from '../_shared/modera
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { ATTACHMENT_LABEL, sanitizeChatAttachments, withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
+import { getServiceKey } from '../_shared/keys.ts'
 
 // Фоновая задача Supabase продолжает работать после закрытия чата.
 declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void }
@@ -17,13 +18,14 @@ function json(body: unknown, status = 200) {
 async function notifyModerators(title: string, bodyText: string, data?: Record<string, string>) {
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    const serviceRoleKey = getServiceKey()
     if (!supabaseUrl || !serviceRoleKey) return
     await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
       },
       body: JSON.stringify({
         targetRole: 'moderator',
@@ -43,7 +45,7 @@ serve(async (req) => {
   const action = body?.action === 'report_seller' ? 'report_account' : body?.action
   const isReport = action === 'report_product' || action === 'report_account'
   try {
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, getServiceKey())
 
     if (!(await checkSignals(supabase, req, body))) return json({ error: 'Аккаунт заблокирован' }, 403)
     if (isReport) {
@@ -152,7 +154,11 @@ serve(async (req) => {
       await notifyModerators(
         `Новое сообщение: ${senderName}`,
         preview.slice(0, 120),
-        { type: 'moderator_support', threadId: thread.id }
+        {
+          type: 'moderator_support',
+          threadId: thread.id,
+          url: `/moderator?section=support&thread=${thread.id}`,
+        }
       )
 
       return json({ success: true })

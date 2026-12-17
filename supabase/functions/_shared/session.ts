@@ -1,6 +1,8 @@
+import { getServiceKey } from './keys.ts'
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { json } from './http.ts'
 import { buyerHasProductAccess } from './subscription.ts'
+import { escapeIlike } from './profiles.ts'
 
 export function serviceClient(): SupabaseClient {
   const customFetch: typeof fetch = async (input, init) => {
@@ -32,7 +34,7 @@ export function serviceClient(): SupabaseClient {
 
   return createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    getServiceKey(),
     {
       global: {
         fetch: customFetch,
@@ -81,7 +83,7 @@ export async function resolveCreator(
   const { data: account } = await supabase
     .from('creator_accounts')
     .select('id, login, is_blocked')
-    .ilike('login', creatorName)
+    .ilike('login', escapeIlike(creatorName))
     .maybeSingle()
   if (!account || account.is_blocked) return null
 
@@ -114,7 +116,7 @@ export async function resolveUser(
   const { data: teacherRow } = await supabase
     .from('product_teachers')
     .select('id')
-    .ilike('teacher_name', name)
+    .ilike('teacher_name', escapeIlike(name))
     .limit(1)
     .maybeSingle()
   if (teacherRow) {
@@ -179,7 +181,7 @@ export async function teacherAssignedToProduct(
     .from('product_teachers')
     .select('id')
     .eq('product_id', productId)
-    .ilike('teacher_name', teacherName)
+    .ilike('teacher_name', escapeIlike(teacherName))
     .maybeSingle()
   return !!data
 }

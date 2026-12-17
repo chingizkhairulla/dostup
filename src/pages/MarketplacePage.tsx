@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
-import { ArrowRight, Loader2, Search } from "lucide-react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { ArrowRight, Loader2, PackageSearch, Search } from "lucide-react";
+import ShowMoreButton from "@/components/marketplace/ShowMoreButton";
 import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
 import CategoryMenu from "@/components/marketplace/CategoryMenu";
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import PublicContainer from "@/components/marketplace/PublicContainer";
 import CatalogSectionHeader from "@/components/marketplace/CatalogSectionHeader";
+import EmptyState from "@/components/ui/empty-state";
 import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
 import PublicFooter from "@/components/layout/PublicFooter";
@@ -19,9 +21,10 @@ import {
   useCatalogTaxonomy,
   useNewProducts,
   useTopRatedProducts,
+  usePagedCatalog,
   type CatalogSort,
 } from "@/hooks/useCatalogSearch";
-import { categoryLabel, visibleTaxonomy } from "@/lib/catalog";
+import { categoryLabel } from "@/lib/catalog";
 import { profileHomePath } from "@/lib/creatorAuth";
 import { cn } from "@/lib/utils";
 
@@ -31,13 +34,12 @@ const MarketplacePage = () => {
   const { status, profileType, sessionToken } = useSimpleAuth();
   const signedIn = status === "authenticated" && Boolean(sessionToken && profileType);
 
-  if (signedIn && profileType !== "buyer") {
-    return <Navigate to={profileHomePath(profileType)} replace />;
-  }
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [categorySlug, setCategorySlug] = useState("");
-  const [subcategorySlug, setSubcategorySlug] = useState("");
+  // The chosen category lives in the address, so «Смотреть все» and «Назад» come back to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const categorySlug = searchParams.get("category") ?? "";
+  const subcategorySlug = searchParams.get("subcategory") ?? "";
   const sort: CatalogSort = "newest";
 
   useEffect(() => {
@@ -46,9 +48,13 @@ const MarketplacePage = () => {
   }, [query]);
 
   const taxonomy = useCatalogTaxonomy();
-  const categories = visibleTaxonomy(taxonomy.data ?? []);
+  // Every category and subcategory shows, even before it has products.
+  const categories = taxonomy.data ?? [];
 
-  const isDefaultView = !categorySlug && !debouncedQuery;
+  // Three views: the rails (nothing chosen), one list for a chosen category, search results.
+  const isSearch = Boolean(debouncedQuery);
+  const isCategory = !isSearch && Boolean(categorySlug);
+  const showRails = !isSearch && !isCategory;
 
   const search = useCatalogSearch(
     {
@@ -57,31 +63,76 @@ const MarketplacePage = () => {
       subcategorySlug,
       sort,
     },
-    !isDefaultView,
+    isSearch,
   );
   const isMobile = useIsMobile();
-  const newProducts = useNewProducts(isDefaultView);
-  const topRatedProducts = useTopRatedProducts(isDefaultView);
+  const railSize = isMobile ? 3 : 8;
+  const pageSize = isMobile ? 8 : 16;
+  const newProducts = useNewProducts(showRails);
+  const topRatedProducts = useTopRatedProducts(showRails);
+  // «Все продукты»: from the first published product to the latest; the rest is on /all.
+  const allProducts = useCatalogSearch({ sort: "oldest" }, showRails, railSize);
+  // A chosen category: newest first, with no rail titles.
+  const categoryProducts = usePagedCatalog(
+    { categorySlug, subcategorySlug, sort: "newest" },
+    isCategory,
+    pageSize,
+    pageSize,
+  );
   // "Popular" and "Trending" rails (usePopularProducts / useTrendingProducts) come back once the
   // catalog is big enough for sales rankings to mean something — see docs/marketplace-roadmap.md.
 
-  const visibleNewProducts = (newProducts.data ?? []).slice(0, isMobile ? 3 : 8);
-  const visibleTopRatedProducts = (topRatedProducts.data ?? []).slice(0, isMobile ? 3 : 8);
+  const visibleNewProducts = (newProducts.data ?? []).slice(0, railSize);
+  const visibleTopRatedProducts = (topRatedProducts.data ?? []).slice(0, railSize);
+  const allProductsList = allProducts.data ?? [];
+  const categoryProductsList = categoryProducts.data ?? [];
 
   const products = search.data ?? [];
-  const loading = isDefaultView
-    ? newProducts.isLoading || topRatedProducts.isLoading || taxonomy.isLoading
-    : search.isLoading || taxonomy.isLoading;
+  const loading = showRails
+    ? newProducts.isLoading || topRatedProducts.isLoading || allProducts.isLoading || taxonomy.isLoading
+    : isCategory
+      ? categoryProducts.isLoading || taxonomy.isLoading
+      : search.isLoading || taxonomy.isLoading;
 
-  const selectCategory = (slug: string) => {
-    setCategorySlug((current) => (current === slug ? "" : slug));
-    setSubcategorySlug("");
+  const setScope = (category: string, subcategory: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (category) next.set("category", category);
+    else next.delete("category");
+    if (subcategory) next.set("subcategory", subcategory);
+    else next.delete("subcategory");
+    setSearchParams(next, { replace: true });
   };
 
-  const selectFromMenu = (catSlug: string, subSlug: string) => {
-    setCategorySlug(catSlug);
-    setSubcategorySlug(subSlug);
-  };
+  const selectCategory = (slug: string) => setScope(categorySlug === slug ? "" : slug, "");
+  const selectFromMenu = (catSlug: string, subSlug: string) => setScope(catSlug, subSlug);
+
+  const seeAllLink = (to: string, label: string) => (
+    <Link
+      to={to}
+      aria-label={label}
+      className="inline-flex shrink-0 items-center justify-end min-h-[44px] min-w-[44px] rounded-md text-sm font-semibold text-primary transition-colors hover:text-[#E86000] focus-ring"
+    >
+      <span className="md:hidden">{t("seeAllMobile")}</span>
+      <span className="hidden md:inline-flex md:items-center md:gap-1">
+        {label}
+        <ArrowRight className="h-4 w-4" />
+      </span>
+    </Link>
+  );
+
+  const emptyCatalog = (
+    <EmptyState
+      icon={PackageSearch}
+      title={t("catalogEmpty")}
+      hint={t("catalogEmptyHint")}
+      className="rounded-2xl border border-border py-16"
+    />
+  );
+
+  // Sellers have their own home; checked after the hooks so they always run in the same order.
+  if (signedIn && profileType !== "buyer") {
+    return <Navigate to={profileHomePath(profileType)} replace />;
+  }
 
   const page = (
     <div className="flex min-h-screen flex-col bg-background no-scrollbar">
@@ -121,107 +172,97 @@ const MarketplacePage = () => {
                     aria-pressed={active}
                     onClick={() => selectCategory(category.slug)}
                     className={cn(
-                      "inline-flex h-11 items-center rounded-full border px-6 text-[15px] font-medium focus-ring",
+                      "inline-flex h-11 items-center gap-2 rounded-full border px-6 text-[15px] font-medium transition-colors focus-ring",
                       active
                         ? "border-[#FF6B00]/30 bg-[#FF6B00]/10 text-[#1F2328]"
                         : "border-[#E3E5E8] bg-white text-[#1F2328] hover:border-[#D0D3D8]",
                     )}
                   >
+                    {category.emoji && <span aria-hidden>{category.emoji}</span>}
                     {categoryLabel(category, language)}
                   </button>
                 );
               })}
             </div>
           )}
+
         </section>
         </PublicContainer>
 
-        {isDefaultView ? (
+        {showRails ? (
           <section className="mt-[140px] w-full px-4 sm:px-6 pb-16 space-y-[64px] md:space-y-14">
-            {taxonomy.isLoading ? (
+            {loading ? (
               <div className="flex justify-center py-16">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
               </div>
             ) : (
               <>
-                {(newProducts.data?.length ?? 0) > 0 && (
+                {visibleNewProducts.length > 0 && (
                   <div>
                     <CatalogSectionHeader
                       title={<span className="whitespace-nowrap">🆕 {t("newProductsHeading")}</span>}
-                      action={
-                        <Link
-                          to="/new"
-                          aria-label={t("newProductsSeeAll")}
-                          className="inline-flex shrink-0 items-center justify-end min-h-[44px] min-w-[44px] rounded-md text-sm font-semibold text-primary transition-colors hover:text-[#E86000] focus-ring"
-                        >
-                          <span className="md:hidden">{t("seeAllMobile")}</span>
-                          <span className="hidden md:inline-flex md:items-center md:gap-1">
-                            {t("newProductsSeeAll")}
-                            <ArrowRight className="h-4 w-4" />
-                          </span>
-                        </Link>
-                      }
+                      action={seeAllLink("/new", t("newProductsSeeAll"))}
                     />
                     <CatalogGrid products={visibleNewProducts} />
                   </div>
                 )}
 
-                {(topRatedProducts.data?.length ?? 0) > 0 && (
+                {visibleTopRatedProducts.length > 0 && (
                   <div>
                     <CatalogSectionHeader
                       title={<span className="whitespace-nowrap">⭐ {t("topRatedHeading")}</span>}
-                      action={
-                        <Link
-                          to="/top-rated"
-                          aria-label={t("topRatedSeeAll")}
-                          className="inline-flex shrink-0 items-center justify-end min-h-[44px] min-w-[44px] rounded-md text-sm font-semibold text-primary transition-colors hover:text-[#E86000] focus-ring"
-                        >
-                          <span className="md:hidden">{t("seeAllMobile")}</span>
-                          <span className="hidden md:inline-flex md:items-center md:gap-1">
-                            {t("topRatedSeeAll")}
-                            <ArrowRight className="h-4 w-4" />
-                          </span>
-                        </Link>
-                      }
+                      action={seeAllLink("/top-rated", t("topRatedSeeAll"))}
                     />
                     <CatalogGrid products={visibleTopRatedProducts} />
                   </div>
                 )}
 
-                {(newProducts.data?.length ?? 0) === 0 &&
-                  (topRatedProducts.data?.length ?? 0) === 0 && (
-                  <div className="rounded-2xl border border-border px-6 py-16 text-center">
-                    <p className="text-lg font-medium text-foreground">{t("catalogEmpty")}</p>
-                    <p className="public-meta mt-2">{t("catalogEmptyHint")}</p>
+                {allProductsList.length > 0 ? (
+                  <div>
+                    <CatalogSectionHeader
+                      title={t("allCatalogProducts")}
+                      action={seeAllLink("/all", t("allProductsSeeAll"))}
+                    />
+                    <CatalogGrid products={allProductsList} />
                   </div>
+                ) : (
+                  emptyCatalog
                 )}
               </>
             )}
           </section>
         ) : (
           <section className="mt-[140px] w-full px-6 pb-16">
-            <h2 className="mb-6 text-[26px] font-bold tracking-tight text-[#1F2328]">
-              {t("allCatalogProducts")}
-            </h2>
-
-            {categorySlug && (
+            {categorySlug ? (
+              // The subcategories take the place of the title above the list.
               <CatalogFilterRow
                 categories={categories}
                 categorySlug={categorySlug}
                 subcategorySlug={subcategorySlug}
-                onSubcategoryChange={setSubcategorySlug}
+                onSubcategoryChange={(slug) => setScope(categorySlug, slug)}
+                className="mb-6"
               />
+            ) : (
+              <h2 className="mb-6 text-[26px] font-bold tracking-tight text-[#1F2328]">
+                {t("allCatalogProducts")}
+              </h2>
             )}
 
             {loading ? (
               <div className="flex justify-center py-16">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
               </div>
+            ) : isCategory ? (
+              categoryProductsList.length === 0 ? (
+                <p className="py-16 text-center text-lg font-medium text-foreground">{t("noProducts")}</p>
+              ) : (
+                <>
+                  <CatalogGrid products={categoryProductsList} />
+                  <ShowMoreButton list={categoryProducts} />
+                </>
+              )
             ) : products.length === 0 ? (
-              <div className="rounded-2xl border border-border px-6 py-16 text-center">
-                <p className="text-lg font-medium text-foreground">{t("catalogEmpty")}</p>
-                <p className="public-meta mt-2">{t("catalogEmptyHint")}</p>
-              </div>
+              emptyCatalog
             ) : (
               <CatalogGrid products={products} />
             )}

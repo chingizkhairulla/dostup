@@ -49,7 +49,7 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-stretch justify-center sm:items-center sm:p-4 md:p-6">
+    <div className="fixed inset-0 z-[45] flex items-stretch justify-center sm:items-center sm:p-4 md:p-6">
       <div
         className="login-modal-backdrop absolute inset-0"
         onClick={() => onOpenChange(false)}

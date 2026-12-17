@@ -20,6 +20,7 @@ interface Props {
   showTrash?: boolean;
   trashCount?: number;
   showStorage?: boolean;
+  fitContent?: boolean;
 }
 
 export const MaterialsSectionsNav = ({
@@ -30,16 +31,18 @@ export const MaterialsSectionsNav = ({
   showTrash = false,
   trashCount = 0,
   showStorage = false,
+  fitContent = false,
 }: Props) => {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const isMobile = useIsMobile();
   const containerRef = useRef<HTMLDivElement>(null);
   const phantomRef = useRef<HTMLDivElement>(null);
   const [iconsOnly, setIconsOnly] = useState(isMobile);
+  const [intrinsicWidth, setIntrinsicWidth] = useState(0);
 
   const items: { key: MaterialsSection; label: string; icon: typeof Library }[] = [
-    { key: "library", label: language === "kk" ? "Кітапхана" : "Библиотека", icon: Library },
-    { key: "bookmarks", label: language === "kk" ? "Белгіленгендер" : "Помеченные", icon: Star },
+    { key: "library", label: t("materialsLibrary"), icon: Library },
+    { key: "bookmarks", label: t("materialsBookmarks"), icon: Star },
   ];
   if (showTrash) {
     items.push({ key: "trash", label: language === "kk" ? "Себет" : "Корзина", icon: Trash2 });
@@ -59,6 +62,7 @@ export const MaterialsSectionsNav = ({
     const check = () => {
       const available = container.clientWidth;
       const needed = phantom.scrollWidth;
+      if (fitContent) setIntrinsicWidth(needed);
       setIconsOnly(needed > available + 1);
     };
     const ro = new ResizeObserver(check);
@@ -66,7 +70,7 @@ export const MaterialsSectionsNav = ({
     ro.observe(phantom);
     check();
     return () => ro.disconnect();
-  }, [items.length, language, trashCount, showAdd, isMobile]);
+  }, [items.length, language, trashCount, showAdd, isMobile, fitContent]);
 
   const renderItemButton = (it: typeof items[number], compact: boolean) => {
     const Icon = it.icon;
@@ -75,6 +79,7 @@ export const MaterialsSectionsNav = ({
       <button
         key={it.key}
         onClick={() => onChange(it.key)}
+        aria-pressed={active}
         title={compact ? it.label : undefined}
         aria-label={compact ? it.label : undefined}
         className={`relative inline-flex items-center justify-center gap-2 h-9 rounded-lg text-sm font-medium transition-colors border whitespace-nowrap ${
@@ -101,7 +106,7 @@ export const MaterialsSectionsNav = ({
     );
   };
 
-  if (isMobile && showTrash && showStorage) {
+  if (isMobile) {
     const current = items.find((item) => item.key === value) ?? items[0];
     const CurrentIcon = current.icon;
     return (
@@ -112,11 +117,11 @@ export const MaterialsSectionsNav = ({
               type="button"
               variant="outline"
               size="sm"
-              className="relative h-9 gap-1 px-2"
+              className="relative h-11 gap-1 px-3"
               aria-label={current.label}
               title={current.label}
             >
-              <CurrentIcon className="h-4 w-4" />
+              <CurrentIcon className="h-5 w-5" />
               <ChevronDown className="h-3.5 w-3.5 opacity-60" />
               {current.key === "trash" && trashCount > 0 && (
                 <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-semibold text-white">
@@ -132,9 +137,9 @@ export const MaterialsSectionsNav = ({
                 <DropdownMenuItem
                   key={item.key}
                   onClick={() => onChange(item.key)}
-                  className="gap-2"
+                  className="min-h-11 gap-3 py-3 text-base"
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-5 w-5" />
                   <span className="flex-1">{item.label}</span>
                   {item.key === "trash" && trashCount > 0 && (
                     <span className="text-xs text-muted-foreground">{trashCount}</span>
@@ -154,6 +159,7 @@ export const MaterialsSectionsNav = ({
     <div
       ref={containerRef}
       className="relative flex items-center justify-end gap-2 w-full min-w-0 overflow-hidden"
+      style={fitContent && intrinsicWidth ? { width: `min(${intrinsicWidth}px, 75%)`, flexShrink: 0 } : undefined}
     >
       {/* Phantom: measures full-label width to decide when to collapse to icons */}
       <div

@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { similarTopicMessage, validateNewTopic } from "./normalizeTopic.ts";
 import { TAXONOMY_DEFINITIONS } from "../lib/taxonomyData.ts";

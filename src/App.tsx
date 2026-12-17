@@ -24,6 +24,7 @@ import NewProductsPage from './pages/NewProductsPage'
 import LoginPage from './pages/LoginPage'
 import StorefrontPage from './pages/StorefrontPage'
 import ProductPage from './pages/ProductPage'
+import ProductPreviewRoute from './pages/ProductPreviewRoute'
 import ProductRedirect from './pages/ProductRedirect'
 import ProductPurchasePage from './pages/ProductPurchasePage'
 import Dashboard from './pages/Dashboard'
@@ -52,6 +53,15 @@ const ONBOARDING_ALLOWED_PATHS = new Set([
 ])
 
 const queryClient = new QueryClient()
+
+function LocationResetBoundary({ children }: { children: React.ReactNode }) {
+	const location = useLocation()
+	return (
+		<ErrorBoundary resetKeys={[location.pathname]}>
+			{children}
+		</ErrorBoundary>
+	)
+}
 
 function AppRoutes() {
 	const location = useLocation()
@@ -97,6 +107,25 @@ function AppRoutes() {
 		navigate(ONBOARDING_PATH, { replace: true })
 	}, [location.pathname, location.search, navigate, needsOnboarding, status])
 
+	useEffect(() => {
+		const isPreview =
+			!window.location.hostname.includes('trydostup.online') &&
+			(window.location.hostname.includes('fix-small-fixes') ||
+				window.location.hostname.includes('vercel.app') ||
+				window.location.hostname === 'localhost' ||
+				window.location.hostname === '127.0.0.1' ||
+				location.search.includes('debug'))
+		if (!isPreview) return
+		const params = new URLSearchParams(location.search)
+		if (params.get('debug') === 'error') {
+			const nextParams = new URLSearchParams(location.search)
+			nextParams.delete('debug')
+			const nextSearch = nextParams.toString() ? `?${nextParams.toString()}` : ''
+			window.history.replaceState({}, '', `${location.pathname}${nextSearch}`)
+			window.dispatchEvent(new CustomEvent('trigger-debug-error'))
+		}
+	}, [location.pathname, location.search])
+
 	if (status === 'loading' && !isAuthCallback) {
 		return <AuthSplash />
 	}
@@ -116,10 +145,12 @@ function AppRoutes() {
 					<Route path='/' element={<MarketplacePage />} />
 					<Route path='/new' element={<NewProductsPage sort="newest" />} />
 					<Route path='/top-rated' element={<NewProductsPage sort="rating" />} />
+					<Route path='/all' element={<NewProductsPage sort="oldest" />} />
 					<Route path='/terms' element={<LegalPage docId='terms' />} />
 					<Route path='/privacy' element={<LegalPage docId='privacy' />} />
 					<Route path='/s/:handle' element={<StorefrontPage />} />
 					<Route path='/p/:productId' element={<ProductPage />} />
+					<Route path='/preview/product' element={<ProductPreviewRoute />} />
 					<Route path='/auth/callback' element={<AuthCallback />} />
 					<Route path='/auth/google/meet-callback' element={<GoogleMeetCallback />} />
 					<Route path={ONBOARDING_PATH} element={<WelcomePage />} />
@@ -220,7 +251,9 @@ const App = () => (
 									<Sonner />
 									<BrowserRouter>
 										<ScrollManager />
-										<AppRoutes />
+										<LocationResetBoundary>
+											<AppRoutes />
+										</LocationResetBoundary>
 									</BrowserRouter>
 								</TooltipProvider>
 							</AuthProvider>

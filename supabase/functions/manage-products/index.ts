@@ -1,5 +1,6 @@
 import { checkSignals } from '../_shared/moderation.ts'
 import { json, optionsResponse } from '../_shared/http.ts'
+import { hasAllowedProductLinks } from '../_shared/links.ts'
 import {
   CHECKOUT_COLUMNS,
   CREATOR_PRODUCT_COLUMNS,
@@ -12,7 +13,9 @@ import {
   forbidden,
 } from '../_shared/session.ts'
 import { latestSubmissionsForPurchases, recordVerificationEvent } from '../_shared/purchase.ts'
-import { subscriptionGrantsAccess, type SubscriptionStatus } from '../_shared/subscription.ts'
+import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
+import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
+import { escapeIlike } from '../_shared/profiles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -47,13 +50,13 @@ Deno.serve(async (req) => {
         const { data: account } = await supabase.from('creator_accounts').select('moderation_restricted').eq('id', caller.accountId).single()
         const { data: openReports, error: reportError } = await supabase.from('product_reports').select('product_id,target_type').eq('creator_account_id',caller.accountId).in('status',['pending','correction_requested'])
         if (reportError) return json({ error: reportError.message }, 500)
-        return json({ products: (data ?? []).map(p => ({ ...p, moderation_flagged: (openReports ?? []).some(r => r.target_type === 'account' || r.product_id === p.id) })), moderation_restricted: account?.moderation_restricted === true })
+        return json({ products: (await fillLinkedPaymentDetails(supabase, data ?? [])).map(p => ({ ...p, moderation_flagged: (openReports ?? []).some(r => r.target_type === 'account' || r.product_id === p.id) })), moderation_restricted: account?.moderation_restricted === true })
       }
       if (caller.role === 'teacher') {
         const { data: rows } = await supabase
           .from('product_teachers')
           .select('*, product:products(*)')
-          .ilike('teacher_name', caller.name)
+          .ilike('teacher_name', escapeIlike(caller.name))
         return json({ products: (rows ?? []).map((r: { product: unknown }) => r.product).filter(Boolean) })
       }
       return forbidden()
@@ -65,7 +68,8 @@ Deno.serve(async (req) => {
       const { data } = await supabase.from('products').select(CHECKOUT_COLUMNS).eq('id', id).maybeSingle()
       if (!data) return json({ error: 'Not found' }, 404)
       if (caller.kind === 'creator' && data.creator_account_id !== caller.accountId) return forbidden()
-      return json({ product: data })
+      const [product] = await fillLinkedPaymentDetails(supabase, [data])
+      return json({ product })
     }
 
     if (action === 'create') {
@@ -75,6 +79,7 @@ Deno.serve(async (req) => {
       if (!product.category_id || !product.subcategory_id) {
         return json({ error: 'Missing category' }, 400)
       }
+      if (!hasAllowedProductLinks(product)) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase
         .from('products')
         .insert({
@@ -121,6 +126,7 @@ Deno.serve(async (req) => {
       const id = String(body.id || '')
       const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
       if (!id || !updates) return json({ error: 'Bad input' }, 400)
+      if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
       const editable = new Set(CREATOR_PRODUCT_COLUMNS.split(',').map(k => k.trim()).filter(k => !['id','creator_account_id','creator_id','created_at','updated_at','moderation_locked'].includes(k)))
       for (const key of Object.keys(updates)) if (!editable.has(key)) delete updates[key]
@@ -212,10 +218,16 @@ Deno.serve(async (req) => {
       const { data: users } = simpleIds.length
         ? await supabase.from('simple_users').select('id, name, phone').in('id', simpleIds)
         : { data: [] as { id: string; name: string; phone: string | null }[] }
-      let profiles: { id: string; display_name: string | null }[] = []
+      let profiles: { id: string; display_name: string | null; auth_user_id: string | null }[] = []
       if (profileIds.length) {
-        const profileRes = await supabase.from('profiles').select('id, display_name').in('id', profileIds)
+        const profileRes = await supabase.from('profiles').select('id, display_name, auth_user_id').in('id', profileIds)
         if (!profileRes.error) profiles = profileRes.data ?? []
+      }
+      const authIds = [...new Set(profiles.map((p) => p.auth_user_id).filter(Boolean))] as string[]
+      const nicknameByAuth = new Map<string, string>()
+      if (authIds.length) {
+        const { data: nicks } = await supabase.from('nicknames').select('auth_user_id, nickname').in('auth_user_id', authIds)
+        for (const n of nicks ?? []) nicknameByAuth.set(n.auth_user_id, n.nickname)
       }
       const userMap = new Map((users ?? []).map((u) => [u.id, u]))
       const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]))
@@ -260,7 +272,12 @@ Deno.serve(async (req) => {
           return {
             ...p,
             user: simple || (profile
-              ? { id: profile.id, name: profile.display_name || 'Buyer', phone: '' }
+              ? {
+                id: profile.id,
+                name: profile.display_name || '',
+                phone: '',
+                nickname: (profile.auth_user_id && nicknameByAuth.get(profile.auth_user_id)) || null,
+              }
               : null),
             latest_submission: submissions.get(p.id) || null,
             receipts: receiptsByPurchase.get(p.id) ?? [],
@@ -431,7 +448,7 @@ Deno.serve(async (req) => {
         billing_period: string
         price: number
       }) => {
-        if (subscriptionGrantsAccess(sub as { status: SubscriptionStatus; current_period_end: string })) {
+        if (subscriptionGrantsAccess(sub as Pick<SubscriptionRow, "status" | "current_period_end">)) {
           counts[sub.product_id] = (counts[sub.product_id] ?? 0) + 1
         }
         const profile = profileMap.get(sub.buyer_profile_id)

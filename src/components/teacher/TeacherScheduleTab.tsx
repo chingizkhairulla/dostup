@@ -12,11 +12,18 @@ import EditSlotTimeDialog from "@/components/EditSlotTimeDialog";
 import ProductSwitcher from "../creator/ProductSwitcher";
 import SlotCreationWizard from "@/components/schedule/SlotCreationWizard";
 import SlotDetailsDialog from "@/components/schedule/SlotDetailsDialog";
+import LessonCard from "@/components/schedule/LessonCard";
+import MoveLessonDialog, { type MoveLessonTarget } from "@/components/schedule/MoveLessonDialog";
 import { cn } from "@/lib/utils";
+import { calendarDayClass, calendarDayNumberClass } from "@/components/schedule/calendarDay";
+import DayDots from "@/components/schedule/DayDots";
+import { isOverlayClick } from "@/components/schedule/outsideClick";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTimezone } from "@/contexts/TimezoneContext";
 import { convertUserTimeToSlotTime } from "@/lib/timezones";
+import { getLessonCycleMinutes, sendSlotsDroppingMissingColumns } from "@/lib/timeSlots";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
+import { safeHref } from "@/lib/safeLink";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { 
@@ -119,17 +126,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
-      // Ignore clicks if a dialog is open or if clicking inside a dialog/overlay/portal
-      if (
-        document.querySelector('[role="dialog"]') ||
-        document.querySelector('.login-modal-backdrop') ||
-        target.closest('[role="dialog"]') ||
-        target.closest('.login-modal-backdrop') ||
-        target.closest('[data-radix-portal]') ||
-        target.closest('[data-radix-popper-content-wrapper]')
-      ) {
-        return;
-      }
+      // A dialog, a confirmation or a popover handles its own clicks.
+      if (isOverlayClick(target)) return;
 
       if (dayBookingsRef.current && dayBookingsRef.current.contains(target)) {
         return;
@@ -190,6 +188,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
   const [availableDatesForLink, setAvailableDatesForLink] = useState<string[]>([]);
   const [lessonLinkUrl, setLessonLinkUrl] = useState("");
   const [viewingLinkSlot, setViewingLinkSlot] = useState<TimeSlot | null>(null);
+  const [moveTarget, setMoveTarget] = useState<MoveLessonTarget | null>(null);
 
   const [scheduleForm, setScheduleForm] = useState({
     title: "",
@@ -909,7 +908,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           imageUrl?: string;
           location?: string;
           repeatWeekly?: boolean;
-          repeatPeriod?: "1week" | "1month" | "2months" | "custom" | null;
+          repeatPeriod?: "1week" | "2weeks" | "1month" | "custom" | null;
           repeatUntil?: string | null;
           lessonLink?: string;
         }[]
@@ -917,7 +916,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       timeIntervals: { start: string; end: string }[];
       repeatDays: number[];
       repeatWeekly: boolean;
-      repeatPeriod: "1week" | "1month" | "2months" | "custom" | null;
+      repeatPeriod: "1week" | "2weeks" | "1month" | "custom" | null;
       repeatUntil: string | null;
       slotDuration: number;
       maxParticipants: number;
@@ -933,6 +932,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       const allIntervals = Object.values(params.daySlots || {}).flat();
       allIntervals.forEach((interval: any) => {
         if (interval.productId) productIdsInParams.add(interval.productId);
+        for (const id of interval.productIds ?? []) productIdsInParams.add(id);
       });
       if ((params as any).productId) productIdsInParams.add((params as any).productId);
       if (selectedProductId) productIdsInParams.add(selectedProductId);
@@ -979,7 +979,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           let intervalEnd = addDays(startDate, 6);
           if (repPeriod === "1week") intervalEnd = addDays(startDate, 13);
           else if (repPeriod === "1month") intervalEnd = addMonths(startDate, 1);
-          else if (repPeriod === "2months") intervalEnd = addMonths(startDate, 2);
+          else if (repPeriod === "2weeks") intervalEnd = addDays(startDate, 20);
           else if (repPeriod === "custom" && repUntil) intervalEnd = parseISO(repUntil);
           if (intervalEnd > maxEndDate) {
             maxEndDate = intervalEnd;
@@ -990,7 +990,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       if (params.repeatWeekly && params.repeatPeriod && maxEndDate <= addDays(startDate, 6)) {
         if (params.repeatPeriod === "1week") maxEndDate = addDays(startDate, 13);
         else if (params.repeatPeriod === "1month") maxEndDate = addMonths(startDate, 1);
-        else if (params.repeatPeriod === "2months") maxEndDate = addMonths(startDate, 2);
+        else if (params.repeatPeriod === "2weeks") maxEndDate = addDays(startDate, 20);
         else if (params.repeatPeriod === "custom" && params.repeatUntil) maxEndDate = parseISO(params.repeatUntil);
       }
 
@@ -1015,6 +1015,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
 
       const todayStr = format(today, "yyyy-MM-dd");
       const slots: any[] = [];
+      const timeZoneSafeSlotTime = (date: string, time: string) =>
+        timezone.offset === 5 ? { date, time: time.slice(0, 5) } : convertUserTimeToSlotTime(date, time, timezone.offset, 5);
       let currentDate = new Date(startDate);
 
       while (currentDate <= maxEndDate) {
@@ -1043,7 +1045,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               let intervalEnd = addDays(startDate, 6);
               if (repPeriod === "1week") intervalEnd = addDays(startDate, 13);
               else if (repPeriod === "1month") intervalEnd = addMonths(startDate, 1);
-              else if (repPeriod === "2months") intervalEnd = addMonths(startDate, 2);
+              else if (repPeriod === "2weeks") intervalEnd = addDays(startDate, 20);
               else if (repPeriod === "custom" && repUntil) intervalEnd = parseISO(repUntil);
 
               return currentDate <= intervalEnd;
@@ -1057,8 +1059,14 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
 
         for (const interval of intervalsForDay) {
           const targetProdId = (interval as any).productId || (params as any).productId || selectedProductId || products[0]?.id;
-          const targetScheduleId = scheduleMap.get(targetProdId) || defaultScheduleId;
+          // Ticked products each get their own slot; "already there" is then checked per product.
+          const intervalProductIds = (interval as { productIds?: string[] }).productIds ?? [];
+          const perProduct = intervalProductIds.length > 0;
+          const targetScheduleIds: string[] = perProduct
+            ? [...new Set(intervalProductIds.map((id) => scheduleMap.get(id) || defaultScheduleId))]
+            : [scheduleMap.get(targetProdId) || defaultScheduleId];
           const duration = (interval as any).slotDuration || params.slotDuration || 60;
+          const lessonCycle = getLessonCycleMinutes(duration);
           const maxPart = (interval as any).maxParticipants || params.maxParticipants || 1;
           const slotTitle = (interval as any).title ?? params.title;
           const slotDesc = (interval as any).description ?? params.description;
@@ -1089,24 +1097,17 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               const [sh, sm] = slotStart.split(":").map(Number);
               const now = new Date();
               if (sh < now.getHours() || (sh === now.getHours() && sm < now.getMinutes())) {
-                currentMinutes = slotEndMinutes;
+                currentMinutes += lessonCycle;
                 continue;
               }
             }
 
-            const exists =
-              dbSlots.some((s) => {
-                const checkDate = timezone.offset === 5 ? dateStr : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5).date;
-                const checkTime = timezone.offset === 5 ? slotStart.slice(0, 5) : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5).time;
-                return s.date === checkDate && s.start_time.slice(0, 5) === checkTime;
-              }) ||
-              timeSlots.some((s) => {
-                const checkDate = timezone.offset === 5 ? dateStr : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5).date;
-                const checkTime = timezone.offset === 5 ? slotStart.slice(0, 5) : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5).time;
-                return s.date === checkDate && s.start_time.slice(0, 5) === checkTime;
-              });
-
-            if (!exists) {
+            const dbTime = timeZoneSafeSlotTime(dateStr, slotStart);
+            for (const targetScheduleId of targetScheduleIds) {
+              const sameTime = (s: { date: string; start_time: string; schedule_id: string }) =>
+                s.date === dbTime.date && s.start_time.slice(0, 5) === dbTime.time && (!perProduct || s.schedule_id === targetScheduleId);
+              const exists = dbSlots.some(sameTime) || timeSlots.some(sameTime) || slots.some(sameTime);
+              if (exists) continue;
               const dbStart = timezone.offset === 5 ? { date: dateStr, time: slotStart.slice(0, 5) } : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5);
               const dbEnd = timezone.offset === 5 ? { date: dateStr, time: slotEnd.slice(0, 5) } : convertUserTimeToSlotTime(dateStr, slotEnd, timezone.offset, 5);
 
@@ -1125,7 +1126,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
               });
             }
 
-            currentMinutes = slotEndMinutes;
+            currentMinutes += lessonCycle;
           }
         }
 
@@ -1143,12 +1144,14 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         }
 
         for (const [sId, scheduleSlots] of slotsBySchedule.entries()) {
-          await invokeApi("manage-schedules", {
-            action: "create_slots",
-            ...studentCreds(),
-            slots: scheduleSlots,
-            scheduleId: sId,
-          });
+          await sendSlotsDroppingMissingColumns(scheduleSlots, (s) =>
+            invokeApi("manage-schedules", {
+              action: "create_slots",
+              ...studentCreds(),
+              slots: s,
+              scheduleId: sId,
+            })
+          );
         }
       }
       return { createdCount: slots.length, deletedCount };
@@ -1297,117 +1300,43 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     }
 
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start">
         {daySlots.map((slot) => {
           const slotBookings = getBookingsForSlot(slot.id);
           const schedule = getScheduleForSlot(slot.id);
           const maxParticipants = slot.max_participants ?? (schedule?.event_type === "group" ? (schedule.max_participants ?? 1) : 1);
-          const isGroup = maxParticipants > 1;
-          const timeLabel = `${slot.start_time.slice(0, 5)} – ${slot.end_time.slice(0, 5)}`;
-          const status = getSlotStatus(slot.id);
-          const hasBookings = slotBookings.length > 0;
-
-          const statusColor = status === "full" ? "bg-green-500" : status === "partial" ? "bg-orange-500" : "bg-red-400";
-          const statusBorder = status === "full" ? "border-green-200" : status === "partial" ? "border-orange-200" : "border-red-200";
+          const raw = timeSlots.find((s) => s.id === slot.id);
 
           return (
-            <div
+            <LessonCard
               key={slot.id}
-              className={`rounded-xl border ${statusBorder} bg-card transition-all flex flex-col justify-between overflow-hidden shadow-xs hover:border-primary/40`}
-            >
-              {/* Main slot row - clickable to open details dialog */}
-              <div
-                className="p-3 cursor-pointer hover:bg-muted/30 transition-colors flex items-center justify-between gap-2"
-                onClick={() => setEditingSlotDetails(slot)}
-                title={language === "ru" ? "Нажмите для редактирования деталей" : "Мәліметтерді өңдеу үшін басыңыз"}
-              >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${statusColor}`} />
-                  <Badge variant="outline" className="text-xs shrink-0 font-medium">
-                    {timeLabel}
-                  </Badge>
-                  {slot.title && (
-                    <span className="font-medium text-sm truncate" title={slot.title}>
-                      {slot.title}
-                    </span>
-                  )}
-                  {isGroup ? (
-                    <Badge variant="secondary" className="text-[11px] shrink-0">
-                      {slotBookings.length}/{maxParticipants >= 9999 ? "∞" : maxParticipants} {language === "ru" ? "группа" : "топ"}
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-[11px] shrink-0">
-                      {hasBookings 
-                        ? (language === "ru" ? "Занято" : "Бос емес")
-                        : (language === "ru" ? "Свободно" : "Бос")
-                      }
-                    </Badge>
-                  )}
-                </div>
-
-                {/* Action buttons */}
-                <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                  {/* Video call button */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                    onClick={(e) => { e.stopPropagation(); }}
-                    title={language === "ru" ? "Видеозвонок" : "Бейне қоңырау"}
-                  >
-                    <Video className="w-4 h-4" />
-                  </Button>
-                  {/* Reschedule button */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (hasBookings) {
-                        setReschedulingSlot({ slot, schedule: schedule! });
-                      } else {
-                        setEditingSlotTime(slot);
-                      }
-                    }}
-                    title={language === "ru" ? "Перенести" : "Ауыстыру"}
-                  >
-                    <Clock className="w-4 h-4" />
-                  </Button>
-                  {/* Delete button */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (hasBookings) {
-                        setDeletingSlotWithBookings(slot);
-                      } else {
-                        setDeletingSlot(slot);
-                      }
-                    }}
-                    title={language === "ru" ? "Удалить" : "Жою"}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-
-              {/* Student list for booked slots */}
-              {hasBookings && (
-                <div className="space-y-1 px-3 pb-2 pt-1 border-t border-border/50 bg-muted/10">
-                  {slotBookings.map((b) => (
-                    <div key={b.id} className="flex items-center justify-between text-xs py-1 px-2 rounded bg-muted/40">
-                      <span className="font-medium text-foreground">{b.user?.name || "—"}</span>
-                      {b.user?.phone && (
-                        <span className="text-muted-foreground text-[11px]">{b.user.phone}</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+              timeLabel={`${slot.start_time.slice(0, 5)} – ${slot.end_time.slice(0, 5)}`}
+              title={slot.title}
+              isGroup={maxParticipants > 1}
+              capacity={maxParticipants}
+              students={slotBookings.map((b) => ({ id: b.id, name: b.user?.name || "—" }))}
+              hasLink={!!slot.lesson_link}
+              onOpen={() => setEditingSlotDetails(slot)}
+              onLink={() => {
+                if (slot.lesson_link) {
+                  setViewingLinkSlot(slot);
+                  return;
+                }
+                const newLink = prompt(language === "ru" ? "Введите ссылку на урок:" : "Сабаққа сілтемені енгізіңіз:");
+                if (newLink) updateSlotLink.mutate({ slotId: slot.id, link: newLink });
+              }}
+              onMove={() => {
+                if (!raw) return;
+                setMoveTarget({ slotId: raw.id, date: raw.date, startTime: raw.start_time, endTime: raw.end_time });
+              }}
+              // «Точно отменить занятие?» → «Да», right at the cross; no reason is asked for.
+              confirmDelete
+              deleteLabel={t("lessonCancel")}
+              onDelete={() => {
+                if (slotBookings.length > 0) deleteSlotWithBookings.mutate({ slotId: slot.id, reasons: [], comment: "" });
+                else deleteTimeSlot.mutate(slot.id);
+              }}
+            />
           );
         })}
       </div>
@@ -1663,21 +1592,20 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
 
   return (
     <div className="space-y-6">
-      <h2 className="text-lg font-semibold text-foreground">
-        {language === "kk" ? "Кесте" : "Расписание"}
-      </h2>
-
-      {/* Top Bar: Product Switcher & Actions */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        {products.length > 0 ? (
-          <ProductSwitcher
-            products={products.map((p) => ({ id: p.id, title: p.title }))}
-            selectedId={selectedProductId}
-            onChange={setSelectedProductId}
-          />
-        ) : <div />}
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button 
+      {/* Header row: title + product switcher & actions */}
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-lg font-semibold text-foreground leading-7">
+          {language === "kk" ? "Кесте" : "Расписание"}
+        </h2>
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          {products.length > 0 ? (
+            <ProductSwitcher
+              products={products.map((p) => ({ id: p.id, title: p.title }))}
+              selectedId={selectedProductId}
+              onChange={setSelectedProductId}
+            />
+          ) : null}
+          <Button
             size="sm"
             onClick={() => {
               setIsWizardOpen(true);
@@ -1722,7 +1650,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                   </button>
                 </div>
               </div>
-              <div className="flex items-center gap-1 sm:gap-2">
+              <div className="flex items-center justify-center gap-1 sm:gap-2 w-full sm:w-auto">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1787,36 +1715,24 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                         setSelectedDate(day);
                       }
                     }}
-                    className={`p-2 sm:p-2.5 rounded-xl text-center transition-all relative border flex flex-col justify-between items-center min-h-[56px] sm:min-h-[68px] ${
-                      isSelected
-                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                        : isTodayDate
-                          ? "bg-primary/5 border-primary/40 text-foreground font-semibold hover:bg-primary/10"
-                          : "bg-card border-border/40 text-foreground hover:bg-muted/60"
-                    }`}
+                    className={cn(
+                      "p-2 sm:p-2.5 rounded-xl text-center transition-all relative border flex flex-col justify-start gap-1 items-center min-h-[56px] sm:min-h-[68px]",
+                      calendarDayClass({ selected: !!isSelected, today: isTodayDate }),
+                    )}
                   >
-                    <span className={`text-sm sm:text-base font-semibold ${isSelected ? "text-primary-foreground" : "text-foreground"}`}>
+                    <span className={cn("text-sm sm:text-base font-semibold", calendarDayNumberClass({ selected: !!isSelected, today: isTodayDate }))}>
                       {format(day, "d")}
                     </span>
-                    <div className="flex items-center justify-center gap-1 flex-wrap max-w-full px-0.5 min-h-[14px]">
-                      {daySlots.map((slot) => {
+                    {/* The teacher keeps their own colours: red for an empty lesson. */}
+                    <DayDots
+                      dots={daySlots.map((slot) => {
                         const slotStatus = getSlotStatus(slot.id);
-                        return (
-                          <span
-                            key={slot.id}
-                            className={cn(
-                              "w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0",
-                              slotStatus === "full"
-                                ? "bg-green-500"
-                                : slotStatus === "partial"
-                                  ? "bg-orange-500"
-                                  : "bg-red-500",
-                              isSelected && "ring-1 ring-white/90"
-                            )}
-                          />
-                        );
+                        return {
+                          id: slot.id,
+                          className: slotStatus === "full" ? "bg-green-500" : slotStatus === "partial" ? "bg-orange-500" : "bg-red-500",
+                        };
                       })}
-                    </div>
+                    />
                   </button>
                 );
               })}
@@ -1878,7 +1794,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                   </button>
                 </div>
               </div>
-              <div className="flex items-center gap-1 sm:gap-2">
+              <div className="flex items-center justify-center gap-1 sm:gap-2 w-full sm:w-auto">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1931,40 +1847,26 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                       setSelectedDate(day);
                       setIsDayScheduleDialogOpen(true);
                     }}
-                    className={`min-h-[56px] sm:min-h-[68px] p-1.5 rounded-xl flex flex-col justify-between items-center transition-all relative border text-center ${
-                      isSelected
-                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                        : isTodayDate
-                          ? "bg-primary/5 border-primary/40 text-foreground font-semibold hover:bg-primary/10"
-                          : inMonth
-                            ? "bg-card border-border/40 text-foreground hover:bg-muted/60"
-                            : "bg-muted/10 border-transparent text-muted-foreground/40 hover:bg-muted/30"
-                    }`}
+                    className={cn(
+                      "min-h-[56px] sm:min-h-[68px] p-1.5 rounded-xl flex flex-col justify-start gap-1 items-center transition-all relative border text-center",
+                      calendarDayClass({ selected: !!isSelected, today: isTodayDate, outside: !inMonth }),
+                    )}
                   >
-                    <span className={`text-sm sm:text-base font-semibold ${isSelected ? "text-primary-foreground" : ""}`}>
+                    <span className={cn("text-sm sm:text-base font-semibold", calendarDayNumberClass({ selected: !!isSelected, today: isTodayDate, outside: !inMonth }))}>
                       {format(day, "d")}
                     </span>
                     
                     {/* Indicators */}
-                    <div className="flex items-center justify-center gap-1 flex-wrap max-w-full px-0.5 min-h-[14px]">
-                      {daySlots.map((slot) => {
+                    {/* The teacher keeps their own colours: red for an empty lesson. */}
+                    <DayDots
+                      dots={daySlots.map((slot) => {
                         const slotStatus = getSlotStatus(slot.id);
-                        return (
-                          <span
-                            key={slot.id}
-                            className={cn(
-                              "w-1.5 h-1.5 rounded-full shrink-0",
-                              slotStatus === "full"
-                                ? "bg-green-500"
-                                : slotStatus === "partial"
-                                  ? "bg-orange-500"
-                                  : "bg-red-500",
-                              isSelected && "ring-1 ring-white/90"
-                            )}
-                          />
-                        );
+                        return {
+                          id: slot.id,
+                          className: slotStatus === "full" ? "bg-green-500" : slotStatus === "partial" ? "bg-orange-500" : "bg-red-500",
+                        };
                       })}
-                    </div>
+                    />
                   </button>
                 );
               })}
@@ -2014,13 +1916,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           });
           setEditingSlotDetails((prev) => (prev ? { ...prev, ...updates } : null));
         }}
-        language={language as "ru" | "kk"}
+        language={language === "kk" ? "kk" : "ru"}
       />
 
       <SlotCreationWizard
         open={isWizardOpen}
         onOpenChange={setIsWizardOpen}
-        language={language as "ru" | "kk"}
+        language={language === "kk" ? "kk" : "ru"}
         existingSlots={userTimeSlots}
         initialWeekStart={currentWeekStart}
         products={products.map((p) => ({ id: p.id, title: p.title }))}
@@ -2838,7 +2740,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                 {viewingLinkSlot?.date && format(new Date(viewingLinkSlot.date), "d MMMM", { locale: ru })}, {viewingLinkSlot?.start_time.slice(0, 5)} - {viewingLinkSlot?.end_time.slice(0, 5)}
               </p>
               <a 
-                href={viewingLinkSlot?.lesson_link || "#"} 
+                href={safeHref(viewingLinkSlot?.lesson_link) || "#"} 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="text-blue-600 hover:underline break-all"
@@ -2892,6 +2794,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         </DialogContent>
       </Dialog>
       {/* Reschedule Slot Dialog */}
+      <MoveLessonDialog
+        target={moveTarget}
+        creds={studentCreds()}
+        onClose={() => setMoveTarget(null)}
+        onMoved={invalidateSlotsAndBookings}
+      />
+
       <RescheduleSlotDialog
         isOpen={!!reschedulingSlot}
         onClose={() => setReschedulingSlot(null)}

@@ -32,6 +32,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT jsonb_build_object(
     'handle', coalesce(pr.handle, ca.login), 'display_name', coalesce(pr.display_name, ca.display_name),
     'avatar_url', pr.avatar_url, 'type', coalesce(pr.type, CASE WHEN ca.account_type = 'online_school' THEN 'school' ELSE 'creator' END),
+    'review_count', seller_reviews.review_count, 'avg_rating', seller_reviews.avg_rating,
     'bio', pr.bio, 'products', coalesce((
       SELECT jsonb_agg(to_jsonb(cards) ORDER BY cards.created_at DESC, cards.id) FROM (
         SELECT p.id, p.title, p.slug, p.price, p.headline, p.image_url, p.video_url, p.media,
@@ -55,6 +56,11 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
     ), '[]'::jsonb)
   )
   FROM public.creator_accounts ca LEFT JOIN public.profiles pr ON pr.id = ca.profile_id
+  LEFT JOIN LATERAL (
+    SELECT count(*) AS review_count, coalesce(avg(rv.rating), 0) AS avg_rating
+    FROM public.product_reviews rv JOIN public.products p ON p.id = rv.product_id
+    WHERE p.creator_account_id = ca.id
+  ) seller_reviews ON true
   WHERE ca.id = p_seller;
 $$;
 

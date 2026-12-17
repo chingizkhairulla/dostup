@@ -115,7 +115,7 @@ export function ReportProductDialog(
           size={size}
           className={className}
         >
-          <Flag className="mr-2 h-4 w-4" />{tr("Пожаловаться", "Report", "Шағымдану")}
+          <Flag className="w-3.5 h-3.5 text-destructive mr-1.5" />{tr("Пожаловаться", "Report", "Шағымдану")}
         </Button>
       </DialogTrigger>
       <DialogContent

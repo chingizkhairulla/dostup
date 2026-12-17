@@ -1,6 +1,9 @@
 import { json, optionsResponse } from './http.ts'
-import { authorizeUpload, presignPut } from './s3.ts'
+import { authorizeUpload, deleteDraftUpload, presignPut } from './s3.ts'
+import { resolveSessionProfileId } from './profiles.ts'
 import { serviceClient } from './session.ts'
+import { materialRelayKey, MAX_MATERIAL_PROXY_BYTES } from './materialUploadPolicy.ts'
+import { getPublicKey } from './keys.ts'
 
 const AVATAR_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024
@@ -24,36 +27,24 @@ async function handleAvatarUpload(body: Record<string, unknown>, req?: Request):
   const token = asString(body.creatorToken) || asString(body.sessionToken) || asString(body.token)
   const supabase = serviceClient()
 
-  let profileId = asString(body.profileId)
+  let profileId: string | null = null
 
   if (token) {
     const { data: session } = await supabase
       .from('creator_sessions')
-      .select('profile_id, creator_name')
+      .select('token, creator_name, profile_id')
       .eq('token', token)
+      .gt('expires_at', new Date().toISOString())
       .maybeSingle()
 
-    if (session) {
-      if (session.profile_id) {
-        profileId = profileId || session.profile_id
-      } else if (typeof session.creator_name === 'string' && session.creator_name.startsWith('buyer:')) {
-        profileId = profileId || session.creator_name.slice(6)
-      } else if (session.creator_name) {
-        const { data: acc } = await supabase
-          .from('creator_accounts')
-          .select('profile_id')
-          .ilike('login', session.creator_name)
-          .maybeSingle()
-        if (acc?.profile_id) profileId = profileId || acc.profile_id
-      }
-    }
+    if (session) profileId = await resolveSessionProfileId(supabase, session)
   }
 
   // Fallback to JWT if available
   if (!profileId && req) {
     const authHeader = req.headers.get('authorization') || ''
     const jwt = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || ''
+    const anonKey = getPublicKey()
     if (jwt && jwt !== anonKey) {
       try {
         const { data: { user } } = await supabase.auth.getUser(jwt)
@@ -135,6 +126,8 @@ export async function handlePresignedUpload(req: Request): Promise<Response> {
     let body: Record<string, unknown>
 
     if (contentType.includes('multipart/form-data')) {
+      const contentLength = Number(req.headers.get('content-length') || 0);
+      if (contentLength > MAX_MATERIAL_PROXY_BYTES + 65536) return json({ error: 'Server relay supports files up to 20 MB' }, 413);
       const form = await req.formData()
       body = {
         productId: form.get('productId'),
@@ -147,6 +140,7 @@ export async function handlePresignedUpload(req: Request): Promise<Response> {
         sessionToken: form.get('sessionToken'),
         teacherId: form.get('teacherId'),
         file: form.get('file'),
+        storagePath: form.get('storagePath'),
       }
     } else {
       body = await req.json()
@@ -162,18 +156,37 @@ export async function handlePresignedUpload(req: Request): Promise<Response> {
 
     const fileName = String(body.fileName || 'file.bin')
     const productId = String(body.productId)
-    const fileExt = fileName.split('.').pop()
+    const rawExt = fileName.split('.').pop() || ''
+    const fileExt = /^[a-zA-Z0-9]{1,12}$/.test(rawExt) ? rawExt : 'bin'
     const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}`
-    const s3Key = auth.role === 'teacher'
+    const prefix = auth.role === 'teacher' ? `teacher-${auth.teacherId}/${productId}/` : `${productId}/`;
+    const retryPath = asString(body.storagePath);
+    const retryKey = retryPath ? materialRelayKey(retryPath, prefix) : null;
+    if (retryPath && !retryKey) return json({ error: 'Invalid upload path' }, 400);
+    if (body.action === 'discard') {
+      if (!retryKey || !/^\d{13}-[a-z0-9]+\.[a-zA-Z0-9]{1,12}$/.test(retryKey.slice(prefix.length))) {
+        return json({ error: 'Invalid draft upload path' }, 400)
+      }
+      const supabase = serviceClient()
+      const { data, error } = await supabase.from('materials').select('id').eq('file_url', retryPath).limit(1)
+      if (error) return json({ error: 'Could not check draft upload' }, 500)
+      if (data?.length) return json({ ok: true })
+      return await deleteDraftUpload(retryPath, retryKey)
+        ? json({ ok: true })
+        : json({ error: 'Could not discard draft upload' }, 500)
+    }
+    const s3Key = retryKey || (auth.role === 'teacher'
       ? `teacher-${auth.teacherId}/${productId}/${uniqueId}.${fileExt}`
-      : `${productId}/${uniqueId}.${fileExt}`
+      : `${productId}/${uniqueId}.${fileExt}`)
 
     const signed = await presignPut(s3Key)
     if (!signed) return json({ error: 'Server misconfiguration' }, 500)
 
+    if (retryPath && signed.storagePath !== retryPath) return json({ error: 'Invalid upload bucket' }, 400);
     const file = body.file
     if (file instanceof File) {
-      const put = await fetch(signed.uploadUrl, { method: 'PUT', body: file })
+      if (file.size > MAX_MATERIAL_PROXY_BYTES) return json({ error: 'Server relay supports files up to 20 MB' }, 413);
+      const put = await fetch(signed.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file })
       if (!put.ok) return json({ error: 'Upload failed' }, 500)
       return json({ path: signed.storagePath, uploadUrl: signed.uploadUrl, storagePath: signed.storagePath })
     }

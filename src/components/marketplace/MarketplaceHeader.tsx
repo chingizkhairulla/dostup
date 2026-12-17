@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import AppHeader from "@/components/layout/AppHeader";
 import { HeaderAccountControl, HeaderNotificationsButton, HeaderSupportButton } from "@/components/layout/HeaderControls";
@@ -11,6 +12,8 @@ type MarketplaceHeaderProps = {
   notificationCount?: number;
   notificationsActive?: boolean;
   onNotificationsClick?: () => void;
+  /** Passed to the header's sticky `below` bar (e.g. a back button). */
+  below?: ReactNode;
 };
 
 /** Chats live in the Messages section of the rail, so the header only carries alerts. */
@@ -18,6 +21,7 @@ const MarketplaceHeader = ({
   notificationCount = 0,
   notificationsActive,
   onNotificationsClick,
+  below,
 }: MarketplaceHeaderProps) => {
   const { t } = useLanguage();
   const location = useLocation();
@@ -36,7 +40,7 @@ const MarketplaceHeader = ({
   };
 
   return (
-    <AppHeader>
+    <AppHeader below={below}>
       {status === "loading" ? null : signedIn ? (
         <>
           <HeaderSupportButton />
@@ -53,7 +57,7 @@ const MarketplaceHeader = ({
           <Link
             to="/login"
             state={loginState(location)}
-            className="inline-flex h-10 items-center rounded-full border border-[#E3E5E8] px-5 text-[15px] font-medium text-[#1F2328] transition-colors hover:bg-[#F6F7F8] focus-ring"
+            className="ml-4 md:ml-3 inline-flex h-10 items-center rounded-full border border-[#E3E5E8] px-5 text-[15px] font-medium text-[#1F2328] transition-colors hover:bg-[#F6F7F8] focus-ring"
           >
             {t("signIn")}
           </Link>

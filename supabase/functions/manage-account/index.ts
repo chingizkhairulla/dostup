@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
         user_id: user.userId,
         reminder_24h: !!prefs.reminder_24h,
         reminder_morning: !!prefs.reminder_morning,
-        morning_time: typeof prefs.morning_time === 'string' ? prefs.morning_time : '08:00',
+        morning_time: typeof prefs.morning_time === 'string' ? prefs.morning_time : '09:00',
         reminder_2h: !!prefs.reminder_2h,
         updated_at: new Date().toISOString(),
       }

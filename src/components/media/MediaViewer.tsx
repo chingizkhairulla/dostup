@@ -6,6 +6,9 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { loadWholeVideo, takeLoadedVideo } from "@/lib/videoPreload";
 import { cn } from "@/lib/utils";
 
+/** Dots under the picture at most; more items slide through this window. */
+const MAX_DOTS = 9;
+
 export interface ViewerItem {
   kind: "image" | "video" | "pdf";
   url: string;
@@ -23,18 +26,24 @@ interface Props {
   align?: "center" | "left";
   /** White window instead of the dark one. */
   light?: boolean;
+  /** Specialized mode for receipt viewer: compact modal with semi-transparent overlay */
+  isReceipt?: boolean;
 }
 
 /**
- * Fullscreen window for a photo, video or PDF. The bar under the picture holds the arrows on
- * the left, a dot per item in the middle (the orange one is on screen) and "Done" on the right.
- * A tap on the empty space around the picture closes it too.
+ * Near-fullscreen window for a photo, video or PDF. Navigation controls are in the bar under
+ * the picture, and a tap on the empty space around the window closes it.
  */
-const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", light = false }: Props) => {
+const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", light = false, isReceipt = false }: Props) => {
   const { t } = useLanguage();
   const open = index !== null && !!items[index];
   const item = open ? items[index!] : null;
   const many = items.length > 1;
+
+  // A channel can hold dozens of photos and videos: at most MAX_DOTS dots show, and the row
+  // slides along so the open one stays in it (the orange dot sits in the middle when it can).
+  const dotStart = index === null ? 0 : Math.max(0, Math.min(index - Math.floor(MAX_DOTS / 2), items.length - MAX_DOTS));
+  const dotWindow = Array.from({ length: Math.min(items.length, MAX_DOTS) }, (_, k) => dotStart + k);
 
   const go = (next: number) => {
     if (index === null || next < 0 || next >= items.length || next === index) return;
@@ -61,17 +70,26 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onIndexChange(null)}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-black/45 backdrop-blur-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Overlay
+          className={cn(
+            "fixed inset-0 z-[70] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+            isReceipt ? "bg-black/80" : "bg-black/55 backdrop-blur-md",
+          )}
+        />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className={cn(
-            "fixed z-[60] flex flex-col overflow-hidden outline-none",
+            "fixed z-[70] flex flex-col overflow-hidden shadow-2xl outline-none",
             light ? "bg-white" : "bg-neutral-950",
-            align === "left"
-              ? "left-0 top-0 bottom-0 w-[calc(100%-2.5rem)] sm:w-[480px] sm:max-w-[45vw] rounded-r-2xl"
-              : "inset-0",
+            isReceipt
+              ? "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-[440px] max-h-[82vh] rounded-2xl"
+              : align === "left"
+                ? "left-0 top-0 bottom-0 w-[calc(100%-2.5rem)] sm:w-[480px] sm:max-w-[45vw] rounded-r-2xl rounded-l-none"
+                : "left-3 right-3 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:left-8 sm:right-8 sm:top-8 sm:bottom-8 lg:left-16 lg:right-16 rounded-2xl",
             "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-            align === "left" && "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+            align === "left" && !isReceipt
+              ? "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left"
+              : "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           )}
         >
           <DialogPrimitive.Title className="sr-only">{item?.name || t("mediaViewerTitle")}</DialogPrimitive.Title>
@@ -79,9 +97,8 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
           {/* A tap on the empty space around the picture closes the viewer. */}
           <div
             className={cn(
-              "relative flex min-h-0 flex-1 items-center pt-[env(safe-area-inset-top)]",
-              align === "left" ? "justify-start p-3 sm:p-4" : "justify-center",
-              light ? "bg-white" : "bg-neutral-950",
+              "relative flex min-h-0 flex-1 items-center",
+              align === "left" && !isReceipt ? "justify-start p-3 sm:p-4" : "justify-center p-2 sm:p-4",
             )}
             onClick={(e) => e.target === e.currentTarget && onIndexChange(null)}
           >
@@ -91,7 +108,7 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
                 alt={item.name ?? ""}
                 className={cn(
                   "max-h-full max-w-full object-contain",
-                  align === "left" && "object-left",
+                  align === "left" && !isReceipt && "object-left",
                 )}
               />
             )}
@@ -101,73 +118,80 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
             )}
           </div>
 
-          <div
-            className={cn(
-              "relative flex shrink-0 items-center gap-2 border-t px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-              light ? "border-neutral-200 bg-white" : "border-white/10 bg-neutral-950",
-            )}
-          >
-            {many && index !== null && (
-              <>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => go(index - 1)}
-                    disabled={index === 0}
-                    aria-label={t("mediaViewerPrev")}
-                    title={t("mediaViewerPrev")}
-                    className={arrowClass}
-                  >
-                    <ChevronLeft className="h-5 w-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => go(index + 1)}
-                    disabled={index === items.length - 1}
-                    aria-label={t("mediaViewerNext")}
-                    title={t("mediaViewerNext")}
-                    className={arrowClass}
-                  >
-                    <ChevronRight className="h-5 w-5" />
-                  </button>
-                </div>
-
-                {/* Dots in the middle of the bar, as under the FAQ cards; the orange one slides to the open item. */}
-                <div className="pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center justify-center">
-                  {/* Tighter on phones, so ten dots clear the arrows and "Done" at 320 px. */}
-                  <div className="pointer-events-auto relative flex items-center gap-1 [--dot-step:10px] sm:gap-1.5 sm:[--dot-step:12px]">
-                    {items.map((_, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => go(i)}
-                        aria-label={t("mediaViewerItem", { index: i + 1, count: items.length })}
-                        aria-current={i === index}
-                        className={cn(
-                          "h-1.5 w-1.5 shrink-0 rounded-full transition-colors",
-                          light
-                            ? "bg-neutral-300 hover:bg-neutral-400"
-                            : "bg-white/30 hover:bg-white/50",
-                        )}
-                      />
-                    ))}
-                    <span
-                      aria-hidden
-                      className="pointer-events-none absolute top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-primary transition-[left] duration-200 ease-out"
-                      style={{ left: `calc(var(--dot-step) * ${index})` }}
-                    />
+          {(actions || (!isReceipt) || (many && index !== null)) && (
+            <div
+              className={cn(
+                "relative flex shrink-0 items-center gap-2 border-t px-3",
+                isReceipt
+                  ? "pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:py-2.5"
+                  : "pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+                light ? "border-neutral-200 bg-white" : "border-white/10 bg-neutral-950",
+              )}
+            >
+              {many && index !== null && (
+                <>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => go(index - 1)}
+                      disabled={index === 0}
+                      aria-label={t("mediaViewerPrev")}
+                      title={t("mediaViewerPrev")}
+                      className={arrowClass}
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => go(index + 1)}
+                      disabled={index === items.length - 1}
+                      aria-label={t("mediaViewerNext")}
+                      title={t("mediaViewerNext")}
+                      className={arrowClass}
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
                   </div>
-                </div>
-              </>
-            )}
 
-            <div className="ml-auto flex items-center gap-2">
-              {actions}
-              <DialogPrimitive.Close asChild>
-                <Button className="h-10 min-w-20 rounded-full px-4 sm:min-w-24 sm:px-5">{t("mediaViewerDone")}</Button>
-              </DialogPrimitive.Close>
+                  {/* Dots in the middle of the bar, as under the FAQ cards; the orange one slides to the open item. */}
+                  <div className="pointer-events-none absolute inset-x-0 top-3 flex h-10 items-center justify-center">
+                    {/* Tighter on phones, so ten dots clear the arrows and "Done" at 320 px. */}
+                    <div className="pointer-events-auto relative flex items-center gap-1 [--dot-step:10px] sm:gap-1.5 sm:[--dot-step:12px]">
+                      {dotWindow.map((i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => go(i)}
+                          aria-label={t("mediaViewerItem", { index: i + 1, count: items.length })}
+                          aria-current={i === index}
+                          className={cn(
+                            "h-1.5 w-1.5 shrink-0 rounded-full transition-colors",
+                            light
+                              ? "bg-neutral-300 hover:bg-neutral-400"
+                              : "bg-white/30 hover:bg-white/50",
+                          )}
+                        />
+                      ))}
+                      <span
+                        aria-hidden
+                        className="pointer-events-none absolute top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-primary transition-[left] duration-200 ease-out"
+                        style={{ left: `calc(var(--dot-step) * ${index - dotStart})` }}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="ml-auto flex items-center gap-2">
+                {actions}
+                {!isReceipt && (
+                  <DialogPrimitive.Close asChild>
+                    <Button className="h-10 min-w-20 rounded-full px-4 sm:min-w-24 sm:px-5">{t("mediaViewerDone")}</Button>
+                  </DialogPrimitive.Close>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

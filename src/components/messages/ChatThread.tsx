@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { format, isSameYear, isToday, isYesterday } from "date-fns";
-import { kk, ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import {
   FileText,
   Image as ImageIcon,
@@ -13,6 +13,7 @@ import {
   Check,
   Trash2,
   X,
+  MessageCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -34,11 +35,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import MediaViewer from "@/components/media/MediaViewer";
+import LocalVideoThumb from "@/components/media/LocalVideoThumb";
 import { formatFileSize } from "@/lib/announcementHtml";
 import { ChatUploadError, isVideoFileName, type ChatAttachment, type ChatAttachmentKind } from "@/lib/chatUpload";
+import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { cn } from "@/lib/utils";
+import { safeHref } from "@/lib/safeLink";
 
 export interface ChatMessage {
   id: string;
@@ -78,6 +82,7 @@ interface Props {
   onDelete?: (messageId: string) => Promise<void>;
   /** Replaces the composer (e.g. "access ended" for a chat that is read-only now). */
   composerNotice?: ReactNode;
+  initialText?: string;
 }
 
 const MAX_ATTACHMENTS = 10;
@@ -108,10 +113,23 @@ const ChatThread = ({
   onEdit,
   onDelete,
   composerNotice,
+  initialText,
 }: Props) => {
   const { t, language } = useLanguage();
-  const locale = language === "kk" ? kk : ru;
-  const [text, setText] = useState("");
+  const locale = { en: enUS, kk, ru }[language];
+  const [text, setText] = useState(() => {
+    if (initialText) return initialText;
+    try {
+      const stored = sessionStorage.getItem("support_prefill");
+      if (stored) {
+        sessionStorage.removeItem("support_prefill");
+        return stored;
+      }
+    } catch {
+      // ignore
+    }
+    return "";
+  });
   const [sending, setSending] = useState(false);
   const [attachments, setAttachments] = useState<ReadyAttachment[]>([]);
   const [pending, setPending] = useState<PendingUpload[]>([]);
@@ -122,6 +140,22 @@ const ChatThread = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem("support_prefill");
+      if (stored) {
+        setText(stored);
+        sessionStorage.removeItem("support_prefill");
+      } else {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("prefill") === "1" && !text) {
+          setText('Здравствуйте! Вышел экран "Что-то пошло не так", после того как ');
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
   const draft = useRef<string | null>(null);
 
   // Opens on the newest message and follows new ones while their photos load; a background
@@ -261,8 +295,10 @@ const ChatThread = ({
     }
   };
 
-  const openMedia = (list: ChatAttachment[], attachment: ChatAttachment) => {
-    const items = list
+  // The arrows go through every photo and video of the chat, oldest first, not just one message.
+  const openMedia = (attachment: ChatAttachment) => {
+    const items = messages
+      .flatMap((m) => m.attachments ?? [])
       .filter((a) => (a.kind === "image" || a.kind === "video") && a.url)
       .map((a) => ({ kind: a.kind as "image" | "video", url: a.url!, name: a.name }));
     const index = items.findIndex((i) => i.url === attachment.url);
@@ -287,7 +323,7 @@ const ChatThread = ({
           {loading ? (
             <div className="flex justify-center pt-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
           ) : messages.length === 0 ? (
-            <div className="text-center text-muted-foreground text-sm pt-8">{t("chatEmpty")}</div>
+            <EmptyState icon={MessageCircle} title={t("chatEmpty")} />
           ) : (
             days.map((day) => (
               // Like the channels: each day is a block, and its date sticks on top while it is on screen.
@@ -322,7 +358,7 @@ const ChatThread = ({
                           key={a.path}
                           attachment={a}
                           mine={m.mine}
-                          onOpen={() => openMedia(m.attachments ?? [], a)}
+                          onOpen={() => openMedia(a)}
                         />
                       ))}
                       {m.text && <div>{m.text}</div>}
@@ -392,9 +428,7 @@ const ChatThread = ({
                     {p.previewUrl && p.kind === "image" && (
                       <img src={p.previewUrl} alt="" className="h-full w-full object-cover" />
                     )}
-                    {p.previewUrl && p.kind === "video" && (
-                      <video src={`${p.previewUrl}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                    )}
+                    {p.previewUrl && p.kind === "video" && <LocalVideoThumb src={p.previewUrl} />}
                     {p.kind === "file" && (
                       <span className="flex h-full w-full items-center justify-center">
                         <FileText className="h-6 w-6 text-muted-foreground" />
@@ -606,7 +640,7 @@ const AttachmentTile = ({
       <div className="relative h-20 w-20 overflow-hidden rounded-xl border bg-muted">
         {kind === "video" ? (
           <>
-            <video src={`${previewUrl}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+            <LocalVideoThumb src={previewUrl} />
             <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white">
                 <Play className="h-3.5 w-3.5 fill-current" />
@@ -663,7 +697,7 @@ const MessageAttachment = ({
   }
   return (
     <a
-      href={attachment.url}
+      href={safeHref(attachment.url)}
       target="_blank"
       rel="noopener noreferrer"
       className={cn(

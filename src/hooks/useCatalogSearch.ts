@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   CATALOG_FILTER_THRESHOLD,
@@ -10,7 +10,7 @@ import {
   type LessonFormat,
 } from "@/lib/catalog";
 
-export type CatalogSort = "newest" | "price_asc" | "price_desc" | "rating" | "popular" | "trending";
+export type CatalogSort = "newest" | "oldest" | "price_asc" | "price_desc" | "rating" | "popular" | "trending";
 
 export type CatalogFilters = {
   q?: string;
@@ -85,12 +85,42 @@ const HOME_RAIL_LIMIT = 8;
  */
 export const HOME_RAIL_MIN_ITEMS = 3;
 
-export function useNewProducts(enabled = true) {
-  return useCatalogSearch({ sort: "newest", onlyNew: true }, enabled, HOME_RAIL_LIMIT);
+/** The category and subcategory a homepage rail is narrowed to; empty strings mean all. */
+export type CatalogScope = Pick<CatalogFilters, "categorySlug" | "subcategorySlug">;
+
+export function useNewProducts(enabled = true, scope: CatalogScope = {}) {
+  return useCatalogSearch({ ...scope, sort: "newest", onlyNew: true }, enabled, HOME_RAIL_LIMIT);
 }
 
-export function useTopRatedProducts(enabled = true) {
-  return useCatalogSearch({ sort: "rating" }, enabled, HOME_RAIL_LIMIT);
+export function useTopRatedProducts(enabled = true, scope: CatalogScope = {}) {
+  return useCatalogSearch({ ...scope, sort: "rating" }, enabled, HOME_RAIL_LIMIT);
+}
+
+type CatalogPage = { offset: number; limit: number };
+
+/**
+ * A list that shows `firstPage` products and then `nextPage` more on each «Показать ещё».
+ * Each page asks for one product more than it shows: that extra one says whether there is
+ * anything left, so «Показать ещё» never appears when exactly a page's worth remains.
+ */
+export function usePagedCatalog(
+  filters: CatalogFilters,
+  enabled: boolean,
+  firstPage: number,
+  nextPage: number,
+) {
+  return useInfiniteQuery({
+    queryKey: ["catalog-paged", filters, firstPage, nextPage],
+    queryFn: async ({ pageParam }) => {
+      const rows = await searchCatalog(filters, pageParam.limit + 1, pageParam.offset);
+      return { rows: rows.slice(0, pageParam.limit), hasMore: rows.length > pageParam.limit };
+    },
+    initialPageParam: { offset: 0, limit: firstPage } as CatalogPage,
+    getNextPageParam: (lastPage, _pages, lastParam) =>
+      lastPage.hasMore ? { offset: lastParam.offset + lastParam.limit, limit: nextPage } : undefined,
+    select: (data) => data.pages.flatMap((page) => page.rows),
+    enabled,
+  });
 }
 
 /** Most completed purchases over the last 30 days. */

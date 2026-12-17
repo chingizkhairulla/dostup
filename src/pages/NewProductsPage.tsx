@@ -1,19 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, PackageSearch } from "lucide-react";
+import EmptyState from "@/components/ui/empty-state";
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import CatalogSectionHeader from "@/components/marketplace/CatalogSectionHeader";
+import ShowMoreButton from "@/components/marketplace/ShowMoreButton";
 import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
 import PublicFooter from "@/components/layout/PublicFooter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
-import { useCatalogSearch } from "@/hooks/useCatalogSearch";
+import { usePagedCatalog } from "@/hooks/useCatalogSearch";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useHideScrollbar } from "@/hooks/useHideScrollbar";
 import { cn } from "@/lib/utils";
 
 interface NewProductsPageProps {
-  sort?: "newest" | "rating";
+  /** newest: /new, rating: /top-rated, oldest: /all («Все продукты», in the rail's order). */
+  sort?: "newest" | "rating" | "oldest";
 }
 
 const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
@@ -38,7 +42,7 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
   const searchParams = new URLSearchParams(location.search);
   const querySort = searchParams.get("sort");
 
-  const effectiveSort: "newest" | "rating" =
+  const effectiveSort: "newest" | "rating" | "oldest" =
     propSort ??
     (querySort === "rating"
       ? "rating"
@@ -47,8 +51,22 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
         : "newest");
 
   const isTopRated = effectiveSort === "rating";
-  const search = useCatalogSearch(
-    isTopRated ? { sort: "rating" } : { sort: "newest", onlyNew: true }
+  // Opened from a homepage rail with a category chosen: keep showing that category.
+  const scope = {
+    categorySlug: searchParams.get("category") ?? "",
+    subcategorySlug: searchParams.get("subcategory") ?? "",
+  };
+  const isAll = effectiveSort === "oldest";
+  const pageSize = useIsMobile() ? 8 : 16;
+  const search = usePagedCatalog(
+    isTopRated
+      ? { ...scope, sort: "rating" }
+      : isAll
+        ? { ...scope, sort: "oldest" }
+        : { ...scope, sort: "newest", onlyNew: true },
+    true,
+    pageSize,
+    pageSize,
   );
   const products = search.data ?? [];
 
@@ -71,6 +89,8 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
                   <span className="md:hidden">{t("allTopRatedProductsTitleShort")}</span>
                   <span className="hidden md:inline">{t("allTopRatedProductsTitle")}</span>
                 </>
+              ) : isAll ? (
+                t("allCatalogProducts")
               ) : (
                 <>🆕 {t("allNewProductsTitle")}</>
               )
@@ -79,7 +99,7 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
             titleClassName="text-[20px] md:text-[26px] font-bold tracking-tight text-[#1F2328] leading-snug"
             action={
               <Link
-                to="/"
+                to={`/${location.search}`}
                 onClick={(e) => {
                   if (window.history.state && window.history.state.idx > 0) {
                     e.preventDefault();
@@ -103,12 +123,17 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
           ) : products.length === 0 ? (
-            <div className="rounded-2xl border border-border px-6 py-16 text-center">
-              <p className="text-lg font-medium text-foreground">{t("catalogEmpty")}</p>
-              <p className="public-meta mt-2">{t("catalogEmptyHint")}</p>
-            </div>
+            <EmptyState
+              icon={PackageSearch}
+              title={t("catalogEmpty")}
+              hint={t("catalogEmptyHint")}
+              className="rounded-2xl border border-border py-16"
+            />
           ) : (
-            <CatalogGrid products={products} />
+            <>
+              <CatalogGrid products={products} />
+              <ShowMoreButton list={search} />
+            </>
           )}
         </section>
       </main>

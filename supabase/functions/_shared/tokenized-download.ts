@@ -83,7 +83,7 @@ export async function handleTokenizedDownload(req: Request): Promise<Response> {
       const creatorName = url.searchParams.get('creatorName') || ''
       const download = url.searchParams.get('download')
       const isPublicMedia = parseS3Path(path)?.key.startsWith('product-media/') === true
-      const ok = isPublicMedia || (await authorizeDownload({ path, sessionToken, creatorToken, creatorName }))
+      const ok = isPublicMedia || (await authorizeDownload({ path, sessionToken, creatorToken, creatorName, download: !!download }))
       if (!ok) return json({ error: 'Access denied' }, 403)
       if (isPublicMedia || url.searchParams.get('proxy') === '1') {
         return proxyPath(path, false, req)
@@ -97,6 +97,7 @@ export async function handleTokenizedDownload(req: Request): Promise<Response> {
         headers: {
           ...corsHeaders,
           Location: presigned,
+          'Referrer-Policy': 'no-referrer',
           'Cache-Control': isPublicMedia ? 'public, max-age=3600' : 'no-cache',
         },
       })
@@ -112,6 +113,7 @@ export async function handleTokenizedDownload(req: Request): Promise<Response> {
       sessionToken: String(body.sessionToken || ''),
       creatorToken: String(body.creatorToken || ''),
       creatorName: String(body.creatorName || ''),
+      download: !!body.download,
     }))
     if (!ok) return json({ error: 'Access denied' }, 403)
 
