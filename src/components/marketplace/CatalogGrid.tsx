@@ -9,9 +9,10 @@ const CARDS_PER_WAVE = 8;
 type CatalogGridProps = {
   products: CatalogProduct[];
   empty?: ReactNode;
+  onPreview?: (id: string) => void;
 };
 
-const CatalogGrid = ({ products, empty }: CatalogGridProps) => {
+const CatalogGrid = ({ products, empty, onPreview }: CatalogGridProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -49,7 +50,7 @@ const CatalogGrid = ({ products, empty }: CatalogGridProps) => {
               className="grid min-w-0 motion-safe:animate-card-in"
               style={{ animationDelay: `${(index % CARDS_PER_WAVE) * CARD_DELAY_MS}ms` }}
             >
-              <ProductCard product={product} />
+              <ProductCard product={product} onPreview={onPreview} />
             </div>
           ))}
         </div>

@@ -1,3 +1,6 @@
+import { supportCopy } from "@/lib/supportCopy";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { sessionCreds } from '@/lib/sessionApi';
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import ChatThread, { type ChatMessage } from "@/components/messages/ChatThread";
@@ -9,6 +12,7 @@ interface Message {
   sender: "user" | "moderator";
   text: string;
   created_at: string;
+  read_at?: string | null;
   attachments?: ChatAttachment[];
 }
 
@@ -27,11 +31,13 @@ interface Props {
 const LINK_REUSE_MS = 45 * 60 * 1000;
 
 const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: initialThreadId, moderatorToken, variant = "card" }: Props) => {
+  const { language } = useLanguage();
   const queryClient = useQueryClient();
   const [messages, setMessages] = useState<Message[]>([]);
   const [threadId, setThreadId] = useState<string | undefined>(initialThreadId);
   const [loading, setLoading] = useState(true);
   // Each refresh signs the files again; keeping the first link stops photos and videos re-downloading.
+  const replyTimer = useRef<number>();
   const links = useRef(new Map<string, { url: string; at: number }>());
 
   const withStableLinks = useCallback((rows: Message[]) => {
@@ -66,7 +72,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       const resp = await fetch(`${baseUrl}/functions/v1/support-api`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
-        body: JSON.stringify({ action: "get_thread", user_type: userType, user_ref: userRef, display_name: displayName }),
+        body: JSON.stringify({ action: "get_thread", ...sessionCreds(), user_type: userType, user_ref: userRef, display_name: displayName }),
       });
       const data = await resp.json();
       if (data?.success) {
@@ -86,10 +92,16 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       // A missed refresh is simply retried on the next tick.
       if (document.visibilityState === "visible") void load(true).catch(() => undefined);
     }, 5000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(replyTimer.current);
+      replyTimer.current = undefined;
+    };
   }, [load]);
 
-  const who = { user_type: userType, user_ref: userRef, display_name: displayName };
+  const who = asModerator
+    ? { moderatorToken, thread_id: initialThreadId }
+    : { ...sessionCreds(), user_type: userType, user_ref: userRef, display_name: displayName };
 
   const uploadFile = async (file: File, kind: ChatAttachmentKind, signal: AbortSignal): Promise<ChatAttachment> => {
     if (kind === "video") {
@@ -111,9 +123,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
     }
     const form = new FormData();
     form.append("file", file);
-    form.append("user_type", userType);
-    form.append("user_ref", userRef);
-    form.append("display_name", displayName);
+    for (const [key, value] of Object.entries(who)) if (value) form.append(key, value);
     const resp = await fetch(`${baseUrl}/functions/v1/support-upload`, {
       method: "POST",
       headers,
@@ -126,29 +136,33 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
   };
 
   const send = async (text: string, attachments: ChatAttachment[]) => {
-    if (asModerator) {
-      await fetch(`${baseUrl}/functions/v1/moderator-api`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...headers },
-        body: JSON.stringify({ action: "support_send_message", token: moderatorToken, thread_id: threadId, text }),
-      });
-      return;
-    }
-    const resp = await fetch(`${baseUrl}/functions/v1/support-api`, {
+    const endpoint = asModerator ? "moderator-api" : "support-api";
+    const body = asModerator
+      ? { action: "support_send_message", token: moderatorToken, thread_id: threadId, text, attachments }
+      : { action: "send_message", ...who, text, attachments };
+    const resp = await fetch(`${baseUrl}/functions/v1/${endpoint}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({ action: "send_message", ...who, text, attachments }),
+      body: JSON.stringify(body),
     });
-    if (!resp.ok) throw new Error("Send failed");
-    if (attachments.length) await load(true);
+    if (!resp.ok || !(await resp.json()).success) throw new Error("Send failed");
+    void load(true).catch(() => undefined);
+    // Обновляем открытый чат в момент ответа, не дожидаясь следующего опроса.
+    if (!asModerator && !replyTimer.current) {
+      replyTimer.current = window.setTimeout(() => {
+        replyTimer.current = undefined;
+        if (document.visibilityState === "visible") void load(true).catch(() => undefined);
+      }, 25_000);
+    }
   };
 
   const chatMessages: ChatMessage[] = messages.map((m) => ({
     id: m.id,
     mine: asModerator ? m.sender === "moderator" : m.sender === "user",
-    text: m.text,
+    text: m.sender === "moderator" ? supportCopy(m.text, language) : m.text,
     created_at: m.created_at,
     attachments: m.attachments,
+    read: !!m.read_at,
   }));
 
   return (
@@ -157,7 +171,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       loading={loading}
       variant={variant}
       title={asModerator ? displayName : "Тех. поддержка"}
-      canAttach={!asModerator}
+      canAttach
       uploadFile={uploadFile}
       send={send}
     />

@@ -1,3 +1,5 @@
+import { useModerationStatus } from "@/hooks/useModerationStatus";
+import ModerationStatusNotice from "./ModerationStatusNotice";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,12 +14,11 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, DollarSign, Sparkles, Wand2, ArrowRight } from "lucide-react";
-import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction, suggestCustomTopicWithEmoji } from "@/lib/aiCategory";
+import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, DollarSign, Sparkles, ArrowRight } from "lucide-react";
+import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
-import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
+import { similarTopicMessage, validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
 import ShareProductButton from "@/components/share/ShareProductButton";
-import ProductVisibilityDialog from "./ProductVisibilityDialog";
 import PaymentMethodFields from "./PaymentMethodFields";
 import {
   Dialog,
@@ -108,6 +109,8 @@ interface Product {
   has_schedule: boolean;
   is_active: boolean;
   is_published?: boolean;
+  moderation_locked?: boolean;
+  moderation_flagged?: boolean;
   image_url?: string | null;
   video_url?: string | null;
   media?: Array<{ type: "image" | "video"; url: string; objectPosition?: string }> | null;
@@ -440,51 +443,10 @@ const ProductForm = ({
   const [searchTopic, setSearchTopic] = useState("");
   const [newTopicName, setNewTopicName] = useState("");
   const [isAddingTopic, setIsAddingTopic] = useState(false);
-  const [isAutoGeneratingTopic, setIsAutoGeneratingTopic] = useState(false);
   const [customTopics, setCustomTopics] = useState<string[]>([]);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [isImageDragging, setIsImageDragging] = useState(false);
   const [isVideoDragging, setIsVideoDragging] = useState(false);
-
-  // Функция автоматического подбора темы (волшебная палочка)
-  const handleAutoSuggestTopic = async () => {
-    const titleTrimmed = formData.title?.trim() || "";
-    const descText = stripHtml(formData.description || "");
-    const faqList = (formData.faq || []).filter(
-      (f) => stripHtml(f.question || "").trim() || stripHtml(f.answer || "").trim()
-    );
-
-    if (!titleTrimmed && !descText && faqList.length === 0) {
-      toast.info("Заполните название или описание продукта для подбора темы");
-      return;
-    }
-
-    try {
-      setIsAutoGeneratingTopic(true);
-      const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-      const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-
-      const suggested = await suggestCustomTopicWithEmoji({
-        title: titleTrimmed,
-        description: descText,
-        faq: faqList,
-        categorySlug: currentCat?.slug,
-        subcategorySlug: currentSub?.slug,
-      });
-
-      if (suggested) {
-        setNewTopicName(suggested);
-        toast.success(`Подобрана тема: ${suggested}`);
-      } else {
-        toast.info("Не удалось автоматически определить тему. Введите её вручную.");
-      }
-    } catch (err) {
-      console.warn("Failed to auto suggest topic:", err);
-      toast.error("Ошибка при подборе темы");
-    } finally {
-      setIsAutoGeneratingTopic(false);
-    }
-  };
 
   // Функция вызова ИИ для определения категории, подкатегории и темы
   const triggerAiCategory = async (isManual = false) => {
@@ -1668,7 +1630,7 @@ const ProductForm = ({
                 ) : (
                   <Sparkles className="w-3.5 h-3.5 text-primary" />
                 )}
-                <span>Обновить через ИИ</span>
+                <span>{language === "ru" ? "Определить через ИИ" : language === "kk" ? "ЖИ арқылы анықтау" : "Detect with AI"}</span>
               </Button>
             </div>
             <Select
@@ -1881,20 +1843,6 @@ const ProductForm = ({
                         <Label className="text-sm sm:text-base font-semibold text-foreground">
                           Предложить новую тему
                         </Label>
-                        <button
-                          type="button"
-                          disabled={isAutoGeneratingTopic}
-                          onClick={handleAutoSuggestTopic}
-                          className="p-1 rounded-md text-primary hover:bg-primary/10 transition-colors flex items-center justify-center disabled:opacity-50"
-                          title="Подобрать тему автоматически"
-                          aria-label="Подобрать тему автоматически"
-                        >
-                          {isAutoGeneratingTopic ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                          ) : (
-                            <Wand2 className="w-4 h-4 text-primary" />
-                          )}
-                        </button>
                       </div>
                       <button
                         type="button"
@@ -1917,34 +1865,29 @@ const ProductForm = ({
                           return;
                         }
                         const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-                        const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-                        const presetList = getPresetTopics(currentCat?.slug || "", currentSub?.slug);
-                        const allTopics = Array.from(new Set([...presetList, ...customTopics]));
+                        const allTopics = [...getPresetTopicsForCategory(currentCat?.slug || ""), ...customTopics];
                         const check = validateNewTopic(newTopicName, allTopics);
                         if (!check.isValid) {
-                          toast.error(check.error || "Недопустимое название");
+                          toast.error(check.duplicate ? similarTopicMessage[language] : check.error || "Недопустимое название");
                           return;
                         }
                         try {
                           const { error } = await supabase
                             .from("topics" as any)
-                            .upsert(
-                              {
-                                category_id: formData.categoryId,
-                                subcategory_id: formData.subcategoryId || null,
-                                name: check.formatted,
-                                normalized_name: check.normalized,
-                                status: "pending",
-                                created_by:
-                                  (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
-                                  creatorCreds().creatorName ||
-                                  null,
-                              },
-                              { onConflict: "category_id,normalized_name" }
-                            );
+                            .insert({
+                              category_id: formData.categoryId,
+                              subcategory_id: formData.subcategoryId || null,
+                              name: check.formatted,
+                              normalized_name: check.normalized,
+                              status: "pending",
+                              created_by:
+                                (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
+                                creatorCreds().creatorName ||
+                                null,
+                            });
                           if (error) {
                             if (error.message?.includes("duplicate") || error.code === "23505") {
-                              toast.info("Эта тема уже была предложена и находится на проверке");
+                              toast.info(similarTopicMessage[language]);
                             } else {
                               console.warn("Failed to suggest topic:", error);
                               toast.error("Не удалось отправить тему");
@@ -2425,6 +2368,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   const [savingPaymentDetails, setSavingPaymentDetails] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [materialsProduct, setMaterialsProduct] = useState<{ id: string; title: string } | null>(null);
+  const { data: moderationStatus } = useModerationStatus();
+  const restricted = moderationStatus?.restricted || products.some(p => p.moderation_locked);
   const [pausingProduct, setPausingProduct] = useState<Product | null>(null);
   const [pauseMessage, setPauseMessage] = useState<string>("");
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
@@ -2674,6 +2619,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   };
 
   const handleVisibilityChange = (product: Product, next: VisibilityState) => {
+    if (restricted || product.moderation_locked) return;
     if (next === "paused") {
       setPauseMessage(
         (product as any).paused_message ||
@@ -2853,9 +2799,10 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
   return (
     <div className="space-y-6">
+      <ModerationStatusNotice />
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">{t("products")}</h2>
-        <Button variant="default" size="sm" onClick={openCreate}>
+        <Button variant="default" size="sm" disabled={restricted} onClick={openCreate}>
           <Plus className="w-4 h-4 mr-2" />
           {t("create")}
         </Button>
@@ -2947,7 +2894,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
           const coverVid = (firstMedia && firstMedia.type === "video" ? firstMedia.url : null) || product.video_url;
 
           return (
-          <Card key={product.id} className="overflow-hidden">
+          <Card key={product.id} className={product.moderation_flagged ? "overflow-hidden border-amber-400 bg-amber-500/10" : "overflow-hidden"}>
             <CardContent className={isMobile ? "p-3" : "p-4"}>
               <div className="flex items-start gap-3 mb-2">
                 {/* Thumbnail */}
@@ -2984,6 +2931,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
                   {/* Badges */}
                   <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                    {product.moderation_flagged && <span className="rounded-full bg-amber-200 px-2 py-0.5 text-xs text-amber-900">Поступила жалоба</span>}
                     {visibilityState(product) !== "published" && (
                       <span className={`bg-muted text-muted-foreground px-2 py-0.5 rounded-full ${isMobile ? "text-[10px]" : "text-xs"}`}>
                         {visibilityState(product) === "private"
@@ -3003,7 +2951,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
               
               {/* Actions */}
               <div className={`flex items-center justify-end ${isMobile ? "flex-wrap gap-1.5" : "gap-2 flex-wrap"}`}>
-                <ShareProductButton
+                {!restricted && <ShareProductButton
                   title={product.title}
                   id={product.id}
                   slug={product.slug}
@@ -3014,7 +2962,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                       ? "Перед отправкой добавьте необходимые материалы и/или расписание. Иначе после оплаты покупатель может получить доступ к продукту, в котором пока нет содержимого."
                       : "Жібермес бұрын қажетті материалдарды және/немесе кестені қосыңыз. Әйтпесе төлемнен кейін сатып алушы әлі мазмұны жоқ өнімге қол жеткізуі мүмкін."
                   }
-                />
+                />}
                 <Button
                   variant="outline"
                   size="sm"
@@ -3025,6 +2973,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                   <span className="ml-1">{t("edit")}</span>
                 </Button>
                 <ProductVisibilityMenu
+                  disabled={restricted || product.moderation_locked}
                   state={visibilityState(product)}
                   isMobile={isMobile}
                   onSelect={(next) => handleVisibilityChange(product as Product, next)}

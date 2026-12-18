@@ -166,16 +166,18 @@ type ProductPageProps = {
   previewProduct?: Product | null;
 };
 
-const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPageProps) => {
+const ProductPage = ({ isPreview: editorPreview = false, previewProduct = null }: ProductPageProps) => {
   const { productId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const moderatorPreview = searchParams.get("moderatorPreview") === "1";
+  const isPreview = editorPreview || moderatorPreview;
   const { t } = useLanguage();
   const { user, profileType, profiles, switchProfile } = useSimpleAuth();
-  const { data: fetchedProduct, isLoading: fetchedLoading } = useProduct(isPreview ? undefined : productId);
-  const product = isPreview ? previewProduct : fetchedProduct;
-  const isLoading = isPreview ? false : fetchedLoading;
-  const { data: program = [] } = useProductProgram(isPreview ? undefined : product?.id);
+  const { data: fetchedProduct, isLoading: fetchedLoading } = useProduct(editorPreview ? undefined : productId);
+  const product = editorPreview ? previewProduct : fetchedProduct;
+  const isLoading = editorPreview ? false : fetchedLoading;
+  const { data: program = [] } = useProductProgram(editorPreview ? undefined : product?.id);
   const { productIds: accessibleProductIds } = useAccessibleProducts();
   const [switchBuyerOpen, setSwitchBuyerOpen] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
@@ -591,7 +593,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
 
         </div>
 
-        <div className="mx-auto mt-10 flex w-full max-w-3xl flex-wrap items-center justify-end gap-2">
+        {!moderatorPreview && <div className="mx-auto mt-10 flex w-full max-w-3xl flex-wrap items-center justify-end gap-2">
           <ReportProductDialog
             productId={product.id}
             productTitle={product.title}
@@ -600,7 +602,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
             className="border-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
           />
           <ShareProductButton title={product.title} id={product.id} slug={product.slug} sellerHandle={product.seller_handle} variant="ghost" size="sm" />
-        </div>
+        </div>}
       </PublicContainer>
 
       {!isPreview && <PublicFooter />}
@@ -631,14 +633,14 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                 ) : (
                   <>
                     {effectiveHasTrial && effectiveTrialDays && !trialInfo?.hasUsedTrial && (
-                      <Button type="button" variant="outline" className="min-h-11 w-full" disabled={activatingTrial} onClick={handleActivateTrial}>
+                      <Button type="button" variant="outline" className="min-h-11 w-full" disabled={moderatorPreview || activatingTrial} onClick={handleActivateTrial}>
                         {activatingTrial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         {"Попробовать бесплатно (" + effectiveTrialDays + " дн.)"}
                       </Button>
                     )}
                     <div className="flex items-center gap-4">
                       <p className="shrink-0 text-xl font-bold tabular-nums text-foreground sm:text-2xl">{priceLabel}</p>
-                      <div className="min-w-0 flex-1"><BuyButton disabled={false} pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} /></div>
+                      <div className="min-w-0 flex-1"><BuyButton disabled={moderatorPreview} pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} /></div>
                     </div>
                   </>
                 )}

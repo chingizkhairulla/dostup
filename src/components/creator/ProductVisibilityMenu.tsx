@@ -33,11 +33,12 @@ const ICONS = {
 
 type ProductVisibilityMenuProps = {
   state: VisibilityState;
+  disabled?: boolean;
   isMobile?: boolean;
   onSelect: (next: VisibilityState) => void;
 };
 
-const ProductVisibilityMenu = ({ state, isMobile, onSelect }: ProductVisibilityMenuProps) => {
+const ProductVisibilityMenu = ({ state, isMobile, disabled, onSelect }: ProductVisibilityMenuProps) => {
   const { t } = useLanguage();
   const CurrentIcon = ICONS[state];
 
@@ -50,7 +51,7 @@ const ProductVisibilityMenu = ({ state, isMobile, onSelect }: ProductVisibilityM
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className={isMobile ? "h-8 px-2 text-xs" : "h-9"}>
+        <Button disabled={disabled} variant="outline" size="sm" className={isMobile ? "h-8 px-2 text-xs" : "h-9"}>
           <CurrentIcon className="w-3.5 h-3.5" />
           <span className="ml-1">{t("visibilityLabel")}</span>
           <ChevronDown className="ml-1 w-3.5 h-3.5 opacity-60" />

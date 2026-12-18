@@ -51,6 +51,7 @@ export interface ChatMessage {
   created_at: string;
   attachments?: ChatAttachment[];
   edited?: boolean;
+  read?: boolean;
 }
 
 /** A file on its way up: its tile carries a cancel button. */
@@ -367,6 +368,9 @@ const ChatThread = ({
                           m.mine ? "text-primary-foreground/75" : "text-muted-foreground",
                         )}
                       >
+                        {m.mine && m.read && (
+                          <span>{language === "ru" ? "Прочитано" : language === "kk" ? "Оқылды" : "Read"}</span>
+                        )}
                         {m.edited && <span>{t("announcementEdited")}</span>}
                         <time dateTime={m.created_at}>{format(new Date(m.created_at), "HH:mm")}</time>
                       </div>
