@@ -80,39 +80,40 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
         )}
       >
         <div className="mx-auto w-full px-4 sm:px-6 py-4">
-          <CatalogSectionHeader
-            as="h1"
-            title={
-              isTopRated ? (
-                <>
-                  ⭐{" "}
-                  <span className="md:hidden">{t("allTopRatedProductsTitleShort")}</span>
-                  <span className="hidden md:inline">{t("allTopRatedProductsTitle")}</span>
-                </>
-              ) : isAll ? (
-                t("allCatalogProducts")
-              ) : (
-                <>🆕 {t("allNewProductsTitle")}</>
-              )
-            }
-            className="mb-0 items-center"
-            titleClassName="text-[20px] md:text-[26px] font-bold tracking-tight text-[#1F2328] leading-snug"
-            action={
-              <Link
-                to={`/${location.search}`}
-                onClick={(e) => {
-                  if (window.history.state && window.history.state.idx > 0) {
-                    e.preventDefault();
-                    window.history.back();
-                  }
-                }}
-                className="inline-flex shrink-0 items-center gap-2 public-meta hover:text-foreground focus-ring rounded-md"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span>{t("back")}</span>
-              </Link>
-            }
-          />
+          <div className="flex items-center gap-2">
+            <Link
+              to={`/${location.search}`}
+              onClick={(e) => {
+                if (window.history.state && window.history.state.idx > 0) {
+                  e.preventDefault();
+                  window.history.back();
+                }
+              }}
+              aria-label={t("back")}
+              title={t("back")}
+              className="-ml-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Link>
+            <CatalogSectionHeader
+              as="h1"
+              title={
+                isTopRated ? (
+                  <>
+                    ⭐{" "}
+                    <span className="md:hidden">{t("allTopRatedProductsTitleShort")}</span>
+                    <span className="hidden md:inline">{t("allTopRatedProductsTitle")}</span>
+                  </>
+                ) : isAll ? (
+                  t("allCatalogProducts")
+                ) : (
+                  <>🆕 {t("allNewProductsTitle")}</>
+                )
+              }
+              className="mb-0 min-w-0 items-center"
+              titleClassName="text-[20px] md:text-[26px] font-bold tracking-tight text-[#1F2328] leading-snug"
+            />
+          </div>
         </div>
       </div>
 
