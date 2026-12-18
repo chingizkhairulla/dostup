@@ -26,6 +26,7 @@ import {
   type SubscriptionRow,
 } from '../_shared/subscription.ts'
 import { escapeIlike } from '../_shared/profiles.ts'
+import { namesFromBody, saveBuyerName } from '../_shared/buyerName.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -304,6 +305,14 @@ Deno.serve(async (req) => {
       const decision = paymentDecision(state)
       if (!decision.ok) return json({ error: decision.error, code: decision.code }, 409)
 
+      // The first and last name are required for every purchase; "I paid" saves them to the profile.
+      const names = namesFromBody(body)
+      if (!names.firstName || !names.lastName) {
+        return json({ error: 'Укажите имя и фамилию', code: 'name_required' }, 400)
+      }
+      const savedName = await saveBuyerName(supabase, user.userId, names.firstName, names.lastName)
+      if ('error' in savedName) return json({ error: savedName.error }, 500)
+
       const isSub = await isSubscriptionProduct(supabase, productId)
 
       if (isSub) {
@@ -506,9 +515,13 @@ Deno.serve(async (req) => {
       const decision = trialDecision(state)
       if (!decision.ok) return json({ error: decision.error, code: decision.code, message: decision.error }, 409)
 
-      // The name the person gave in the trial window becomes their buyer profile name.
-      const displayName = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 100) : ''
-      if (displayName) await supabase.from('profiles').update({ display_name: displayName }).eq('id', user.userId)
+      // The first and last name from the trial window go to the buyer profile, as with a purchase.
+      const names = namesFromBody(body)
+      if (!names.firstName || !names.lastName) {
+        return json({ error: 'Укажите имя и фамилию', code: 'name_required' }, 400)
+      }
+      const savedName = await saveBuyerName(supabase, user.userId, names.firstName, names.lastName)
+      if ('error' in savedName) return json({ error: savedName.error }, 500)
 
       const mode = state.trialMode!
       const now = new Date()

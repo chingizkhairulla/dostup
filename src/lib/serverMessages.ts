@@ -17,6 +17,7 @@ const KNOWN: Record<string, TranslationKey> = {
   "Напишите сообщение": "writeMessage",
   "К сожалению, к тому времени пробный доступ закончится. Оплатите продукт, чтобы записаться на слот": "trialEndsBeforeSlot",
   "Удалить продукт нельзя, пока есть активные пользователи": "deleteProductBlocked",
+  "Укажите имя и фамилию": "trialNameRequired",
 };
 
 export function localizeServerMessage(

@@ -5,7 +5,6 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
@@ -15,6 +14,8 @@ import { daysLabel, localizeServerMessage } from "@/lib/serverMessages";
 import { invokeApi, studentCreds } from "@/lib/sessionApi";
 import type { TranslationKey } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+import BuyerNameFields from "@/components/account/BuyerNameFields";
+import { useBuyerName, type BuyerName } from "@/hooks/useBuyerName";
 
 export type TrialMode = "lesson" | "period";
 
@@ -245,7 +246,6 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className, 
           mode={mode}
           days={product.trial_days ?? 0}
           buttonText={product.trial_button_text}
-          initialName={typeof window !== "undefined" ? localStorage.getItem("profile_display_name") ?? "" : ""}
           onDone={() => {
             refresh();
             navigate("/dashboard");
@@ -271,7 +271,6 @@ const TrialStartDialog = ({
   mode,
   days,
   buttonText,
-  initialName,
   onDone,
 }: {
   open: boolean;
@@ -280,11 +279,13 @@ const TrialStartDialog = ({
   mode: TrialMode;
   days: number;
   buttonText?: string | null;
-  initialName: string;
   onDone: () => void;
 }) => {
   const { t, language } = useLanguage();
-  const [name, setName] = useState(initialName);
+  const { setProfileName } = useSimpleAuth();
+  // The same first and last name as in the profile: filled in, required, saved back on start.
+  const { name: savedName, remember } = useBuyerName(open);
+  const [name, setName] = useState<BuyerName>({ firstName: "", lastName: "" });
   const [busy, setBusy] = useState(false);
   // The seller's own button text tells a consultation from a lesson.
   const consultation = /консультац|кеңес/i.test(buttonText ?? "");
@@ -294,7 +295,9 @@ const TrialStartDialog = ({
       : t("trialWillLast", { days: daysLabel(days, language) });
 
   const start = async () => {
-    if (!name.trim()) {
+    const firstName = name.firstName.trim();
+    const lastName = name.lastName.trim();
+    if (!firstName || !lastName) {
       toast.error(t("trialNameRequired"));
       return;
     }
@@ -303,11 +306,14 @@ const TrialStartDialog = ({
       await invokeApi("checkout", {
         action: "activate_trial",
         productId,
-        displayName: name.trim(),
+        firstName,
+        lastName,
         // The automatic "trial is open" message from the seller comes in this language.
         lang: language,
         ...studentCreds(),
       });
+      remember({ firstName, lastName });
+      setProfileName(`${firstName} ${lastName}`);
       onOpenChange(false);
       onDone();
     } catch (e) {
@@ -322,7 +328,14 @@ const TrialStartDialog = ({
       <DialogContent hideCloseButton className="max-w-md gap-4 rounded-2xl">
         <DialogTitle className="text-lg">{t("trialNameTitle")}</DialogTitle>
         <DialogDescription className="sr-only">{info}</DialogDescription>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus className="h-11" />
+        <BuyerNameFields
+          firstName={name.firstName}
+          lastName={name.lastName}
+          saved={savedName}
+          onChange={setName}
+          disabled={busy}
+          inputClassName="h-11"
+        />
         <p className="text-sm text-muted-foreground">{info}</p>
         <button type="button" onClick={() => void start()} disabled={busy} className={ORANGE}>
           {busy ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : t("continue")}

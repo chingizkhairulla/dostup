@@ -2,14 +2,15 @@ import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCheckoutProduct } from "@/hooks/useProducts";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 import { invokeApi, studentCreds } from "@/lib/sessionApi";
-import { ArrowLeft, Lock, Loader2, ExternalLink, Clock, Copy, Sparkles } from "lucide-react";
+import { ArrowLeft, Loader2, ExternalLink, Clock, Copy, Sparkles } from "lucide-react";
+import BuyerNameFields from "@/components/account/BuyerNameFields";
+import { useBuyerName } from "@/hooks/useBuyerName";
 import { toast } from "sonner";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import PublicFooter from "@/components/layout/PublicFooter";
@@ -55,7 +56,9 @@ const ProductPurchasePage = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { t } = useLanguage();
-  const { user, sessionToken, status, profileType, profiles, switchProfile } = useSimpleAuth();
+  const { user, sessionToken, status, profileType, profiles, switchProfile, setProfileName } = useSimpleAuth();
+  // One name per account: the fields start from the buyer profile and "I paid" saves them back.
+  const { name: savedName, remember: rememberName } = useBuyerName(Boolean(user) && profileType === "buyer");
   const { data: product, isLoading } = useCheckoutProduct(productId);
   
   // Получить параметры тарифа и учителя из URL
@@ -289,7 +292,11 @@ const ProductPurchasePage = () => {
         productId: product?.id || productId,
         assignedTeacherId: teacherId,
         canChooseTeacher: canChoose,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
       });
+      rememberName({ firstName: firstName.trim(), lastName: lastName.trim() });
+      setProfileName(`${firstName.trim()} ${lastName.trim()}`);
       const purchase = result.purchase;
       if (purchase.status === "completed") {
         setPurchaseStatus("completed");
@@ -444,14 +451,11 @@ const ProductPurchasePage = () => {
         {/* Order Summary */}
         <Card className="mb-6 animate-fade-in">
           <CardHeader className="pb-4">
-            <CardTitle className="text-lg">{t("orderSummary")}</CardTitle>
+            <CardTitle className="text-lg">{t("productLabel")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex justify-between items-start">
-              <div>
-                <h3 className="font-semibold text-foreground">{product.title}</h3>
-                <p className="text-sm text-muted-foreground mt-1">{product.headline}</p>
-              </div>
+              <h3 className="min-w-0 font-semibold text-foreground">{product.title}</h3>
               <span className="text-lg font-bold text-foreground">
                 {formatPriceTenge(effectivePrice)}
               </span>
@@ -520,46 +524,17 @@ const ProductPurchasePage = () => {
           </Card>
         ) : (
           <Card className="animate-fade-in" style={{ animationDelay: "100ms" }}>
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Lock className="w-4 h-4 text-success" />
-                {t("secureCheckout")}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+            <CardContent className="pt-6">
               <form onSubmit={handleSubmitPurchase} className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName">{t("firstName")}</Label>
-                    <Input
-                      id="firstName"
-                      type="text"
-                      placeholder={t("firstNamePlaceholder")}
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      required
-                      className="h-12"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName">{t("lastName")}</Label>
-                    <Input
-                      id="lastName"
-                      type="text"
-                      placeholder={t("lastNamePlaceholder")}
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      required
-                      className="h-12"
-                    />
-                  </div>
-                </div>
-
-                <div className="bg-amber-50 border border-amber-300 rounded-lg p-4">
-                  <p className="text-sm text-amber-800 font-medium">
-                    {t("sendReceiptWarning")}
-                  </p>
-                </div>
+                <BuyerNameFields
+                  firstName={firstName}
+                  lastName={lastName}
+                  saved={savedName}
+                  onChange={(next) => {
+                    setFirstName(next.firstName);
+                    setLastName(next.lastName);
+                  }}
+                />
 
                 {hasPaymentMethod ? (
                   <div className="space-y-4">
@@ -622,9 +597,8 @@ const ProductPurchasePage = () => {
 
                     <Button
                       type="submit"
-                      variant="outline"
                       size="lg"
-                      className="w-full"
+                      className="h-12 w-full rounded-2xl bg-[#FF6B00] text-white transition-transform hover:scale-[1.02] hover:bg-[#FF6B00] disabled:hover:scale-100"
                       disabled={isProcessing || !firstName.trim() || !lastName.trim()}
                     >
                       {isProcessing ? (
@@ -644,10 +618,6 @@ const ProductPurchasePage = () => {
                     </p>
                   </div>
                 )}
-
-                <p className="text-xs text-center text-muted-foreground mt-4">
-                  {t("termsAgreement")}
-                </p>
               </form>
             </CardContent>
           </Card>

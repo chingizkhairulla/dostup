@@ -10,10 +10,10 @@ import { toast } from "sonner";
 const BIO_MAX_LENGTH = 500;
 
 /**
- * Public seller description. Shared by creator and online-school profiles,
- * which are both rows in `profiles`, so one card serves both.
+ * Profile description. Shared by creator and online-school profiles, which are both rows in
+ * `profiles`, so one card serves both; the buyer profile has one too, without the storefront note.
  */
-const BioSettingsCard = ({ embedded = false }: { embedded?: boolean }) => {
+const BioSettingsCard = ({ embedded = false, storefrontNote = true }: { embedded?: boolean; storefrontNote?: boolean }) => {
   const inputId = useId();
   const profileId = localStorage.getItem("profile_id") || "";
   const { t } = useLanguage();
@@ -68,13 +68,13 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean }) => {
         <label htmlFor={inputId} className="text-sm font-medium">{t("sellerDescriptionLabel")}</label>
         {/* Round 3: the customer asked for a clear note, at the top, that all of
             this is public — the earlier small grey hint went unnoticed. */}
-        <p
+        {storefrontNote && <p
           data-testid="bio-public-note"
           className="flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm text-foreground"
         >
           <Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
           <span>{t("sellerDescriptionHint")}</span>
-        </p>
+        </p>}
         <Textarea
           id={inputId}
           value={value}
