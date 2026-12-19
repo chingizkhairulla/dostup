@@ -11,7 +11,8 @@ export function needsCreatorReview(purchase: {
 }) {
   if (purchase.status !== 'pending') return false
   const status = purchase.latest_submission?.verification_status
-  if (!status) return true
+  // Nothing to check until the buyer attaches a receipt.
+  if (!status) return false
   return CREATOR_REVIEW_STATUSES.has(status)
 }
 

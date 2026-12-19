@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useSimplePurchases, useSimpleSchedules, useCreateSimpleBooking, useCancelSimpleBooking, type SimpleTimeSlot } from "@/hooks/useSimplePurchases";
 import { useScheduleNow } from "@/hooks/useScheduleNow";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -8,7 +9,7 @@ import { format, parseISO } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import ProductSwitcher from "@/components/creator/ProductSwitcher";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
@@ -46,6 +47,9 @@ const ScheduleTab = () => {
   const [bookingToCancel, setBookingToCancel] = useState<string | null>(null);
   const [rejectingRequestId, setRejectingRequestId] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<MoveLessonTarget | null>(null);
+  // On a "period" trial: the product to pay for to book a slot after the trial ends.
+  const [trialEndsProductId, setTrialEndsProductId] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const cancelRescheduleRequest = useMutation({
     mutationFn: async (requestId: string) => {
@@ -221,10 +225,20 @@ const ScheduleTab = () => {
     if (!entry.available || bookInProgress.current) return;
     bookInProgress.current = true;
     try {
-      await createBooking.mutateAsync({ timeSlotId: entry.slot.id, scheduleId: entry.slot.schedule_id });
-      toast.success(t("bookingConfirmed"));
-    } catch {
+      const result = await createBooking.mutateAsync({ timeSlotId: entry.slot.id, scheduleId: entry.slot.schedule_id });
+      toast.success(t(result.moved ? "trialBookingMoved" : "bookingConfirmed"));
+    } catch (error) {
       await queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
+      const message = error instanceof Error ? error.message : "";
+      // On a "period" trial a slot after the trial ends needs the product paid first.
+      if (/пробный доступ закончится/i.test(message)) {
+        setTrialEndsProductId((!allProducts && product?.id) || scheduleById.get(entry.slot.schedule_id)?.product_id || null);
+        return;
+      }
+      if (/только на один слот/i.test(message)) {
+        toast.error(t("trialOneSlot"));
+        return;
+      }
       toast.error(t("bookingFailed"));
     } finally {
       bookInProgress.current = false;
@@ -419,6 +433,23 @@ const ScheduleTab = () => {
           onOpenAutoFocus={(event) => event.preventDefault()}>
           <DialogTitle>{groupTime}</DialogTitle>
           <div className="space-y-2">{groupEntries.map(renderSlot)}</div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!trialEndsProductId} onOpenChange={(open) => !open && setTrialEndsProductId(null)}>
+        <DialogContent hideCloseButton className="w-[calc(100%-2rem)] max-w-sm gap-4 rounded-2xl">
+          <DialogTitle className="sr-only">{t("trialAccessTitle")}</DialogTitle>
+          <DialogDescription className="text-sm text-foreground">{t("trialEndsBeforeSlot")}</DialogDescription>
+          <button
+            type="button"
+            onClick={() => {
+              const productId = trialEndsProductId;
+              setTrialEndsProductId(null);
+              if (productId) navigate(`/checkout/${productId}`);
+            }}
+            className="h-11 w-full rounded-xl bg-[#FF6B00] text-sm font-semibold text-white transition-transform hover:scale-[1.02]"
+          >
+            {t("buy")}
+          </button>
         </DialogContent>
       </Dialog>
       <BuyerSlotDetailsDialog slot={details} onClose={() => setDetails(null)} />

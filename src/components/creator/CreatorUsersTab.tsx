@@ -11,13 +11,13 @@ import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import CreatorPendingPayments from "./CreatorPendingPayments";
+import { PendingApplicationCards, useApplications, WaitlistSection } from "./CreatorApplications";
 import ProductSwitcher from "./ProductSwitcher";
 import BuyerDetailsDialog, { type BuyerPurchase } from "./BuyerDetailsDialog";
 import { BUYER_PERIODS, periodStart, accessUrgency, getGrantedAccessPeriod, type BuyerPeriod } from "./buyerAccess";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { useSelectedCreatorProduct } from "@/hooks/useSelectedCreatorProduct";
 import { cn } from "@/lib/utils";
-import { getMockPaidPurchases } from "@/lib/mockBuyersData";
 
 type PurchaseWithUser = BuyerPurchase & {
   latest_submission?: {
@@ -98,17 +98,10 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
           subscription: purchase.subscription ?? null,
         })) as PurchaseWithUser[];
 
-      const mockPaid = getMockPaidPurchases(products) as unknown as PurchaseWithUser[];
-
-      if (realPaid.length > 0) {
-        const hasTempAccess = realPaid.some((p) => p.access_expires_at || p.trial_ends_at || p.subscription);
-        if (hasTempAccess) return realPaid;
-        return [...realPaid, ...mockPaid];
-      }
-      return mockPaid;
+      return realPaid;
     },
     enabled: !!creatorName,
-    // Same pace as «Ожидающие»: a decision made on another device shows up here by itself.
+    // A new trial or purchase, or a decision made on another device, shows up without reloading the page.
     refetchInterval: 8000,
   });
 
@@ -163,10 +156,6 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
   });
 
   const setAccess = async (purchaseId: string, mode: "forever" | "until" | "revoke", until?: Date) => {
-    if (purchaseId.startsWith("demo-")) {
-      toast.success(t("buyerAccessSaved"));
-      return;
-    }
     await invokeApi("manage-products", {
       action: "set_purchase_access",
       ...creatorCreds(),
@@ -203,10 +192,6 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
 
   // Обработчик выбора учителя
   const handleTeacherChange = (purchaseId: string, value: string) => {
-    if (purchaseId.startsWith("demo-")) {
-      toast.success(language === "ru" ? "Расписание изменено" : "Кесте өзгертілді");
-      return;
-    }
     if (value === "author") {
       updateTeacherAssignment.mutate({ purchaseId, teacherId: null, canChoose: false });
     } else if (value === "choose") {
@@ -224,18 +209,25 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
     return purchase.assigned_teacher_id;
   };
 
+  // Requests after a trial ("Ожидающие") and the waiting list.
+  const { data: applications = [] } = useApplications(!!creatorName);
+
   // Paid buyers, plus those whose access the seller closed (so it can be opened again).
   const filtered = useMemo(() => {
     const from = periodStart(period);
     const q = searchQuery.trim().toLowerCase();
+    // Someone who asked to pay after a trial is listed under "Ожидающие" / "Лист ожидания" instead.
+    const applied = new Set(applications.map((a) => `${a.product_id}:${a.buyer_profile_id}`));
     return purchases.filter((p) => {
       if (p.status !== "completed" && p.status !== "revoked") return false;
+      const buyerId = (p as { buyer_profile_id?: string | null; simple_user_id?: string }).buyer_profile_id ?? (p as { simple_user_id?: string }).simple_user_id;
+      if (p.is_trial && applied.has(`${p.product_id}:${buyerId}`)) return false;
       if (!showAll && p.product_id !== selectedProductId) return false;
       if (from && new Date(p.created_at) < from) return false;
       if (!q) return true;
       return p.simple_user.name.toLowerCase().includes(q) || p.simple_user.phone.includes(q) || (p.simple_user.nickname || "").includes(q);
     });
-  }, [purchases, period, searchQuery, showAll, selectedProductId]);
+  }, [purchases, period, searchQuery, showAll, selectedProductId, applications]);
 
   const { activePurchases, inactivePurchases } = useMemo(() => {
     const active: PurchaseWithUser[] = [];
@@ -253,6 +245,18 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
 
   const opened = purchases.find((p) => p.id === openId) ?? null;
 
+  // Requests after a trial ("Ожидающие") and the waiting list, for the product on screen.
+  const shownApplications = applications.filter((a) => showAll || a.product_id === selectedProductId);
+  const pendingApplications = shownApplications.filter((a) => a.status === "pending");
+  const waitlist = shownApplications.filter((a) => a.status !== "pending");
+  const productTitle = showAll
+    ? (id: string) => creatorProducts.find((p) => p.id === id)?.title
+    : undefined;
+  const selectedProduct = creatorProducts.find((p) => p.id === selectedProductId) as
+    | { id: string; trial_mode?: string | null; waitlist_auto_open?: boolean; waitlist_pay_days?: number }
+    | undefined;
+  const waitlistSettingsProduct = !showAll && selectedProduct?.trial_mode === "period" ? selectedProduct : null;
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -263,11 +267,8 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
 
   const renderBuyerCard = (purchase: PurchaseWithUser, index: number) => {
     const grantedPeriod = getGrantedAccessPeriod(purchase, language);
-    const isClosedOrExpired =
-      grantedPeriod === "Закрыт" ||
-      grantedPeriod === "Жабық" ||
-      grantedPeriod === "Не оплачено" ||
-      grantedPeriod === "Төленбеген";
+    const { urgency } = accessUrgency(purchase);
+    const isClosedOrExpired = purchase.status === "revoked" || urgency === "closed" || urgency === "expired";
 
     return (
       <Card
@@ -397,6 +398,8 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
       <CreatorPendingPayments
         creatorName={creatorName}
         selectedProductId={showAll ? undefined : selectedProductId}
+        extraCount={pendingApplications.length}
+        extra={<PendingApplicationCards applications={pendingApplications} productTitle={productTitle} />}
       />
 
       {/* List "Активные" */}
@@ -427,6 +430,9 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         )}
       </div>
 
+      {/* Between "Активные" and "Неактивные". */}
+      <WaitlistSection applications={waitlist} productTitle={productTitle} settingsProduct={waitlistSettingsProduct} />
+
       {/* List "Неактивные" */}
       <div className="space-y-3 pt-2">
         <button
@@ -454,6 +460,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
           </>
         )}
       </div>
+
 
       <BuyerDetailsDialog
         purchase={opened}

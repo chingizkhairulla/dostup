@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { addressTokens } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
 
 const corsHeaders = {
@@ -98,7 +99,7 @@ async function getAccessToken(): Promise<string> {
 
 /**
  * Send FCM notification by user_id + role.
- * For creators (no user_id), pass userId=null to match by role only.
+ * For creators, userId is the seller's account id.
  */
 async function sendFCMToUser(
   supabase: any,
@@ -114,14 +115,12 @@ async function sendFCMToUser(
     return 0;
   }
 
-  let query = supabase
-    .from("push_tokens")
-    .select("id, fcm_token")
-    .eq("user_role", userRole);
-
-  if (userId) {
-    query = query.eq("user_id", userId);
-  }
+  const query = addressTokens(
+    supabase.from("push_tokens").select("id, fcm_token").eq("user_role", userRole),
+    userId,
+    userRole,
+  );
+  if (!query) return 0;
 
   const { data: tokens, error } = await query;
 

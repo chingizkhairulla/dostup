@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BadgeCheck, Loader2, Megaphone, Package, Radio, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import AnnouncementFeed from "@/components/announcements/AnnouncementFeed";
@@ -29,7 +30,10 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
   const { data: announcements = [], isLoading: announcementsLoading } = useAnnouncementsForProducts(productIds);
   const supportUnread = useSupportUnread("student", user?.id ?? "");
   const { data: sellers = [] } = useDirectContacts("buyer", !!user);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // "Чат" on a storefront lands here with ?chat=<seller>, so that conversation opens first.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedChat = searchParams.get("chat");
+  const [selectedId, setSelectedId] = useState<string | null>(requestedChat ? `${DIRECT_PREFIX}${requestedChat}` : null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Channels with the freshest post first, so the list opens on what's new.
@@ -96,20 +100,29 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
     [channels, supportUnread, t, sellers],
   );
 
+  // The requested chat is opened once; the link parameter is then dropped.
+  useEffect(() => {
+    if (!requestedChat || requestedChat === "support" || !sellers.some((c) => c.peer_id === requestedChat)) return;
+    setSelectedId(`${DIRECT_PREFIX}${requestedChat}`);
+    const next = new URLSearchParams(searchParams);
+    next.delete("chat");
+    setSearchParams(next, { replace: true });
+  }, [requestedChat, sellers, searchParams, setSearchParams]);
+
   // Open the freshest channel by default, or the support thread when nothing was bought or when prefill/support chat requested.
   useEffect(() => {
     if (loading) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("chat") === "support" || params.get("prefill")) {
+    if (requestedChat === "support" || searchParams.has("prefill")) {
       setSelectedId(SUPPORT_CHAT_ID);
       return;
     }
+    if (requestedChat && !sellers.some((c) => c.peer_id === requestedChat)) return;
     const stillThere =
       selectedId === SUPPORT_CHAT_ID ||
       channels.some((c) => c.id === selectedId) ||
       sellers.some((c) => `${DIRECT_PREFIX}${c.peer_id}` === selectedId);
     if (!stillThere) setSelectedId(channels[0]?.id ?? SUPPORT_CHAT_ID);
-  }, [channels, sellers, loading, selectedId]);
+  }, [channels, sellers, loading, selectedId, requestedChat, searchParams]);
 
   const directPeer = selectedId?.startsWith(DIRECT_PREFIX) ? selectedId.slice(DIRECT_PREFIX.length) : null;
   const openSeller = directPeer ? sellers.find((c) => c.peer_id === directPeer) : undefined;

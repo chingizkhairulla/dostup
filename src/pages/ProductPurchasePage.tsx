@@ -2,14 +2,15 @@ import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCheckoutProduct } from "@/hooks/useProducts";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 import { invokeApi, studentCreds } from "@/lib/sessionApi";
-import { ArrowLeft, Lock, Loader2, ExternalLink, Clock, Copy, Sparkles } from "lucide-react";
+import { ArrowLeft, Loader2, ExternalLink, Clock, Copy, Sparkles } from "lucide-react";
+import BuyerNameFields from "@/components/account/BuyerNameFields";
+import { useBuyerName } from "@/hooks/useBuyerName";
 import { toast } from "sonner";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import PublicFooter from "@/components/layout/PublicFooter";
@@ -19,6 +20,7 @@ import { formatPriceTenge } from "@/lib/catalog";
 import ReceiptUploadCard, { ReceiptSubmission } from "@/components/checkout/ReceiptUploadCard";
 import { cn } from "@/lib/utils";
 import { resolvePaymentMethods, formatCardNumber } from "@/lib/paymentMethods";
+import { localizeServerMessage } from "@/lib/serverMessages";
 import { openLink } from "@/lib/safeLink";
 
 function getOptionDisplay(opt: any) {
@@ -54,7 +56,9 @@ const ProductPurchasePage = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { t } = useLanguage();
-  const { user, sessionToken, status, profileType, profiles, switchProfile } = useSimpleAuth();
+  const { user, sessionToken, status, profileType, profiles, switchProfile, setProfileName } = useSimpleAuth();
+  // One name per account: the fields start from the buyer profile and "I paid" saves them back.
+  const { name: savedName, remember: rememberName } = useBuyerName(Boolean(user) && profileType === "buyer");
   const { data: product, isLoading } = useCheckoutProduct(productId);
   
   // Получить параметры тарифа и учителя из URL
@@ -288,7 +292,11 @@ const ProductPurchasePage = () => {
         productId: product?.id || productId,
         assignedTeacherId: teacherId,
         canChooseTeacher: canChoose,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
       });
+      rememberName({ firstName: firstName.trim(), lastName: lastName.trim() });
+      setProfileName(`${firstName.trim()} ${lastName.trim()}`);
       const purchase = result.purchase;
       if (purchase.status === "completed") {
         setPurchaseStatus("completed");
@@ -301,7 +309,8 @@ const ProductPurchasePage = () => {
     } catch (err) {
       const message = err instanceof Error && err.message ? err.message : "";
       console.error("create_purchase failed", err);
-      toast.error(message ? `Ошибка создания заказа: ${message}` : "Ошибка создания заказа");
+      // "Мест нет", "Оплата откроется после разрешения продавца" and the like are shown as is.
+      toast.error(message ? localizeServerMessage(message, t) : "Ошибка создания заказа");
     }
     setIsProcessing(false);
   };
@@ -351,6 +360,11 @@ const ProductPurchasePage = () => {
   };
 
   const handleBackToPayment = async () => {
+    // The receipt is already with the seller: leaving must keep the purchase for both sides.
+    if (receiptSubmission?.verification_status === "manual_review") {
+      navigate("/dashboard");
+      return;
+    }
     // Удалить pending покупку чтобы можно было вернуться к оплате
     if (purchaseId) {
       const token = sessionToken || localStorage.getItem("simple_session_token") || "";
@@ -437,14 +451,11 @@ const ProductPurchasePage = () => {
         {/* Order Summary */}
         <Card className="mb-6 animate-fade-in">
           <CardHeader className="pb-4">
-            <CardTitle className="text-lg">{t("orderSummary")}</CardTitle>
+            <CardTitle className="text-lg">{t("productLabel")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex justify-between items-start">
-              <div>
-                <h3 className="font-semibold text-foreground">{product.title}</h3>
-                <p className="text-sm text-muted-foreground mt-1">{product.headline}</p>
-              </div>
+              <h3 className="min-w-0 font-semibold text-foreground">{product.title}</h3>
               <span className="text-lg font-bold text-foreground">
                 {formatPriceTenge(effectivePrice)}
               </span>
@@ -493,42 +504,6 @@ const ProductPurchasePage = () => {
           </CardContent>
         </Card>
 
-        {/* Free trial card if product supports it */}
-        {effectiveHasTrial && effectiveTrialDays && (
-          <Card className="mb-6 border-primary/40 bg-primary/5 animate-fade-in">
-            <CardContent className="pt-5 pb-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h4 className="font-semibold text-foreground text-sm flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-primary" />
-                    Бесплатный пробный период на {effectiveTrialDays} {effectiveTrialDays === 3 ? "дня" : "дней"}
-                  </h4>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {trialInfo?.hasUsedTrial
-                      ? "Вы уже использовали пробный период для этого продукта. Доступно только приобретение."
-                      : "Получите полный доступ к продукту на весь пробный период бесплатно."}
-                  </p>
-                </div>
-                {user && !trialInfo?.hasUsedTrial && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="shrink-0 rounded-xl border-primary/50 text-primary hover:bg-primary/10 font-medium"
-                    disabled={isProcessing || activatingTrial}
-                    onClick={handleActivateTrial}
-                  >
-                    {activatingTrial ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    ) : (
-                      "Попробовать бесплатно"
-                    )}
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
         {!user ? (
           <Card className="animate-fade-in">
             <CardContent className="pt-6 pb-6 text-center space-y-4">
@@ -549,46 +524,17 @@ const ProductPurchasePage = () => {
           </Card>
         ) : (
           <Card className="animate-fade-in" style={{ animationDelay: "100ms" }}>
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Lock className="w-4 h-4 text-success" />
-                {t("secureCheckout")}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+            <CardContent className="pt-6">
               <form onSubmit={handleSubmitPurchase} className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName">{t("firstName")}</Label>
-                    <Input
-                      id="firstName"
-                      type="text"
-                      placeholder={t("firstNamePlaceholder")}
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      required
-                      className="h-12"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName">{t("lastName")}</Label>
-                    <Input
-                      id="lastName"
-                      type="text"
-                      placeholder={t("lastNamePlaceholder")}
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      required
-                      className="h-12"
-                    />
-                  </div>
-                </div>
-
-                <div className="bg-amber-50 border border-amber-300 rounded-lg p-4">
-                  <p className="text-sm text-amber-800 font-medium">
-                    {t("sendReceiptWarning")}
-                  </p>
-                </div>
+                <BuyerNameFields
+                  firstName={firstName}
+                  lastName={lastName}
+                  saved={savedName}
+                  onChange={(next) => {
+                    setFirstName(next.firstName);
+                    setLastName(next.lastName);
+                  }}
+                />
 
                 {hasPaymentMethod ? (
                   <div className="space-y-4">
@@ -651,9 +597,8 @@ const ProductPurchasePage = () => {
 
                     <Button
                       type="submit"
-                      variant="outline"
                       size="lg"
-                      className="w-full"
+                      className="h-12 w-full rounded-2xl bg-[#FF6B00] text-white transition-transform hover:scale-[1.02] hover:bg-[#FF6B00] disabled:hover:scale-100"
                       disabled={isProcessing || !firstName.trim() || !lastName.trim()}
                     >
                       {isProcessing ? (
@@ -673,10 +618,6 @@ const ProductPurchasePage = () => {
                     </p>
                   </div>
                 )}
-
-                <p className="text-xs text-center text-muted-foreground mt-4">
-                  {t("termsAgreement")}
-                </p>
               </form>
             </CardContent>
           </Card>

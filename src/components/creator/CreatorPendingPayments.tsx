@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useState, useEffect, useMemo } from "react";
 import BuyerName from "@/components/creator/BuyerName";
 import { buyerInitial } from "@/lib/nickname";
@@ -13,8 +14,6 @@ import { toast } from "sonner";
 import MediaViewer from "@/components/media/MediaViewer";
 import { cn } from "@/lib/utils";
 
-import { getDemoAselPendingPurchase, getMockPendingPurchases, setDemoDecision } from "@/lib/mockBuyersData";
-
 export type CreatorPendingPurchase = {
   id: string;
   amount: number;
@@ -26,6 +25,7 @@ export type CreatorPendingPurchase = {
   latest_submission?: {
     id: string;
     verification_status: string;
+    created_at?: string;
   } | null;
 };
 
@@ -33,40 +33,25 @@ export function useCreatorPendingPurchases(creatorName: string | null) {
   return useQuery({
     queryKey: ["creator-pending-purchases", creatorName],
     queryFn: async () => {
-      let products: { id: string; title: string }[] = [];
-      let purchasesData: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string; nickname?: string | null } | null })[] = [];
-
-      try {
-        const [productsRes, purchasesRes] = await Promise.all([
-          invokeApi<{ products: { id: string; title: string }[] }>("manage-products", {
-            action: "list",
-            ...creatorCreds(),
-          }),
-          invokeApi<{
-            purchases: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string; nickname?: string | null } | null })[];
-          }>("manage-products", {
-            action: "list_purchases",
-            ...creatorCreds(),
-          }),
-        ]);
-        products = productsRes.products ?? [];
-        purchasesData = purchasesRes.purchases ?? [];
-      } catch (err) {
-        console.warn("Could not load real purchases for pending list, using demo data", err);
-      }
-
-      const realPending = purchasesData
+      const [productsRes, purchasesRes] = await Promise.all([
+        invokeApi<{ products: { id: string; title: string }[] }>("manage-products", {
+          action: "list",
+          ...creatorCreds(),
+        }),
+        invokeApi<{
+          purchases: (CreatorPendingPurchase & { user?: { id: string; name: string; phone: string; nickname?: string | null } | null })[];
+        }>("manage-products", {
+          action: "list_purchases",
+          ...creatorCreds(),
+        }),
+      ]);
+      const products = productsRes.products ?? [];
+      return (purchasesRes.purchases ?? [])
         .filter(needsCreatorReview)
         .map((purchase) => ({
           ...purchase,
           product: products.find((p) => p.id === purchase.product_id) || purchase.product || { title: "Unknown" },
         }));
-
-      if (realPending.length > 0) {
-        const asel = getDemoAselPendingPurchase(products);
-        return asel ? [asel, ...realPending] : realPending;
-      }
-      return getMockPendingPurchases(products);
     },
     enabled: !!creatorName,
     refetchInterval: 8000,
@@ -79,9 +64,19 @@ interface CreatorPendingPaymentsProps {
   mode?: "actions" | "link";
   onOpenUsers?: () => void;
   selectedProductId?: string;
+  /** Requests to pay after a trial in the same pending list. */
+  extra?: ReactNode;
+  extraCount?: number;
 }
 
-export default function CreatorPendingPayments({ creatorName, mode = "actions", onOpenUsers, selectedProductId }: CreatorPendingPaymentsProps) {
+export default function CreatorPendingPayments({
+  creatorName,
+  mode = "actions",
+  onOpenUsers,
+  selectedProductId,
+  extra,
+  extraCount = 0,
+}: CreatorPendingPaymentsProps) {
   const { t, language } = useLanguage();
   const queryClient = useQueryClient();
   const { data: pendingPurchases = [], isLoading } = useCreatorPendingPurchases(creatorName);
@@ -131,10 +126,6 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
 
   const confirmPayment = useMutation({
     mutationFn: async (purchaseId: string) => {
-      if (purchaseId.startsWith("demo-")) {
-        setDemoDecision(purchaseId, "approved");
-        return;
-      }
       const data = await invokeApi<{ success?: boolean; error?: string }>("approve-purchase", {
         purchaseId,
         ...creatorCreds(),
@@ -151,10 +142,6 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
 
   const rejectPayment = useMutation({
     mutationFn: async (purchaseId: string) => {
-      if (purchaseId.startsWith("demo-")) {
-        setDemoDecision(purchaseId, "rejected");
-        return;
-      }
       await invokeApi("manage-products", {
         action: "update_purchase",
         ...creatorCreds(),
@@ -169,12 +156,14 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
     onError: () => toast.error(language === "ru" ? "Ошибка при отклонении" : "Қабылдамау қатесі"),
   });
 
-  if (isLoading || displayedPurchases.length === 0) return null;
+  const displayedCount = displayedPurchases.length + extraCount;
+  if ((isLoading && extraCount === 0) || displayedCount === 0) return null;
 
   return (
     <div className="space-y-3">
       <button
         type="button"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
         className="flex items-center justify-between w-full py-1 text-left transition-colors cursor-pointer"
       >
@@ -185,7 +174,7 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
           </h2>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">{displayedPurchases.length} {t("total")}</span>
+          <span className="text-sm text-muted-foreground">{displayedCount} {t("total")}</span>
           <ChevronDown
             className={cn(
               "w-4 h-4 text-muted-foreground transition-transform duration-200",
@@ -330,6 +319,7 @@ export default function CreatorPendingPayments({ creatorName, mode = "actions", 
               </CardContent>
             </Card>
           ))}
+          {extra}
         </>
       )}
 

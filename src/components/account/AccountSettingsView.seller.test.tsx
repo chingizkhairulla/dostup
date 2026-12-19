@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 // The description card itself is covered by BioSettingsCard.test.tsx; here we
 // only care about which roles are offered it.
 vi.mock("@/components/account/BioSettingsCard", () => ({
-  default: () => <div data-testid="bio-settings-card" />,
+  default: ({ storefrontNote }: { storefrontNote?: boolean }) => (
+    <div data-testid="bio-settings-card" data-storefront-note={String(storefrontNote)} />
+  ),
 }));
 
 vi.mock("@/contexts/SimpleAuthContext", () => ({
@@ -61,10 +63,20 @@ describe("public description in account settings", () => {
     expect(screen.getByTestId("bio-settings-card")).toBeInTheDocument();
   });
 
-  it("is not offered to a buyer", () => {
+  it("is offered to a buyer too, without the storefront note, under the first and last name", () => {
     renderSettings("buyer");
 
-    expect(screen.queryByTestId("bio-settings-card")).not.toBeInTheDocument();
+    expect(screen.getByTestId("bio-settings-card")).toHaveAttribute("data-storefront-note", "false");
+    expect(screen.getByLabelText("Имя")).toBeInTheDocument();
+    expect(screen.getByLabelText("Фамилия")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Имя профиля")).not.toBeInTheDocument();
+  });
+
+  it("shows a seller the title field above the description", () => {
+    renderSettings("creator");
+
+    expect(screen.getByLabelText("Название")).toBeInTheDocument();
+    expect(screen.getByTestId("bio-settings-card")).toHaveAttribute("data-storefront-note", "true");
   });
 
   it("is not offered to a teacher", () => {

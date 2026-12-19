@@ -1,7 +1,7 @@
 import { filterBuyerMaterials } from './material-access.ts'
 
-Deno.test('trial buyers see only materials enabled for trial within accessible folders', () => {
-  const root = { product_id: 'product' }
+Deno.test('trial buyers see other materials locked, with nothing that opens', () => {
+  const root = { product_id: 'product', content: 'text', file_url: 's3://file', cover_url: 's3://cover' }
   const materials = [
     { ...root, id: 'paid-folder', title: 'Paid folder' },
     { ...root, id: 'nested', title: 'Nested', parent_id: 'paid-folder', show_on_trial: true },
@@ -9,9 +9,17 @@ Deno.test('trial buyers see only materials enabled for trial within accessible f
   ]
   const trial = filterBuyerMaterials(materials, new Map([['product', 'trial']]))
   const paid = filterBuyerMaterials(materials, new Map([['product', 'full']]))
-  if (trial.map(row => row.id).join() !== 'trial' || paid.length !== materials.length) {
-    throw new Error('Purchase level must apply to both materials and their folders')
+  const locked = trial.filter(row => (row as { trial_locked?: boolean }).trial_locked).map(row => row.id).join()
+  if (trial.length !== materials.length || locked !== 'paid-folder,nested' || paid.length !== materials.length) {
+    throw new Error('A trial lists every material and locks those not enabled for it (folders included)')
   }
+  for (const row of trial) {
+    const isLocked = (row as { trial_locked?: boolean }).trial_locked
+    if (isLocked && (row.content !== null || row.file_url !== null || row.cover_url !== null)) {
+      throw new Error('Locked material leaked its content')
+    }
+  }
+  if (paid.some(row => (row as { trial_locked?: boolean }).trial_locked)) throw new Error('Paid access has no locks')
 })
 
 Deno.test('scheduled folders withhold descendant text and URLs until release', () => {
