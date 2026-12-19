@@ -378,6 +378,14 @@ describe("the editor window", () => {
     expect(editor().className).toMatch(/\brounded-none\b/);
   });
 
+  // One scrollbar style for the whole editor (the topic list included) and its preview.
+  it("draws every scrollbar inside it in the editor's own style", async () => {
+    renderTab();
+    await openEditor(user);
+    expect(editor()).toHaveClass("editor-scroll");
+    expect(document.querySelector(".topics-scroll")).toBeNull();
+  });
+
   it("ignores a click on the backdrop", async () => {
     renderTab();
     await openEditor(user);
@@ -413,6 +421,23 @@ describe("a new product is created only by «Создать»", () => {
     expect(createMutate).not.toHaveBeenCalled();
     expect(toastFn.error).toHaveBeenCalled();
     expect(editor()).toBeInTheDocument();
+  });
+
+  // Tester report (Windows): highlighted fields got a second outline around their border,
+  // whose corners came out a different colour from the sides.
+  it("marks the missing field with its own border, not a second outline", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(submitButton(/^Создать$/));
+    await settle(300);
+
+    const title = document.getElementById("title")!;
+    expect(title.className).toMatch(/(^|\s)!border-primary(\s|$)/);
+    expect(title.className).not.toMatch(/(^|\s)ring-2(\s|$)/);
+    expect(title.className).not.toMatch(/(^|\s)transition-all(\s|$)/);
+
+    await settle(2500);
+    expect(document.getElementById("title")!.className).not.toMatch(/!border-primary/);
   });
 
   it("creates the product as private and closes the window", async () => {
@@ -493,6 +518,157 @@ describe("an existing product is saved only by «Сохранить»", () => {
     expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("is_active");
     expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("is_paused");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+// ---- One orange for every active outline ------------------------------------------------
+// Customer report: the selected «Платно» card and the open payment option under it had
+// different orange borders (solid vs half-transparent).
+describe("active outlines in the editor", () => {
+  const tokens = (el: Element) => el.className.split(/\s+/);
+
+  it("use the same solid brand orange on the selected card and the open payment option", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+
+    const paidCard = screen.getByText("Платно").closest("div.rounded-2xl")!;
+    const openOption = document.querySelector("#field-pricing-options div.rounded-2xl")!;
+    for (const card of [paidCard, openOption]) {
+      expect(tokens(card)).toContain("border-primary");
+      expect(card.className).not.toMatch(/(^|\s)border-primary\/\d+/);
+    }
+  });
+
+  it("use the brand orange, not a separate hex, when hovering the category", async () => {
+    renderTab();
+    await openEditor(user);
+    await typeTitle("SAT Preparation");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    await user.click(screen.getByRole("button", { name: /^Классификация/ }));
+
+    const category = document.getElementById("field-category")!;
+    expect(tokens(category)).toContain("hover:border-primary");
+    expect(category.className).not.toMatch(/#FF6B00/i);
+  });
+});
+
+// ---- Auto message to new buyers, in «Доступ» ---------------------------------------------
+const WELCOME_DEFAULT = "Здравствуйте, спасибо за покупку! Если будут вопросы, обращайтесь!";
+
+describe("the auto message to new buyers", () => {
+  it("is off by default and fills in the suggested text when turned on", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+
+    const toggle = screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByRole("textbox", { name: "Авто-сообщение новым покупателям" })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" })).toHaveValue(WELCOME_DEFAULT);
+  });
+
+  it("is saved with the new product, with the seller's own text", async () => {
+    renderTab();
+    await openEditor(user);
+    await fillRequired(user);
+
+    await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
+    const text = screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" });
+    await user.clear(text);
+    await user.type(text, "Спасибо! Пишите сюда.");
+
+    await user.click(submitButton(/^Создать$/));
+    await settle(200);
+
+    expect(createMutate.mock.calls[0][0]).toMatchObject({
+      welcome_message_enabled: true,
+      welcome_message_text: "Спасибо! Пишите сюда.",
+    });
+  });
+
+  it("shows what an existing product already has", async () => {
+    productList.current = [
+      { ...existing, welcome_message_enabled: true, welcome_message_text: "Уже сохранённый текст" },
+    ];
+    renderTab();
+    await user.click(screen.getByRole("button", { name: /Редактировать/ }));
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+
+    expect(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" })).toHaveValue("Уже сохранённый текст");
+  });
+
+  // Customer report: on the Vercel preview, before the database had the new columns,
+  // saving any edit failed with "Could not find the 'welcome_message_enabled' column".
+  it("does not stop an edit from saving while the database does not have it yet", async () => {
+    await openExisting(user); // `existing` comes back without the auto message columns
+    await typeTitle(" v2");
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(200);
+
+    expect(updateMutate).toHaveBeenCalledTimes(1);
+    expect(updateMutate.mock.calls[0][0]).toMatchObject({ id: "p1", title: "Existing course v2" });
+    expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("welcome_message_enabled");
+    expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("welcome_message_text");
+  });
+
+  it("explains in plain words when it is turned on before the database has it", async () => {
+    updateMutate.mockRejectedValueOnce(
+      new Error("Could not find the 'welcome_message_enabled' column of 'products' in the schema cache"),
+    );
+    await openExisting(user);
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+    await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(200);
+
+    expect(toastFn.error).toHaveBeenCalledWith(
+      "Авто-сообщение заработает после обновления базы данных. Выключите его, чтобы сохранить остальные изменения.",
+    );
+    expect(editor()).toBeInTheDocument();
+  });
+
+  it("saves turning it off once the database has it", async () => {
+    productList.current = [
+      { ...existing, welcome_message_enabled: true, welcome_message_text: "Спасибо!" },
+    ];
+    renderTab();
+    await user.click(screen.getByRole("button", { name: /Редактировать/ }));
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+    await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(200);
+
+    expect(updateMutate.mock.calls[0][0]).toMatchObject({
+      welcome_message_enabled: false,
+      welcome_message_text: "Спасибо!",
+    });
+  });
+
+  it("keeps the text when turned off, so turning it back on restores it", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+    const toggle = screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" });
+
+    await user.click(toggle);
+    const text = screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" });
+    await user.clear(text);
+    await user.type(text, "Мой текст");
+    await user.click(toggle);
+    await user.click(toggle);
+
+    expect(screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" })).toHaveValue("Мой текст");
   });
 });
 
@@ -582,6 +758,16 @@ describe("closing the window with the cross", () => {
   it("warns for an existing product too", async () => {
     await openExisting(user);
     await typeTitle("!");
+
+    await user.click(closeButton());
+
+    expect(screen.getByRole("alert")).toHaveTextContent(HINT);
+  });
+
+  it("warns when only the auto message to new buyers was changed", async () => {
+    await openExisting(user);
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+    await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
 
     await user.click(closeButton());
 

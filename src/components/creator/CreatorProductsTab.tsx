@@ -67,7 +67,7 @@ import ProductVisibilityMenu, { visibilityState, type VisibilityState } from "./
 import { draftToPreviewProduct } from "@/lib/productDraftPreview";
 import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
-import { parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
+import { isWelcomeMessageNotReadyError, parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
@@ -127,6 +127,8 @@ interface Product {
   capacity?: number | string | null;
   topic?: string | null;
   slug?: string | null;
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export interface ProductMediaItem {
@@ -173,6 +175,15 @@ interface FormData {
   trialPreset: "3" | "7" | "30" | "custom";
   trialCustomDays: number;
   pricingOptions: PricingOptionFormItem[];
+  /** Auto message to every new buyer, sent to their personal chat. */
+  welcomeMessageEnabled: boolean;
+  welcomeMessageText: string;
+  /**
+   * Whether the database already has the auto message columns: products come
+   * back with them. Until then the fields are sent only when the seller turns
+   * the message on, so the rest of the product still saves.
+   */
+  welcomeMessageSupported: boolean;
 }
 
 export type ProductDraftFormData = FormData;
@@ -192,6 +203,8 @@ function trialFromProduct(product: Product): TrialValue {
     },
   };
 }
+/** Marks a required field the seller missed: its own border turns orange for a moment. */
+const MISSING_FIELD_CLASS = "!border-primary";
 
 /** The id tying the pinned Save button to the product form. */
 export const PRODUCT_FORM_ID = "product-editor-form";
@@ -202,7 +215,7 @@ export const PRODUCT_FORM_ID = "product-editor-form";
  * divide between their scroll areas.
  */
 export const EDITOR_DIALOG_CLASS =
-  "left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0";
+  "editor-scroll left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0";
 
 interface ProductFormProps {
   onSubmit: (e: React.FormEvent) => void;
@@ -1131,9 +1144,11 @@ const ProductForm = ({
           target.focus?.();
         }
 
-        target.classList.add("ring-2", "ring-[#FF6B00]", "transition-all");
+        // The field's own border turns orange. A ring would be a second outline around the
+        // border, with corners that do not match it (tester report, Windows).
+        target.classList.add(MISSING_FIELD_CLASS);
         setTimeout(() => {
-          target.classList.remove("ring-2", "ring-[#FF6B00]");
+          target.classList.remove(MISSING_FIELD_CLASS);
         }, 2000);
       }
     }, 200);
@@ -1661,7 +1676,7 @@ const ProductForm = ({
     <FormSection label="Классификация" open={categoryOpen} onOpenChange={handleCategoryOpenChange}>
         {/* Состояние загрузки AI */}
         {aiLoading && (
-          <div className="flex items-center gap-2 text-xs text-primary bg-primary/5 px-3 py-2 rounded-xl border border-primary/20">
+          <div className="flex items-center gap-2 text-xs text-primary bg-primary/5 bg-clip-padding px-3 py-2 rounded-xl border border-primary/20">
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-primary" />
             <span>Подбираем категорию и тему с помощью AI...</span>
           </div>
@@ -1703,7 +1718,7 @@ const ProductForm = ({
                 setTimeout(() => {
                   const el = document.getElementById("field-category");
                   if (el) {
-                    el.classList.remove("ring-2", "ring-[#FF6B00]");
+                    el.classList.remove(MISSING_FIELD_CLASS);
                     el.blur();
                   }
                   if (document.activeElement instanceof HTMLElement) {
@@ -1714,7 +1729,7 @@ const ProductForm = ({
             >
               <SelectTrigger
                 id="field-category"
-                className="h-12 bg-background cursor-pointer transition-colors border-border hover:border-[#FF6B00] hover:ring-1 hover:ring-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
               >
                 <SelectValue placeholder={t("selectCategory")} />
               </SelectTrigger>
@@ -1754,7 +1769,7 @@ const ProductForm = ({
                   setTimeout(() => {
                     const el = document.getElementById("field-subcategory");
                     if (el) {
-                      el.classList.remove("ring-2", "ring-[#FF6B00]");
+                      el.classList.remove(MISSING_FIELD_CLASS);
                       el.blur();
                     }
                     if (document.activeElement instanceof HTMLElement) {
@@ -1765,7 +1780,7 @@ const ProductForm = ({
               >
                 <SelectTrigger
                   id="field-subcategory"
-                  className="h-12 bg-background cursor-pointer transition-colors border-border hover:border-[#FF6B00] hover:ring-1 hover:ring-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                  className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
                 >
                   <SelectValue placeholder={t("selectSubcategory")} />
                 </SelectTrigger>
@@ -1799,7 +1814,7 @@ const ProductForm = ({
                     {selectedTopics.map((topicItem) => (
                       <span
                         key={topicItem}
-                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-xl text-sm sm:text-base font-normal bg-primary/10 text-primary border border-primary/20 shadow-2xs transition-all"
+                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-xl text-sm sm:text-base font-normal bg-primary/10 bg-clip-padding text-primary border border-primary/20 transition-colors"
                       >
                         <span>{topicItem}</span>
                         <button
@@ -1832,7 +1847,7 @@ const ProductForm = ({
                 />
 
                 {/* Список тем в виде бейджей */}
-                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 border rounded-xl bg-background/50">
+                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 pr-1.5 border rounded-xl bg-background/50">
                   {(() => {
                     const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
                     const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
@@ -1874,7 +1889,7 @@ const ProductForm = ({
                             topic: serializeTopicsList(updated),
                           }));
                         }}
-                        className="text-sm sm:text-base px-3.5 py-1.5 rounded-xl border transition-all text-left bg-background hover:bg-muted text-foreground border-border hover:border-primary/40 cursor-pointer font-normal"
+                        className="text-sm sm:text-base px-3.5 py-1.5 rounded-xl border bg-clip-padding transition-colors text-left bg-background hover:bg-muted text-foreground border-border hover:border-primary/40 cursor-pointer font-normal"
                       >
                         {topicItem}
                       </button>
@@ -1894,7 +1909,7 @@ const ProductForm = ({
                     Предложить новую
                   </Button>
                 ) : (
-                  <div className="relative p-3.5 border border-dashed border-primary/40 rounded-2xl bg-card space-y-2.5">
+                  <div className="relative p-3.5 border border-dashed border-primary/40 rounded-2xl bg-card bg-clip-padding space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <Label className="text-sm sm:text-base font-semibold text-foreground">
@@ -2056,9 +2071,9 @@ const ProductForm = ({
             <div
               onClick={() => setFormData(prev => ({ ...prev, isPaid: false }))}
               className={cn(
-                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all",
+                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border bg-clip-padding cursor-pointer transition-colors",
                 !formData.isPaid
-                  ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-sm"
+                  ? "border-primary bg-primary/5"
                   : "border-border/80 bg-card hover:border-border hover:bg-muted/30"
               )}
             >
@@ -2098,9 +2113,9 @@ const ProductForm = ({
                 }
               }}
               className={cn(
-                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all",
+                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border bg-clip-padding cursor-pointer transition-colors",
                 formData.isPaid
-                  ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-sm"
+                  ? "border-primary bg-primary/5"
                   : "border-border/80 bg-card hover:border-border hover:bg-muted/30"
               )}
             >
@@ -2145,9 +2160,9 @@ const ProductForm = ({
                     <div
                       key={opt.id}
                       className={cn(
-                        "rounded-2xl border transition-all overflow-hidden",
+                        "rounded-2xl border bg-clip-padding transition-colors overflow-hidden",
                         isExpanded
-                          ? "border-primary/50 bg-card shadow-sm"
+                          ? "border-primary bg-card"
                           : "border-border bg-card/80 hover:border-border/80 hover:bg-muted/30"
                       )}
                     >
@@ -2344,6 +2359,50 @@ const ProductForm = ({
             </div>
           </div>
         )}
+
+        {/* Авто-сообщение каждому новому покупателю в личный чат (и для платных, и для бесплатных) */}
+        <div className="rounded-xl border border-border p-3 sm:p-4 space-y-3 bg-muted/20">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <Label htmlFor="welcome-message-switch" className="text-sm sm:text-base font-medium cursor-pointer">
+                {t("welcomeMessageLabel")}
+              </Label>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                {t("welcomeMessageHint")}
+              </p>
+            </div>
+            <Switch
+              id="welcome-message-switch"
+              checked={formData.welcomeMessageEnabled}
+              onCheckedChange={(checked) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  welcomeMessageEnabled: checked,
+                  // Ready to send at once: an empty field gets the suggested text.
+                  welcomeMessageText:
+                    checked && !prev.welcomeMessageText.trim()
+                      ? t("welcomeMessageDefault")
+                      : prev.welcomeMessageText,
+                }))
+              }
+            />
+          </div>
+
+          {formData.welcomeMessageEnabled && (
+            <AutoResizeTextarea
+              aria-label={t("welcomeMessageLabel")}
+              placeholder={t("welcomeMessagePlaceholder")}
+              rows={2}
+              maxLength={2000}
+              value={formData.welcomeMessageText}
+              onChange={(e) => {
+                const value = e.target.value;
+                setFormData((prev) => ({ ...prev, welcomeMessageText: value }));
+              }}
+              className="text-base font-normal text-foreground placeholder:text-muted-foreground bg-background rounded-xl"
+            />
+          )}
+        </div>
     </FormSection>
           </div>
 
@@ -2431,6 +2490,9 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     trialPreset: "7",
     trialCustomDays: 7,
     pricingOptions: [createDefaultPricingOption()],
+    welcomeMessageEnabled: false,
+    welcomeMessageText: "",
+    welcomeMessageSupported: false,
   });
 
   const [debouncedForm, setDebouncedForm] = useState(formData);
@@ -2497,6 +2559,9 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trialPreset: defaultOpt.trialPreset,
       trialCustomDays: defaultOpt.trialCustomDays,
       pricingOptions: [defaultOpt],
+      welcomeMessageEnabled: false,
+      welcomeMessageText: "",
+      welcomeMessageSupported: products.some((p) => "welcome_message_enabled" in p),
     });
     setPendingImageFile(null);
     setPendingVideoFile(null);
@@ -2638,7 +2703,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       await closeEditor(false);
     } catch (error: any) {
       console.error("Save product error:", error);
-      toast.error(error?.message || t("productSaveError"));
+      toast.error(
+        isWelcomeMessageNotReadyError(error?.message)
+          ? t("welcomeMessageNotReady")
+          : error?.message || t("productSaveError"),
+      );
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -2800,6 +2869,9 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trialPreset: firstOpt.trialPreset,
       trialCustomDays: firstOpt.trialCustomDays,
       pricingOptions: loadedOptions,
+      welcomeMessageEnabled: Boolean(product.welcome_message_enabled),
+      welcomeMessageText: product.welcome_message_text || "",
+      welcomeMessageSupported: "welcome_message_enabled" in product,
     });
   };
 

@@ -242,5 +242,5 @@ export const CATALOG_COLUMNS =
 
 export const CHECKOUT_COLUMNS = `${CATALOG_COLUMNS}, kaspi_link, kaspi_phone`
 
-// Seller-only view of a product: adds the marketplace visibility flag.
-export const CREATOR_PRODUCT_COLUMNS = `${CHECKOUT_COLUMNS}, is_published, waitlist_auto_open, waitlist_pay_days`
+// Seller-only view: visibility, waitlist settings and the welcome message.
+export const CREATOR_PRODUCT_COLUMNS = `${CHECKOUT_COLUMNS}, is_published, waitlist_auto_open, waitlist_pay_days, welcome_message_enabled, welcome_message_text`

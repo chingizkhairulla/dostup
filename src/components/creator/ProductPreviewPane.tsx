@@ -5,6 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import {
   dataMessage,
   isPreviewMessage,
+  scaleMessage,
   PREVIEW_ROUTE,
   PREVIEW_TOP_GAP,
   PREVIEW_VIEWPORT,
@@ -40,13 +41,14 @@ const ProductPreviewPane = ({
   const readyRef = useRef(false);
   const productRef = useRef(product);
   productRef.current = product;
+  const scaleRef = useRef(metrics.scale);
+  scaleRef.current = metrics.scale;
 
   const post = useCallback(() => {
     if (!readyRef.current) return;
-    frameRef.current?.contentWindow?.postMessage(
-      dataMessage(productRef.current),
-      window.location.origin,
-    );
+    const frame = frameRef.current?.contentWindow;
+    frame?.postMessage(dataMessage(productRef.current), window.location.origin);
+    frame?.postMessage(scaleMessage(scaleRef.current), window.location.origin);
   }, []);
 
   useEffect(() => {
@@ -63,7 +65,7 @@ const ProductPreviewPane = ({
 
   useEffect(() => {
     post();
-  }, [product, post]);
+  }, [product, metrics.scale, post]);
 
   // The frame is sized from the measured stage on both axes, so it fills the
   // pane and the page scrolls inside it like it would on a real device.

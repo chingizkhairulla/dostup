@@ -63,3 +63,11 @@ test("add-profile button stays visible and both seller modes stay available", ()
   expect(migration).toMatch(/DROP INDEX IF EXISTS public\.creator_accounts_auth_user_id_type_idx/);
   expect(migration).toMatch(/profiles_one_buyer_per_auth_user_idx|Buyer stays unique|покупатель/i);
 });
+
+// Customer report: the "All" chip in personal chats read "messagesFilterAll" in every
+// language, because its translation had been removed while the chip itself came back.
+test("the All chip in personal chats is translated", () => {
+  expect(translate("ru", "messagesFilterAll")).toBe("Все");
+  expect(translate("kk", "messagesFilterAll")).toBe("Барлығы");
+  expect(translate("en", "messagesFilterAll")).toBe("All");
+});

@@ -115,6 +115,29 @@ function serializeOption(opt: PricingOptionFormItem) {
   };
 }
 
+/**
+ * The auto message new buyers get in their chat. The text is kept while it is
+ * off, so turning it back on restores it; blank text is saved as off, since
+ * there would be nothing to send.
+ *
+ * The site can go live before the database has these columns. Until it does
+ * (`welcomeMessageSupported` is false), they are sent only once the seller
+ * turns the message on, so saving anything else keeps working.
+ */
+function buildWelcomeMessagePayload(form: ProductDraftFormData) {
+  const text = (form.welcomeMessageText || "").trim();
+  if (!form.welcomeMessageSupported && !form.welcomeMessageEnabled) return {};
+  return {
+    welcome_message_enabled: Boolean(form.welcomeMessageEnabled) && text !== "",
+    welcome_message_text: text || null,
+  };
+}
+
+/** The save failed because the database does not have the auto message columns yet. */
+export function isWelcomeMessageNotReadyError(message: string | undefined | null): boolean {
+  return /welcome_message_(enabled|text)/.test(message || "");
+}
+
 /** Everything both creating and updating a product send, straight from the form. */
 export function buildCommonPayload(form: ProductDraftFormData, categories: CatalogCategory[]) {
   const options = optionsOf(form);
@@ -138,6 +161,7 @@ export function buildCommonPayload(form: ProductDraftFormData, categories: Catal
       .filter((it) => (it?.question || "").trim() || (it?.answer || "").trim())
       .map((it) => ({ question: (it?.question || "").trim(), answer: (it?.answer || "").trim() })),
     ...buildTaxonomyPayload(form, categories),
+    ...buildWelcomeMessagePayload(form),
   };
 }
 

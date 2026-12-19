@@ -11,6 +11,7 @@ import {
   buildCreatePayload,
   buildMediaPayload,
   saveKey,
+  isWelcomeMessageNotReadyError,
   validateProductForm,
 } from "@/lib/productPayload";
 
@@ -62,6 +63,9 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     trialPreset: "7",
     trialCustomDays: 7,
     pricingOptions: [option()],
+    welcomeMessageEnabled: false,
+    welcomeMessageText: "",
+    welcomeMessageSupported: true,
     ...overrides,
   };
 }
@@ -297,6 +301,106 @@ describe("buildCommonPayload matches what create and update used to send", () =>
 });
 
 // AC 16-17: a saved-as-you-type draft must never reach the marketplace by itself.
+describe("welcome message", () => {
+  it("is off and empty by default", () => {
+    expect(buildCommonPayload(form(), categories)).toMatchObject({
+      welcome_message_enabled: false,
+      welcome_message_text: null,
+    });
+  });
+
+  it("sends the trimmed text when it is on", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "  Спасибо за покупку!  " }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Спасибо за покупку!" });
+  });
+
+  it("keeps the text when it is off, so turning it back on restores it", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: false, welcomeMessageText: "Спасибо!" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: false, welcome_message_text: "Спасибо!" });
+  });
+
+  // Nothing would be sent anyway; saving it as off keeps the editor honest after a reload.
+  it("saves as off when it is on but the text is blank", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "   " }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: false, welcome_message_text: null });
+  });
+
+  it("is sent for free products too", () => {
+    const p = buildCommonPayload(
+      form({ isPaid: false, welcomeMessageEnabled: true, welcomeMessageText: "Добро пожаловать" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Добро пожаловать" });
+  });
+
+  it("is part of what create sends", () => {
+    const p = buildCreatePayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Спасибо!" });
+  });
+
+  // The site may go live before the database gets the new columns. Until then, a product
+  // must still save as long as the seller has not touched the auto message.
+  describe("before the database has the auto message", () => {
+    const notReady = { welcomeMessageSupported: false };
+
+    it("is not sent when the seller has not turned it on", () => {
+      const p = buildCommonPayload(form(notReady), categories);
+      expect(p).not.toHaveProperty("welcome_message_enabled");
+      expect(p).not.toHaveProperty("welcome_message_text");
+      expect(buildCreatePayload(form(notReady), categories)).not.toHaveProperty("welcome_message_enabled");
+    });
+
+    it("is sent once the seller turns it on", () => {
+      const p = buildCommonPayload(
+        form({ ...notReady, welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }),
+        categories,
+      );
+      expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Спасибо!" });
+    });
+  });
+
+  it("is always sent once the database has it, so turning it off is saved too", () => {
+    const p = buildCommonPayload(form({ welcomeMessageEnabled: false, welcomeMessageText: "" }), categories);
+    expect(p).toMatchObject({ welcome_message_enabled: false, welcome_message_text: null });
+  });
+
+  it("changes the save key, so autosave picks it up", () => {
+    const base = saveKey(form(), categories);
+    expect(saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }), categories)).not.toBe(base);
+    expect(
+      saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }), categories),
+    ).not.toBe(saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо, друг!" }), categories));
+  });
+});
+
+describe("isWelcomeMessageNotReadyError", () => {
+  it("recognises the database not having the auto message columns yet", () => {
+    expect(
+      isWelcomeMessageNotReadyError(
+        "Could not find the 'welcome_message_enabled' column of 'products' in the schema cache",
+      ),
+    ).toBe(true);
+    expect(isWelcomeMessageNotReadyError('column "welcome_message_text" of relation "products" does not exist')).toBe(true);
+  });
+
+  it("leaves every other error alone", () => {
+    expect(isWelcomeMessageNotReadyError("network down")).toBe(false);
+    expect(isWelcomeMessageNotReadyError(undefined)).toBe(false);
+  });
+});
+
 describe("buildCreatePayload", () => {
   it("creates the product private", () => {
     expect(buildCreatePayload(form(), categories).is_published).toBe(false);

@@ -52,6 +52,9 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
         kaspiPhone: "",
       },
     ],
+    welcomeMessageEnabled: false,
+    welcomeMessageText: "",
+    welcomeMessageSupported: true,
     ...overrides,
   };
 }
