@@ -91,24 +91,8 @@ export async function buyerHasProductAccess(
   buyerProfileId: string,
   productId: string,
 ): Promise<boolean> {
-  if (await isSubscriptionProduct(supabase, productId)) {
-    return buyerHasActiveSubscription(supabase, buyerProfileId, productId)
-  }
-
-  // A product paid by period has one row per paid period; any open row gives access.
-  const { data } = await supabase
-    .from('simple_purchases')
-    .select('id, is_trial, trial_ends_at, access_expires_at')
-    .eq('buyer_profile_id', buyerProfileId)
-    .eq('product_id', productId)
-    .eq('status', 'completed')
-
-  const now = new Date()
-  return (data ?? []).some((row) =>
-    row.is_trial
-      ? !!(row.trial_ends_at && new Date(row.trial_ends_at) > now)
-      : purchaseAccessOpen(row, now),
-  )
+  const access = await buyerProductAccess(supabase, buyerProfileId, productId)
+  return access.has(productId)
 }
 
 /**
@@ -133,6 +117,11 @@ export async function buyerCanReviewProduct(
 
   const sub = await getSubscription(supabase, buyerProfileId, productId)
   return Boolean(sub)
+}
+
+// A lesson trial stays open until the seller confirms that the lesson took place.
+export function trialOpen(row: { trial_ends_at?: string | null }, now = new Date()): boolean {
+  return !row.trial_ends_at || new Date(row.trial_ends_at) > now
 }
 
 /** A seller-set end date closes a one-time purchase; NULL keeps it open for good. */
@@ -165,7 +154,7 @@ export async function buyerProductAccess(
   const openPurchases = new Set<string>()
   for (const row of purchases ?? []) {
     if (row.is_trial) {
-      if (row.trial_ends_at && new Date(row.trial_ends_at) > now) access.set(row.product_id, 'trial')
+      if (trialOpen(row, now)) access.set(row.product_id, 'trial')
     } else if (purchaseAccessOpen(row, now)) {
       openPurchases.add(row.product_id)
     }

@@ -10,6 +10,7 @@ import {
   resolveSessionProfileId,
   type ProfileRow,
 } from '../_shared/profiles.ts'
+import { parseNamePart, saveBuyerName } from '../_shared/buyerName.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { getPublicKey } from '../_shared/keys.ts'
 
@@ -161,9 +162,14 @@ Deno.serve(async (req) => {
         .select('nickname')
         .eq('auth_user_id', authUserId)
         .maybeSingle()
+      const { data: names } = row.type === 'buyer'
+        ? await supabase.from('profiles').select('first_name, last_name').eq('id', row.id).maybeSingle()
+        : { data: null }
       return json({
         nickname: nick?.nickname ?? null,
         displayName: row.display_name ?? null,
+        firstName: (names?.first_name as string | null) ?? null,
+        lastName: (names?.last_name as string | null) ?? null,
         handle: row.handle ?? null,
         avatarUrl: row.avatar_url ?? null,
         bio: row.bio ?? null,
@@ -225,6 +231,17 @@ Deno.serve(async (req) => {
       })
     }
 
+    // The buyer's first and last name (both may be left empty in settings).
+    if (action === 'set_buyer_name') {
+      if (row.type !== 'buyer') return json({ error: 'Only a buyer profile has a first and last name' }, 400)
+      const saved = await saveBuyerName(supabase, row.id, parseNamePart(body.firstName), parseNamePart(body.lastName))
+      if ('error' in saved) {
+        console.error('set_buyer_name error:', saved.error)
+        return json({ error: 'Failed to save the name' }, 500)
+      }
+      return json({ ok: true, displayName: saved.displayName })
+    }
+
     if (action === 'set_avatar') {
       const avatarUrl = typeof body.avatarUrl === 'string' && body.avatarUrl.trim().length > 0
         ? body.avatarUrl.trim()
@@ -253,9 +270,6 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'set_bio') {
-      if (row.type !== 'creator' && row.type !== 'school') {
-        return json({ error: 'Only sellers have a public description' }, 400)
-      }
       const raw = typeof body.bio === 'string' ? body.bio.trim() : ''
       if (raw.length > 500) return json({ error: 'bio_too_long' }, 400)
       const bio = raw.length > 0 ? raw : null
@@ -276,6 +290,11 @@ Deno.serve(async (req) => {
       // Never fall back to "some other profile" for a destructive action.
       if (!hintProfileId || row.id !== hintProfileId) {
         return json({ error: 'Profile not found' }, 404)
+      }
+
+      // The buyer profile stays with the account for good; only seller profiles can go.
+      if (row.type !== 'creator' && row.type !== 'school') {
+        return json({ error: 'buyer_profile_permanent' }, 409)
       }
 
       const allProfiles = await listProfiles(supabase, authUserId)

@@ -20,6 +20,7 @@ type CoverCropEditorProps = {
   /** Without it there is no "Отмена" button either. */
   onCancel?: () => void;
   onSave: () => void;
+  language?: "ru" | "kk" | "en";
 };
 
 const CoverCropEditor = ({
@@ -35,7 +36,10 @@ const CoverCropEditor = ({
   hideCancel = false,
   onCancel,
   onSave,
+  language = "ru",
 }: CoverCropEditorProps) => {
+  const tr = (ruText: string, kkText: string, enText: string) =>
+    language === "kk" ? kkText : language === "en" ? enText : ruText;
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [frameWidth, setFrameWidth] = useState(COVER_FRAME_WIDTH);
 
@@ -161,7 +165,7 @@ const CoverCropEditor = ({
               disabled={saving}
               className="rounded-xl hover:bg-primary/10 hover:text-primary hover:border-primary/40 transition-colors"
             >
-              Отмена
+              {tr("Отмена", "Болдырмау", "Cancel")}
             </Button>
           )}
           <Button
@@ -171,7 +175,7 @@ const CoverCropEditor = ({
             className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
           >
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Сохранить
+            {tr("Сохранить", "Сақтау", "Save")}
           </Button>
         </div>
       </div>

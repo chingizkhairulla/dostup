@@ -36,7 +36,7 @@ const AppHeader = ({ children, className, below }: AppHeaderProps) => {
   }, []);
 
   return (
-    <div ref={ref} className={cn("sticky top-0 z-30 safe-area-inset", className)}>
+    <div ref={ref} className={cn("sticky top-0 z-30 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]", className)}>
       <InstallBanner />
       <header className="border-b border-border/70 bg-background/90 backdrop-blur">
         <div className="flex h-16 items-center justify-between gap-6 pl-6 pr-6 max-[379px]:gap-2 max-[379px]:px-4">

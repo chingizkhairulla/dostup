@@ -29,11 +29,11 @@ function readRepoFile(relativePath: string) {
   return readFileSync(resolve(process.cwd(), relativePath), "utf8");
 }
 
-test("seller name placeholder is short name-or-title copy", () => {
-  expect(translations.ru.sellerNamePlaceholder).toBe("Название или имя");
-  expect(translations.kk.sellerNamePlaceholder).toBe("Атау немесе есім");
-  expect(translations.ru.sellerNameLabel).toBe("Как будет видно покупателям");
-  expect(translations.kk.sellerNameLabel).toBe("Сатып алушыларға қалай көрінеді");
+test("seller name field asks for a title with an example", () => {
+  expect(translations.ru.sellerNamePlaceholder).toBe("IELTS Coach");
+  expect(translations.kk.sellerNamePlaceholder).toBe("IELTS Coach");
+  expect(translations.ru.sellerNameLabel).toBe("Название");
+  expect(translations.kk.sellerNameLabel).toBe("Атауы");
 });
 
 test("add-profile button stays visible and both seller modes stay available", () => {

@@ -13,6 +13,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import PurchasesList from "@/components/purchases/PurchasesList";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { readLastOpenedMaterial, readRecentProductIds } from "@/lib/buyerActivity";
@@ -115,7 +116,7 @@ const HomeTab = () => {
   if (allEmpty) {
     return (
       <div className="space-y-6">
-        <h2 className="text-lg font-semibold text-foreground">{t("myProducts")}</h2>
+        <SectionHeader title={t("myProducts")} />
         <div className="py-12 text-center">
           <ShoppingBag className="mx-auto mb-3 h-12 w-12 text-muted-foreground/50" />
           <p className="text-muted-foreground">{t("purchasesEmpty")}</p>

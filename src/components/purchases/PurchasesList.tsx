@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
 import ProductCover from "@/components/marketplace/ProductCover";
+import StorefrontActions from "@/components/product/StorefrontActions";
 import ReviewProductDialog from "@/components/reviews/ReviewProductDialog";
 import { Stars } from "@/components/reviews/ReviewItem";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -83,7 +84,7 @@ const PurchaseRow = ({ data, product }: { data: PurchaseRowData; product: Catalo
   const navigate = useNavigate();
   const locale = { en: enUS, kk, ru }[language];
   const coverUrl = product.media?.find((m) => m.type === "image")?.url ?? product.image_url;
-  const payNow = () => navigate(`/checkout/${product.id}?renew=1`);
+  const payNow = () => navigate(`/checkout/${product.id}${data.payment.kind === "renew" ? "?renew=1" : ""}`);
 
   return (
     <div className={cn("border-b border-border py-4", ROW_GRID)}>
@@ -127,11 +128,7 @@ const PurchaseRow = ({ data, product }: { data: PurchaseRowData; product: Catalo
           </p>
         </Cell>
         <Cell label={t("purchasesColPayment")} className="border-b py-3">
-          <PaymentCell
-            data={data}
-            isSubscription={product.category_slug === "subscriptions"}
-            onPay={payNow}
-          />
+          <PaymentCell data={data} product={product} onPay={payNow} />
         </Cell>
         <Cell label={t("purchasesColReview")} className="pt-3">
           <ReviewCell productId={product.id} productTitle={product.title} />
@@ -171,6 +168,8 @@ function accessLabel(
       return t("accessUntilDate", { date: day(access.end) });
     case "trial":
       return t("accessTrial");
+    case "trialEnded":
+      return t("notif_trial_ended_title");
     default:
       return t("accessForever");
   }
@@ -178,11 +177,11 @@ function accessLabel(
 
 const PaymentCell = ({
   data,
-  isSubscription,
+  product,
   onPay,
 }: {
   data: PurchaseRowData;
-  isSubscription: boolean;
+  product: CatalogProduct;
   onPay: () => void;
 }) => {
   const { t } = useLanguage();
@@ -193,11 +192,14 @@ const PaymentCell = ({
   }
 
   if (payment.kind === "trial") {
-    if (!isSubscription) return <p className="whitespace-nowrap text-sm text-foreground">{t("paymentFree")}</p>;
     return (
-      <button type="button" onClick={onPay} className={pillButton}>
-        {t("paymentPayNow")}
-      </button>
+      <StorefrontActions
+        product={product}
+        onBuy={onPay}
+        buyLabel={t("buy")}
+        noSeatsLabel={t("productNoSeats")}
+        compact
+      />
     );
   }
 

@@ -8,6 +8,7 @@ import {
   forbidden,
 } from '../_shared/session.ts'
 import { buyerUsableScheduleIds } from '../_shared/subscription.ts'
+import { answerTrialLessonCheck, pendingTrialLessonChecks, trialBookingCheck } from '../_shared/trial.ts'
 import {
   DEFAULT_WORK_END,
   DEFAULT_WORK_START,
@@ -265,14 +266,49 @@ Deno.serve(async (req) => {
       const usable = await buyerUsableScheduleIds(supabase, caller.userId, [scheduleId])
       if (!usable.length) return forbidden()
 
-      const { data, error } = await supabase.rpc('create_buyer_slot_booking', {
+      const { data: slot } = await supabase
+        .from('time_slots')
+        .select('id, is_available, date, start_time')
+        .eq('id', timeSlotId)
+        .maybeSingle()
+      if (!slot || !slot.is_available) return json({ error: 'Slot not available' }, 400)
+
+      // On a trial: one slot for "lesson", nothing after the trial ends for "period".
+      const trialCheck = await trialBookingCheck(supabase, caller.userId, productId, slot)
+      if (!trialCheck.ok) return json({ error: trialCheck.error, code: trialCheck.code, productId }, 409)
+
+      const { data: booked, error } = await supabase.rpc('create_buyer_slot_booking', {
         p_buyer_id: caller.userId,
         p_schedule_id: scheduleId,
         p_slot_id: timeSlotId,
       })
       if (error) return json({ error: error.message }, 500)
-      if (!data?.booking) return json({ error: 'Slot not available', code: data?.code }, 409)
-      return json({ booking: data.booking })
+      if (!booked?.booking) return json({ error: 'Slot not available', code: booked?.code }, 409)
+      const data = booked.booking as { id: string }
+      // A trial lesson moved to another time: the earlier booking goes once the new one is in.
+      const replaced = trialCheck.replaceBookingIds?.filter((id) => id !== data.id) ?? []
+      if (replaced.length) await supabase.from('simple_bookings').delete().in('id', replaced)
+      return json({ booking: data, moved: replaced.length > 0 })
+    }
+
+    // "Пробный урок прошёл?": the seller's open questions and their answers.
+    if (action === 'trial_lesson_checks') {
+      if (caller.kind !== 'creator') return forbidden()
+      return json(await pendingTrialLessonChecks(supabase, caller.accountId))
+    }
+
+    if (action === 'answer_trial_lesson') {
+      if (caller.kind !== 'creator') return forbidden()
+      const productId = String(body.productId || '')
+      const buyerProfileId = String(body.buyerProfileId || '')
+      const timeSlotId = String(body.timeSlotId || '')
+      if (!productId || !buyerProfileId || !timeSlotId || typeof body.held !== 'boolean') {
+        return json({ error: 'Bad input' }, 400)
+      }
+      const { data: product } = await supabase.from('products').select('creator_account_id').eq('id', productId).maybeSingle()
+      if (product?.creator_account_id !== caller.accountId) return forbidden()
+      await answerTrialLessonCheck(supabase, { productId, buyerProfileId, timeSlotId, held: body.held })
+      return json({ ok: true })
     }
 
     if (action === 'cancel') {

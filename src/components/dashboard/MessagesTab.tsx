@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BadgeCheck, Loader2, Megaphone, Package, Radio, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import AnnouncementFeed from "@/components/announcements/AnnouncementFeed";
@@ -16,20 +17,24 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 interface Props {
   onBrowseCourses?: () => void;
+  onMobileChatOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Buyer's messenger: purchased products are read-only channels and the sellers are personal
  * chats on the left; the open chat fills the right pane. Support has its own header button.
  */
-const MessagesTab = ({ onBrowseCourses }: Props) => {
+const MessagesTab = ({ onBrowseCourses, onMobileChatOpenChange }: Props) => {
   const { t } = useLanguage();
   const { user } = useSimpleAuth();
   const { accessiblePurchases, productIds, isLoading: productsLoading } = useAccessibleProducts();
   const { data: announcements = [], isLoading: announcementsLoading } = useAnnouncementsForProducts(productIds);
   const supportUnread = useSupportUnread("student", user?.id ?? "");
   const { data: sellers = [] } = useDirectContacts("buyer", !!user);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // "Чат" on a storefront lands here with ?chat=<seller>, so that conversation opens first.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedChat = searchParams.get("chat");
+  const [selectedId, setSelectedId] = useState<string | null>(requestedChat ? `${DIRECT_PREFIX}${requestedChat}` : null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Channels with the freshest post first, so the list opens on what's new.
@@ -96,20 +101,29 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
     [channels, supportUnread, t, sellers],
   );
 
+  // The requested chat is opened once; the link parameter is then dropped.
+  useEffect(() => {
+    if (!requestedChat || requestedChat === "support" || !sellers.some((c) => c.peer_id === requestedChat)) return;
+    setSelectedId(`${DIRECT_PREFIX}${requestedChat}`);
+    const next = new URLSearchParams(searchParams);
+    next.delete("chat");
+    setSearchParams(next, { replace: true });
+  }, [requestedChat, sellers, searchParams, setSearchParams]);
+
   // Open the freshest channel by default, or the support thread when nothing was bought or when prefill/support chat requested.
   useEffect(() => {
     if (loading) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("chat") === "support" || params.get("prefill")) {
+    if (requestedChat === "support" || searchParams.has("prefill")) {
       setSelectedId(SUPPORT_CHAT_ID);
       return;
     }
+    if (requestedChat && !sellers.some((c) => c.peer_id === requestedChat)) return;
     const stillThere =
       selectedId === SUPPORT_CHAT_ID ||
       channels.some((c) => c.id === selectedId) ||
       sellers.some((c) => `${DIRECT_PREFIX}${c.peer_id}` === selectedId);
     if (!stillThere) setSelectedId(channels[0]?.id ?? SUPPORT_CHAT_ID);
-  }, [channels, sellers, loading, selectedId]);
+  }, [channels, sellers, loading, selectedId, requestedChat, searchParams]);
 
   const directPeer = selectedId?.startsWith(DIRECT_PREFIX) ? selectedId.slice(DIRECT_PREFIX.length) : null;
   const openSeller = directPeer ? sellers.find((c) => c.peer_id === directPeer) : undefined;
@@ -204,6 +218,7 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
       header={header}
       loading={loading}
       bodyRef={bodyRef}
+      onMobileChatOpenChange={onMobileChatOpenChange}
       footer={
         // A channel only the author writes in: say so, or the empty bottom reads as a bug.
         isSupport || loading || channels.length === 0 ? undefined : (

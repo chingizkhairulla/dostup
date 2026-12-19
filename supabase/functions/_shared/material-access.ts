@@ -42,8 +42,13 @@ export function filterBuyerMaterials<T extends MaterialAccessRow & {
   return materials.flatMap(material => {
     const level = access.get(material.product_id)
     if (!level) return []
-    const visibility = accessThroughFolders(material, id => rows.get(id), level === 'trial')
+    const visibility = accessThroughFolders(material, id => rows.get(id), false)
     if (!visibility) return []
+    // On a trial, materials the seller did not mark "show on trial" stay in the list, locked:
+    // the title only, nothing that opens.
+    if (level === 'trial' && !accessThroughFolders(material, id => rows.get(id), true)) {
+      return [{ ...material, trial_locked: true, content: null, file_url: null, cover_url: null }]
+    }
     const available_at = visibility.availableAt
     if (available_at && Date.parse(available_at) > now) {
       const title = material.title === material.file_url ? '' : material.title
