@@ -8,7 +8,6 @@ import { isUuid } from "@/lib/productShare";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import ProductCover from "@/components/marketplace/ProductCover";
 import PublicContainer from "@/components/marketplace/PublicContainer";
-import PublicFooter from "@/components/layout/PublicFooter";
 import ProductReviewsSection from "@/components/reviews/ProductReviewsSection";
 import ProductVideoPlayer, { preloadVideoBlob } from "@/components/media/ProductVideoPlayer";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -292,7 +291,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
         <div className="flex flex-1 justify-center py-24">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
-        {!isPreview && <PublicFooter />}
       </div>
     );
   }
@@ -306,7 +304,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
             {isPreview ? t("previewEmpty") : t("productNotFound")}
           </p>
         </PublicContainer>
-        {!isPreview && <PublicFooter />}
       </div>
     );
   }
@@ -551,8 +548,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
           <ShareProductButton title={product.title} id={product.id} slug={product.slug} sellerHandle={product.seller_handle} variant="ghost" size="sm" />
         </div>
       </PublicContainer>
-
-      {!isPreview && <PublicFooter />}
 
       <div ref={purchaseBarRef} data-testid="purchase-bar" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-0 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
         <PublicContainer>

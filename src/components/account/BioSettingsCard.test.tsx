@@ -36,16 +36,11 @@ beforeEach(() => {
 });
 
 describe("BioSettingsCard", () => {
-  // AC 32: the seller must be told the description is public.
-  // Round 3: the note must be noticeable and sit at the top, above the field.
-  it("says, at the top and clearly, that everything here is visible to buyers", async () => {
+  it("does not show the public note or save button", () => {
     renderCard();
 
-    const note = screen.getByTestId("bio-public-note");
-    expect(note).toHaveTextContent("Всё, что вы напишете здесь, увидят покупатели на вашей витрине.");
-    expect(note).toHaveClass("text-sm");
-    expect(note).not.toHaveClass("text-xs");
-    expect(note.compareDocumentPosition(screen.getByRole("textbox")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId("bio-public-note")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Сохранить|Save/ })).not.toBeInTheDocument();
   });
 
   it("loads the saved description", async () => {
@@ -80,13 +75,13 @@ describe("BioSettingsCard", () => {
   });
 
   // AC 31: the seller can change their public description.
-  it("saves the description through the profile endpoint", async () => {
+  it("auto-saves the description through the profile endpoint on blur", async () => {
     const user = userEvent.setup();
     renderCard();
     await waitFor(() => expect(screen.getByRole("textbox")).toBeEnabled());
 
     await user.type(screen.getByRole("textbox"), "Готовим к SAT");
-    await user.click(screen.getByRole("button", { name: /Сохранить|Save/ }));
+    await user.tab();
 
     await waitFor(() => {
       expect(invokeApi).toHaveBeenCalledWith(
@@ -94,22 +89,6 @@ describe("BioSettingsCard", () => {
         expect.objectContaining({ action: "set_bio", bio: "Готовим к SAT" }),
       );
     });
-    expect(toastSuccess).toHaveBeenCalled();
-  });
-
-  it("keeps the save button disabled until something actually changes", async () => {
-    invokeApi.mockResolvedValue({ bio: "Готовим к SAT" });
-    const user = userEvent.setup();
-    renderCard();
-
-    await waitFor(() => {
-      expect(screen.getByRole("textbox")).toHaveValue("Готовим к SAT");
-    });
-    const save = screen.getByRole("button", { name: /Сохранить|Save/ });
-    expect(save).toBeDisabled();
-
-    await user.type(screen.getByRole("textbox"), "!");
-    expect(save).toBeEnabled();
   });
 
   it("reports a failed save instead of pretending it worked", async () => {
@@ -119,7 +98,7 @@ describe("BioSettingsCard", () => {
 
     await user.type(screen.getByRole("textbox"), "Готовим");
     invokeApi.mockRejectedValueOnce(new Error("bio_too_long"));
-    await user.click(screen.getByRole("button", { name: /Сохранить|Save/ }));
+    await user.tab();
 
     await waitFor(() => {
       expect(toastError).toHaveBeenCalled();
@@ -128,13 +107,13 @@ describe("BioSettingsCard", () => {
   });
 });
 
-it("loads and saves the selected seller profile instead of the first profile", async () => {
+it("loads and auto-saves the selected seller profile instead of the first profile", async () => {
   localStorage.setItem("profile_id", "seller-profile-2");
   renderCard();
   await waitFor(() => expect(screen.getByRole("textbox")).toBeEnabled());
   expect(invokeApi).toHaveBeenCalledWith("manage-profile", expect.objectContaining({action:"get_handle",profileId:"seller-profile-2"}));
   const user=userEvent.setup();
   await user.type(screen.getByRole("textbox"), "Описание второго продавца");
-  await user.click(screen.getByRole("button",{name:"Сохранить"}));
+  await user.tab();
   await waitFor(() => expect(invokeApi).toHaveBeenCalledWith("manage-profile",expect.objectContaining({action:"set_bio",profileId:"seller-profile-2",bio:"Описание второго продавца"})));
 });

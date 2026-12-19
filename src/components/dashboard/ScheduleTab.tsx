@@ -24,6 +24,7 @@ import { lessonTone } from "@/components/schedule/lessonTone";
 import { BuyerSlotDetailsDialog } from "@/components/schedule/SlotDetailsDialog";
 import { fromInstant, overlaps, slotInterval } from "../../../supabase/functions/_shared/lessonMove";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const ScheduleTab = () => {
@@ -363,7 +364,7 @@ const ScheduleTab = () => {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-lg font-semibold text-foreground">{t("schedule")}</h2>
+      <SectionHeader title={t("schedule")} />
       {product && (
         <div className="flex min-w-0 items-center gap-2">
           <ProductSwitcher products={products} selectedId={product.id} className="min-w-0 max-w-full" alwaysDropdown

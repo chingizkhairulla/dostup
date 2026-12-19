@@ -51,13 +51,14 @@ const errorMessage = (e: unknown) => (e instanceof Error && e.message ? e.messag
 interface Props {
   creatorName: string;
   supportDisplayName?: string;
+  onMobileChatOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Author's messenger: one channel per product and the personal chats with buyers on the left,
  * the open chat with its composer on the right. Support lives behind its own header button.
  */
-const CreatorMessagesTab = ({ creatorName, supportDisplayName }: Props) => {
+const CreatorMessagesTab = ({ creatorName, supportDisplayName, onMobileChatOpenChange }: Props) => {
   const { t } = useLanguage();
   const { data: products = [], isLoading: productsLoading } = useCreatorProducts();
   const supportUnread = useSupportUnread("creator", creatorName);
@@ -316,6 +317,7 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName }: Props) => {
         header={header}
         loading={productsLoading || contactsLoading}
         bodyRef={bodyRef}
+        onMobileChatOpenChange={onMobileChatOpenChange}
         footer={
           !isChannel || !productId ? undefined : (
             <AnnouncementComposer

@@ -16,6 +16,7 @@ import ProductSwitcher from "./ProductSwitcher";
 import BuyerDetailsDialog, { type BuyerPurchase } from "./BuyerDetailsDialog";
 import { BUYER_PERIODS, periodStart, accessUrgency, getGrantedAccessPeriod, type BuyerPeriod } from "./buyerAccess";
 import { useCreatorProducts } from "@/hooks/useProducts";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { useSelectedCreatorProduct } from "@/hooks/useSelectedCreatorProduct";
 import { cn } from "@/lib/utils";
 
@@ -326,7 +327,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
 
   return (
     <div className="space-y-5">
-      <h2 className="text-lg font-semibold text-foreground">{t("users")}</h2>
+      <SectionHeader title={t("users")} />
 
       {creatorProducts.length > 0 && (
         <div className="space-y-3">

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BadgeCheck, ChevronLeft, Loader2, MessagesSquare, Search, SearchX, type LucideIcon } from "lucide-react";
 import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { cn } from "@/lib/utils";
 
 export interface ChatListItem {
@@ -48,6 +49,8 @@ interface Props {
   loading?: boolean;
   /** Extra ref hook for the scrollable conversation body. */
   bodyRef?: React.RefObject<HTMLDivElement>;
+  /** Fires on mobile when switching between the chat list and an open chat. */
+  onMobileChatOpenChange?: (open: boolean) => void;
 }
 
 const initialsFrom = (name?: string | null) =>
@@ -83,6 +86,7 @@ const MessengerLayout = ({
   footer,
   loading,
   bodyRef,
+  onMobileChatOpenChange,
 }: Props) => {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
@@ -115,6 +119,13 @@ const MessengerLayout = ({
   useEffect(() => {
     if (!selectedId) setMobilePane("list");
   }, [selectedId]);
+
+  useEffect(() => {
+    onMobileChatOpenChange?.(mobilePane === "chat" && Boolean(selectedId));
+    return () => {
+      onMobileChatOpenChange?.(false);
+    };
+  }, [mobilePane, selectedId, onMobileChatOpenChange]);
 
   // A chat opened from outside (e.g. "Чат" on a storefront) brings its own category into view.
   useEffect(() => {
@@ -154,8 +165,8 @@ const MessengerLayout = ({
           mobilePane === "chat" && "hidden md:flex",
         )}
       >
-        <div className="shrink-0 px-4 pb-3 pt-4">
-          <h2 className="mb-3 text-lg font-semibold text-foreground">{t("messages")}</h2>
+        <div className="shrink-0 px-4 pb-3 pt-1">
+          <SectionHeader title={t("messages")} className="mb-3" />
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input

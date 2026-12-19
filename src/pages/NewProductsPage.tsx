@@ -7,7 +7,6 @@ import CatalogSectionHeader from "@/components/marketplace/CatalogSectionHeader"
 import ShowMoreButton from "@/components/marketplace/ShowMoreButton";
 import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
-import PublicFooter from "@/components/layout/PublicFooter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { usePagedCatalog } from "@/hooks/useCatalogSearch";
@@ -138,8 +137,6 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
           )}
         </section>
       </main>
-
-      <PublicFooter />
     </div>
   );
 

@@ -17,6 +17,7 @@ import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryP
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
 import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
 import ShareProductButton from "@/components/share/ShareProductButton";
+import SectionHeader from "@/components/layout/SectionHeader";
 import DeleteProductDialog from "@/components/creator/DeleteProductDialog";
 import MaxBuyersField from "@/components/creator/MaxBuyersField";
 import TrialSettings, { emptyTrial, type TrialMode, type TrialValue } from "@/components/creator/TrialSettings";
@@ -2813,13 +2814,15 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">{t("products")}</h2>
-        <Button variant="default" size="sm" onClick={openCreate}>
-          <Plus className="w-4 h-4 mr-2" />
-          {t("create")}
-        </Button>
-      </div>
+      <SectionHeader
+        title={t("products")}
+        actions={
+          <Button variant="default" size="sm" onClick={openCreate}>
+            <Plus className="w-4 h-4 mr-2" />
+            {t("create")}
+          </Button>
+        }
+      />
 
       {/* Create / edit window: sections on the left, live preview on the right. */}
       <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) exit.request(); }}>
