@@ -530,7 +530,7 @@ describe("active outlines in the editor", () => {
   it("use the same solid brand orange on the selected card and the open payment option", async () => {
     renderTab();
     await openEditor(user);
-    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
 
     const paidCard = screen.getByText("Платно").closest("div.rounded-2xl")!;
     const openOption = document.querySelector("#field-pricing-options div.rounded-2xl")!;
@@ -553,14 +553,14 @@ describe("active outlines in the editor", () => {
   });
 });
 
-// ---- Auto message to new buyers, in «Оплата» ---------------------------------------------
+// ---- Auto message to new buyers, in «Доступ» ---------------------------------------------
 const WELCOME_DEFAULT = "Здравствуйте, спасибо за покупку! Если будут вопросы, обращайтесь!";
 
 describe("the auto message to new buyers", () => {
   it("is off by default and fills in the suggested text when turned on", async () => {
     renderTab();
     await openEditor(user);
-    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
 
     const toggle = screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -598,7 +598,7 @@ describe("the auto message to new buyers", () => {
     renderTab();
     await user.click(screen.getByRole("button", { name: /Редактировать/ }));
     await screen.findByRole("dialog");
-    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
 
     expect(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("textbox", { name: "Авто-сообщение новым покупателям" })).toHaveValue("Уже сохранённый текст");
@@ -624,7 +624,7 @@ describe("the auto message to new buyers", () => {
       new Error("Could not find the 'welcome_message_enabled' column of 'products' in the schema cache"),
     );
     await openExisting(user);
-    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
     await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
 
     await user.click(submitButton(/^Сохранить$/));
@@ -643,7 +643,7 @@ describe("the auto message to new buyers", () => {
     renderTab();
     await user.click(screen.getByRole("button", { name: /Редактировать/ }));
     await screen.findByRole("dialog");
-    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
     await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
 
     await user.click(submitButton(/^Сохранить$/));
@@ -658,7 +658,7 @@ describe("the auto message to new buyers", () => {
   it("keeps the text when turned off, so turning it back on restores it", async () => {
     renderTab();
     await openEditor(user);
-    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
     const toggle = screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" });
 
     await user.click(toggle);
@@ -766,7 +766,7 @@ describe("closing the window with the cross", () => {
 
   it("warns when only the auto message to new buyers was changed", async () => {
     await openExisting(user);
-    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
     await user.click(screen.getByRole("switch", { name: "Авто-сообщение новым покупателям" }));
 
     await user.click(closeButton());
