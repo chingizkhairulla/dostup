@@ -315,6 +315,8 @@ serve(async (req) => {
           id,
           product_id,
           user_id,
+          seller_handle,
+          seller_name,
           reporter_name,
           reporter_contact,
           reason,

@@ -1,3 +1,4 @@
+import { usePriceNotifications } from "@/hooks/usePriceNotifications";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -157,6 +158,7 @@ const Dashboard = () => {
     enabled: !!user?.id,
   });
 
+  const { data: priceNotifications } = usePriceNotifications(user?.id);
   const { data: subscriptions = [] } = useSimpleSubscriptions();
   const { data: myPurchases = [] } = useSimplePurchases();
   const { data: pendingProductIds = [] } = useQuery({
@@ -184,9 +186,10 @@ const Dashboard = () => {
     const newUnlocks = materialUnlocks.filter((u) => new Date(u.unlocked_at) > compareDate).length;
     const newRejections = rejectedReschedules.filter((r) => r.responded_at && new Date(r.responded_at) > compareDate).length;
     const newIncoming = incomingReschedules.filter((r) => r.created_at && new Date(r.created_at) > compareDate).length;
+    const newPrices = priceNotifications?.filter((n) => new Date(n.created_at) > compareDate).length ?? 0;
     const newPaymentReminders = paymentReminders.filter((r) => new Date(r.triggerDate) > compareDate).length;
-    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming + newPaymentReminders;
-  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, paymentReminders, lastViewedAt]);
+    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming + newPrices + newPaymentReminders;
+  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, priceNotifications, paymentReminders, lastViewedAt]);
 
   useRealtimeStudentNotifications(user?.id, !!user, newNotificationsCount, purchasedProductIds);
 

@@ -251,8 +251,8 @@ const existing = {
   ],
 };
 
-async function openExisting(user: ReturnType<typeof userEvent.setup>) {
-  productList.current = [existing];
+async function openExisting(user: ReturnType<typeof userEvent.setup>, product = existing) {
+  productList.current = [product];
   renderTab();
   await user.click(screen.getByRole("button", { name: /Редактировать/ }));
   const dialog = await screen.findByRole("dialog");
@@ -476,6 +476,82 @@ describe("an existing product is saved only by «Сохранить»", () => {
 
     expect(updateMutate).not.toHaveBeenCalled();
     expect(createMutate).not.toHaveBeenCalled();
+  });
+
+  it("waits for confirmation before changing the price of a purchased product", async () => {
+    const { invokeApi } = await import("@/lib/sessionApi");
+    vi.mocked(invokeApi).mockResolvedValue({ count: 2 });
+    await openExisting(user);
+    await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+    fireEvent.change(document.getElementById("price-opt-1")!, { target: { value: "12000" } });
+
+    await user.click(submitButton(/^Сохранить$/));
+    const confirmation = await screen.findByRole("dialog", { name: "Изменение цены" });
+    expect(confirmation).toHaveTextContent("Цена изменится только для новых покупателей.");
+    expect(updateMutate).not.toHaveBeenCalled();
+
+    await user.click(within(confirmation).getByRole("button", { name: "Подтвердить" }));
+    await waitFor(() => expect(updateMutate).toHaveBeenCalledWith(expect.objectContaining({ id: "p1", price: 12000 })));
+    vi.mocked(invokeApi).mockResolvedValue({});
+  });
+
+  it("defaults to new buyers and lets a seller apply a recurring price at the next renewal", async () => {
+    const { invokeApi } = await import("@/lib/sessionApi");
+    vi.mocked(invokeApi).mockImplementation(async (_name, payload) =>
+      (payload.action === "product_buyer_count" ? { count: 12 } : {}) as never);
+    try {
+      const recurring = {
+        ...existing,
+        billing_period: "month",
+        payment_type: "recurring",
+        pricing_options: [{ ...existing.pricing_options[0], payment_type: "recurring", recurring_interval: "1m" }],
+      };
+      await openExisting(user, recurring);
+      await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+      fireEvent.change(document.getElementById("price-opt-1")!, { target: { value: "12000" } });
+      await user.click(submitButton(/^Сохранить$/));
+      const confirmation = await screen.findByRole("dialog", { name: "Изменение цены" });
+      expect(confirmation).toHaveTextContent("У вас 12 активных покупателей.");
+      expect(within(confirmation).getByRole("radio", { name: /Только для новых покупателей/ })).toBeChecked();
+      const overlays = document.querySelectorAll<HTMLElement>("[data-state='open'].fixed.inset-0");
+      fireEvent.pointerDown(overlays[overlays.length - 1]);
+      await settle(100);
+      expect(screen.queryByRole("dialog", { name: "Изменение цены" })).not.toBeInTheDocument();
+      expect(updateMutate).not.toHaveBeenCalled();
+
+      await user.click(submitButton(/^Сохранить$/));
+      const reopened = await screen.findByRole("dialog", { name: "Изменение цены" });
+      await user.click(within(reopened).getByRole("radio", { name: /Для старых покупателей тоже/ }));
+      await user.click(within(reopened).getByRole("button", { name: "Подтвердить" }));
+      expect(updateMutate).toHaveBeenCalledWith(expect.objectContaining({
+        id: "p1", price: 12000, previousPrice: 10000, reprice_renewals: true,
+      }));
+    } finally {
+      vi.mocked(invokeApi).mockResolvedValue({});
+    }
+  });
+
+  it("keeps free access for existing buyers when a free product becomes paid", async () => {
+    const { invokeApi } = await import("@/lib/sessionApi");
+    vi.mocked(invokeApi).mockImplementation(async (_name, payload) =>
+      (payload.action === "product_buyer_count" ? { count: 2 } : {}) as never);
+    try {
+      await openExisting(user, {
+        ...existing, price: 0, pricing_options: [{ ...existing.pricing_options[0], price: 0 }],
+      });
+      await user.click(screen.getByRole("button", { name: /^Оплата/ }));
+      await user.click(screen.getByText("Платно", { exact: true }));
+      fireEvent.change(document.getElementById("price-opt-1")!, { target: { value: "12000" } });
+      await user.click(submitButton(/^Сохранить$/));
+      const confirmation = await screen.findByRole("dialog", { name: "Изменение цены" });
+      expect(confirmation).toHaveTextContent("Для старых он останется бесплатным.");
+      expect(within(confirmation).queryByRole("radio")).not.toBeInTheDocument();
+      expect(updateMutate).not.toHaveBeenCalled();
+      await user.click(within(confirmation).getByRole("button", { name: "Подтвердить" }));
+      expect(updateMutate).toHaveBeenCalledWith(expect.objectContaining({ price: 12000, previousPrice: 0 }));
+    } finally {
+      vi.mocked(invokeApi).mockResolvedValue({});
+    }
   });
 
   it("updates that same product, leaves publishing alone, and closes", async () => {

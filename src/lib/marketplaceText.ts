@@ -1,0 +1,40 @@
+const text = {
+  ru: {
+    write: "Написать", more: "Другие действия", free: "Бесплатно", contactError: "Не удалось открыть чат",
+    pricingOption: "Вариант доступа", trial: (days: number) => `Попробовать бесплатно (${days} дн.)`,
+    renewalNotice: (price: string) => `Со следующего продления — ${price}.`,
+    priceChange: "Изменение цены", previous: "Было", next: "Станет",
+    buyerCount: (count: number) => `У вас ${count} активных покупателей.`,
+    newBuyers: "Только для новых покупателей", keepPrice: "Старые платят как раньше.",
+    existingBuyers: "Для старых покупателей тоже",
+    notifyBuyers: (count: number) => `Новая цена начнётся со следующего продления. Все ${count} получат уведомление об изменении цены.`,
+    oneTimeChange: "Цена изменится только для новых покупателей.",
+    freeToPaid: "Продукт станет платным только для новых покупателей. Для старых он останется бесплатным.",
+  },
+  kk: {
+    write: "Жазу", more: "Қосымша әрекеттер", free: "Тегін", contactError: "Чатты ашу мүмкін болмады",
+    pricingOption: "Қолжетімділік нұсқасы", trial: (days: number) => `Тегін сынап көру (${days} күн)`,
+    renewalNotice: (price: string) => `Келесі ұзартудан бастап — ${price}.`,
+    priceChange: "Бағаны өзгерту", previous: "Бұрынғы баға", next: "Жаңа баға",
+    buyerCount: (count: number) => `Сізде ${count} белсенді сатып алушы бар.`,
+    newBuyers: "Тек жаңа сатып алушыларға", keepPrice: "Бұрынғы сатып алушылар ескі бағамен төлейді.",
+    existingBuyers: "Бұрынғы сатып алушыларға да",
+    notifyBuyers: (count: number) => `Жаңа баға келесі ұзартудан бастап қолданылады. Барлық ${count} сатып алушыға хабарлама жіберіледі.`,
+    oneTimeChange: "Баға тек жаңа сатып алушылар үшін өзгереді.",
+    freeToPaid: "Өнім тек жаңа сатып алушылар үшін ақылы болады. Бұрынғы сатып алушылар үшін ол тегін қалады.",
+  },
+  en: {
+    write: "Message", more: "More actions", free: "Free", contactError: "Could not open the chat",
+    pricingOption: "Access option", trial: (days: number) => `Try for free (${days} days)`,
+    renewalNotice: (price: string) => `Starting at the next renewal — ${price}.`,
+    priceChange: "Price change", previous: "Was", next: "New price",
+    buyerCount: (count: number) => `Active buyers: ${count}.`,
+    newBuyers: "New buyers only", keepPrice: "Existing buyers keep their current price.",
+    existingBuyers: "Existing buyers too",
+    notifyBuyers: (count: number) => `The new price starts at the next renewal. All ${count} buyers will be notified.`,
+    oneTimeChange: "The price will change for new buyers only.",
+    freeToPaid: "Only new buyers will pay. Existing buyers will keep their free access.",
+  },
+};
+
+export const marketplaceText = (language: keyof typeof text) => text[language];

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BadgeCheck, Loader2, Megaphone, MoreVertical, Package, Pencil, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,6 +57,8 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
   const { data: products = [], isLoading: productsLoading } = useCreatorProducts();
   const supportUnread = useSupportUnread("creator", creatorName);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const supportRequested = useRef(searchParams.get("chat") === "support" || searchParams.has("prefill"));
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const productIds = useMemo(() => products.map((p) => p.id), [products]);
@@ -150,8 +153,9 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
 
   useEffect(() => {
     if (productsLoading) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("chat") === "support" || params.get("prefill")) {
+    // Ссылка на поддержку выбирает её один раз; дальше можно уйти в любой другой чат.
+    if (supportRequested.current) {
+      supportRequested.current = false;
       setSelectedId(SUPPORT_CHAT_ID);
       return;
     }
@@ -289,7 +293,17 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
       <MessengerLayout
         categories={categories}
         selectedId={selectedId}
-        onSelect={setSelectedId}
+        onSelect={(id) => {
+          setSelectedId(id);
+          supportRequested.current = false;
+          // Уходя из поддержки, открытой по ссылке, убираем её из адреса (вкладку tab оставляем).
+          if (id !== SUPPORT_CHAT_ID && (searchParams.has("chat") || searchParams.has("prefill"))) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("chat");
+            next.delete("prefill");
+            setSearchParams(next, { replace: true });
+          }
+        }}
         header={header}
         loading={productsLoading}
         bodyRef={bodyRef}

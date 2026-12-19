@@ -34,6 +34,7 @@ export interface Product {
   seller_handle?: string | null;
   seller_avatar_url?: string | null;
   /** Editor preview only: fields showing a placeholder label instead of real text. Never stored. */
+  preview_is_paid?: boolean;
   preview_placeholders?: Array<"title" | "headline" | "description">;
   seller_type?: string | null;
   category_id?: string;
@@ -57,10 +58,10 @@ export interface ProductPricingOption {
   price: number;
   recurring_interval?: string | null;
   recurring_custom_days?: number | null;
+  access_duration_days?: number | null;
   has_free_trial: boolean;
   trial_preset?: "3" | "7" | "30" | "custom";
   trial_days?: number | null;
-  access_duration_days?: number | null;
   kaspi_link?: string | null;
   kaspi_phone?: string | null;
   /** Card number, digits grouped in fours. Lives only in pricing_options, no column. */

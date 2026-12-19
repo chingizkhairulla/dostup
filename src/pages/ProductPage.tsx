@@ -1,14 +1,17 @@
 import { Link, useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import ContactSellerButton from "@/components/marketplace/ContactSellerButton";
+import { productPricePeriod } from "@/lib/productPricePeriod";
+import { marketplaceText } from "@/lib/marketplaceText";
 import ShareProductButton from "@/components/share/ShareProductButton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ReportProductDialog } from "@/components/marketplace/ReportProductDialog";
 import BackButton from "@/components/marketplace/BackButton";
 import { isUuid } from "@/lib/productShare";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import ProductCover from "@/components/marketplace/ProductCover";
 import PublicContainer from "@/components/marketplace/PublicContainer";
-import PublicFooter from "@/components/layout/PublicFooter";
 import ProductReviewsSection from "@/components/reviews/ProductReviewsSection";
 import ProductVideoPlayer, { preloadVideoBlob } from "@/components/media/ProductVideoPlayer";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -29,14 +32,14 @@ import { useProduct, useProductProgram, type Product, type ProductProgramItem, t
 import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
-import { formatPriceTenge, formatCatalogPrice, isBillingPeriod } from "@/lib/catalog";
+import { formatPriceTenge } from "@/lib/catalog";
 import { touchRecentProduct } from "@/lib/buyerActivity";
 import { sellerInitial } from "@/lib/productCover";
 import { PRODUCT_TITLE_CLASS, productTitleSize } from "@/lib/productTitle";
 import { invokeApi } from "@/lib/sessionApi";
 import { rememberAuthNext } from "@/lib/creatorAuth";
 import { loginPath, loginState } from "@/lib/loginModal";
-import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import DOMPurify from "dompurify";
@@ -83,21 +86,6 @@ function renderSafeFormattedContent(text: string | null | undefined) {
       })}
     </div>
   );
-}
-
-function getOptionDisplay(opt: ProductPricingOption) {
-  const priceStr = formatPriceTenge(Number(opt.price));
-  if (opt.payment_type === "one_time") {
-    return `${priceStr} (навсегда)`;
-  }
-  let periodStr = "в месяц";
-  if (opt.recurring_interval === "7d") periodStr = "каждые 7 дней";
-  else if (opt.recurring_interval === "14d") periodStr = "каждые 14 дней";
-  else if (opt.recurring_interval === "1m") periodStr = "в месяц";
-  else if (opt.recurring_interval === "3m") periodStr = "каждые 3 месяца";
-  else if (opt.recurring_interval === "1y") periodStr = "в год";
-  else if (opt.recurring_interval === "custom") periodStr = `каждые ${opt.access_duration_days || 30} дн.`;
-  return `${priceStr} / ${periodStr}`;
 }
 
 const ProgramTree = ({ items, parentId }: { items: ProductProgramItem[]; parentId: string | null }) => {
@@ -170,7 +158,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const { productId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user, profileType, profiles, switchProfile } = useSimpleAuth();
   const { data: fetchedProduct, isLoading: fetchedLoading } = useProduct(isPreview ? undefined : productId);
   const product = isPreview ? previewProduct : fetchedProduct;
@@ -346,7 +334,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
         <div className="flex flex-1 justify-center py-24">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
-        {!isPreview && <PublicFooter />}
       </div>
     );
   }
@@ -354,13 +341,12 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   if (!product) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
-        {!isPreview && <MarketplaceHeader below={<BackButton />} />}
+        {!isPreview && <MarketplaceHeader below={<div className="-ml-2 flex"><BackButton compactOnMobile /></div>} />}
         <PublicContainer className="flex-1 py-6">
           <p className="public-body text-[#6B7280]">
             {isPreview ? t("previewEmpty") : t("productNotFound")}
           </p>
         </PublicContainer>
-        {!isPreview && <PublicFooter />}
       </div>
     );
   }
@@ -390,8 +376,17 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const pausedMessage: string =
     (product.paused_message && String(product.paused_message).trim()) || t("productPausedDefault");
   const sellerName = product.author_name || t("author");
-  const priceLabel = formatPriceTenge(effectivePrice);
-  const description = product.description || product.headline;
+  const actions = marketplaceText(language);
+  const freeLabel = actions.free;
+  const isFree = effectivePrice === 0;
+  const priceLabel = isFree ? freeLabel : formatPriceTenge(effectivePrice);
+  const periodLabel = productPricePeriod(
+    language,
+    activeOption?.payment_type === "one_time" || (!activeOption && product.payment_type === "one_time")
+      ? null
+      : activeOption?.recurring_interval ?? product.recurring_interval ?? product.billing_period,
+    activeOption?.access_duration_days ?? activeOption?.recurring_custom_days ?? product.access_duration_days ?? 30,
+  );
   // Editor preview of an unfilled product: placeholder labels are shown muted.
   const placeheld = new Set(isPreview ? product.preview_placeholders ?? [] : []);
   const placeholderClass = (field: "title" | "headline" | "description", normal: string) =>
@@ -405,14 +400,14 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
         )}
         <AvatarFallback>{sellerInitial(sellerName)}</AvatarFallback>
       </Avatar>
-      <span className="min-w-0 truncate text-base font-medium text-foreground">{sellerName}</span>
+      <span className="min-w-0 break-words text-sm font-medium text-foreground">{sellerName}</span>
     </>
   );
 
   const sellerBlock = product.seller_handle && !isPreview ? (
     <Link
       to={`/s/${encodeURIComponent(product.seller_handle)}`}
-      className="flex min-w-0 items-center gap-2 rounded-md focus-ring"
+      className="flex min-w-0 items-center gap-3 rounded-md focus-ring"
     >
       {sellerIdentity}
     </Link>
@@ -420,20 +415,34 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
     <div className="flex min-w-0 items-center gap-2">{sellerIdentity}</div>
   );
 
-
-  const productNavigation = (
-    <div data-testid="product-navigation" className="mx-auto flex w-full max-w-4xl items-center gap-2 py-2 sm:gap-4">
-      <BackButton compactOnMobile disabled={isPreview} />
-      {sellerBlock}
-    </div>
-  );
+  const hasMultipleOptions = (product.pricing_options?.length ?? 0) > 1;
+  const trialButton = effectiveHasTrial && effectiveTrialDays && !isPaused && !trialInfo?.hasUsedTrial ? (
+    <Button
+      type="button"
+      variant="outline"
+      className="w-full rounded-xl border-primary/40 text-primary"
+      disabled={activatingTrial}
+      onClick={handleActivateTrial}
+    >
+      {activatingTrial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+      {actions.trial(effectiveTrialDays)}
+    </Button>
+  ) : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-background" style={{ paddingBottom: purchaseBarHeight }}>
-      {isPreview ? <div className="sticky top-0 z-20 border-b border-border bg-background"><PublicContainer>{productNavigation}</PublicContainer></div> : <MarketplaceHeader below={productNavigation} />}
-      <PublicContainer as="main" className="flex-1 pb-10 pt-4 sm:pt-6">
+    <div className="flex min-h-screen flex-col bg-background">
+      {/* The back button rides in the sticky header bar, so it stays in view. */}
+      {!isPreview && (
+        <MarketplaceHeader below={
+          <div data-testid="product-navigation" className="flex min-w-0 items-center gap-2">
+            <div className="-ml-2 shrink-0"><BackButton compactOnMobile /></div>
+            {sellerBlock}
+          </div>
+        } />
+      )}
+      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-8 pt-3" : cn("flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6", trialButton && "pb-36")}>
 
-        <div className="mx-auto grid w-full max-w-3xl grid-cols-1 items-start">
+        <div className={cn("grid grid-cols-1 items-start gap-8", !isPreview && "lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10")}>
           <div>
             <div className="space-y-3">
               <div
@@ -530,8 +539,16 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
               >
                 {renderSafeFormattedContent(product.title)}
               </h1>
+              {isPreview && isFree && product.preview_is_paid !== true && (
+                <p className="mt-3 font-semibold text-foreground">{freeLabel}</p>
+              )}
             </div>
-            {description && (
+            {product.headline && (
+              <div className={cn("public-body mt-3 whitespace-pre-wrap break-words", placeholderClass("headline", "text-foreground"))}>
+                {renderSafeFormattedContent(product.headline)}
+              </div>
+            )}
+            {product.description && (
               <div
                 data-placeholder={placeheld.has("description") || undefined}
                 className="prose prose-base sm:prose-lg max-w-none text-foreground/90 break-words mt-4 data-[placeholder]:text-muted-foreground
@@ -544,7 +561,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_ol]:space-y-1
                   [&_li]:leading-relaxed
                   [&_a]:text-primary [&_a]:underline"
-                dangerouslySetInnerHTML={{ __html: sanitizeRichText(description) }}
+                dangerouslySetInnerHTML={{ __html: sanitizeRichText(product.description) }}
               />
             )}
 
@@ -583,70 +600,113 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
               </div>
             )}
 
+            {!isPreview && hasMultipleOptions && (
+              <fieldset className="mt-8 flex flex-wrap gap-2">
+                <legend className="mb-2 text-sm font-medium">{actions.pricingOption}</legend>
+                {product.pricing_options?.map((option) => (
+                  <label key={option.id} className="flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm">
+                    <input type="radio" name="product-pricing-option" className="accent-primary"
+                      checked={activeOption?.id === option.id} onChange={() => setSelectedOptionId(option.id)} />
+                    {formatPriceTenge(Number(option.price))} · {productPricePeriod(
+                      language, option.recurring_interval, option.access_duration_days ?? option.recurring_custom_days ?? 30,
+                    )}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
             <ProductReviewsSection productId={product.id} preview={isPreview} />
 
-
-          </div>
-
-
-        </div>
-
-        <div className="mx-auto mt-10 flex w-full max-w-3xl flex-wrap items-center justify-end gap-2">
-          <ReportProductDialog
-            productId={product.id}
-            productTitle={product.title}
-            variant="ghost"
-            size="sm"
-            className="border-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-          />
-          <ShareProductButton title={product.title} id={product.id} slug={product.slug} sellerHandle={product.seller_handle} variant="ghost" size="sm" />
-        </div>
-      </PublicContainer>
-
-      {!isPreview && <PublicFooter />}
-
-      <div ref={purchaseBarRef} data-testid="purchase-bar" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-0 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
-        <PublicContainer>
-          <div className="mx-auto w-full max-w-3xl space-y-3">
-            {isOwned ? (
-              <button
-                type="button"
-                onClick={() => navigate("/dashboard/materials")}
-                className="h-12 w-full rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
-              >
-                {t("goToMaterials")}
-              </button>
-            ) : (
-              <>
-                {product.pricing_options && product.pricing_options.length > 1 && (
-                  <label className="flex min-w-0 items-center gap-3 text-sm">
-                    <span className="sr-only sm:not-sr-only sm:shrink-0">Вариант доступа</span>
-                    <select aria-label="Вариант доступа" value={activeOption?.id || ""} onChange={event => setSelectedOptionId(event.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-base focus-ring">
-                      {product.pricing_options.map(option => <option key={option.id} value={option.id}>{getOptionDisplay(option)}</option>)}
-                    </select>
-                  </label>
-                )}
-                {isPaused ? (
-                  <BuyButton disabled pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} />
-                ) : (
-                  <>
-                    {effectiveHasTrial && effectiveTrialDays && !trialInfo?.hasUsedTrial && (
-                      <Button type="button" variant="outline" className="min-h-11 w-full" disabled={activatingTrial} onClick={handleActivateTrial}>
-                        {activatingTrial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        {"Попробовать бесплатно (" + effectiveTrialDays + " дн.)"}
-                      </Button>
-                    )}
-                    <div className="flex items-center gap-4">
-                      <p className="shrink-0 text-xl font-bold tabular-nums text-foreground sm:text-2xl">{priceLabel}</p>
-                      <div className="min-w-0 flex-1"><BuyButton disabled={false} pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} /></div>
-                    </div>
-                  </>
-                )}
-              </>
+            {!isPreview && (
+              <div className="mt-10 grid grid-cols-[2.25rem_auto_2.25rem] items-center justify-center gap-2">
+                <div aria-hidden="true" />
+                <ShareProductButton
+                  title={product.title}
+                  id={product.id}
+                  slug={product.slug}
+                  sellerHandle={product.seller_handle}
+                />
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="outline" size="icon" className="h-9 w-9"
+                      aria-label={actions.more}>
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-max p-1">
+                    <ReportProductDialog productId={product.id} productTitle={product.title} className="w-full justify-start" />
+                    {product.seller_handle && <ContactSellerButton handle={product.seller_handle} inMenu />}
+                  </PopoverContent>
+                </Popover>
+              </div>
             )}
           </div>
+
+          {!isPreview && <aside
+            data-testid="purchase-aside"
+            className="hidden lg:sticky lg:top-[var(--public-sticky-offset,6rem)] lg:block"
+          >
+            <div className={cn("rounded-2xl border border-border bg-card p-6 shadow-sm",
+              !isPaused && "flex aspect-square flex-col justify-center")}>
+              {!isFree && !isPaused && (
+                <>
+                  <p className="text-3xl font-bold tracking-tight text-foreground">{priceLabel}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{periodLabel}</p>
+                </>
+              )}
+              <div className={cn(!isFree && !isPaused && "mt-6")}>
+                {isOwned ? (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/dashboard/materials")}
+                    className="h-12 w-full rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
+                  >
+                    {t("goToMaterials")}
+                  </button>
+                ) : (
+                  <BuyButton disabled={isPaused} pausedMessage={pausedMessage} onClick={handleBuy}
+                    label={isFree ? freeLabel : t("buy")} />
+                )}
+              </div>
+            </div>
+            {trialButton && <div className="mt-3">{trialButton}</div>}
+          </aside>}
+        </div>
+
+      </PublicContainer>
+
+
+      {!isPreview && <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
+        <PublicContainer className="flex flex-col gap-2">
+          {isOwned ? (
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard/materials")}
+              className="h-12 w-full rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
+            >
+              {t("goToMaterials")}
+            </button>
+          ) : isPaused ? (
+            <div className="w-full rounded-2xl border border-border bg-muted/60 px-4 py-3 text-center text-sm text-foreground whitespace-pre-wrap">
+              {pausedMessage}
+            </div>
+          ) : (
+            <>
+              {trialButton}
+              <div className="flex items-center gap-4">
+                {!isFree && <p className="shrink-0 text-lg font-bold tabular-nums text-foreground">{priceLabel}</p>}
+                <button
+                  type="button"
+                  onClick={handleBuy}
+                  className="h-12 min-w-0 flex-1 rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
+                >
+                  {isFree ? freeLabel : t("buy")}
+                </button>
+              </div>
+            </>
+          )}
         </PublicContainer>
-      </div>
+      </div>}
 
       <AlertDialog open={switchBuyerOpen} onOpenChange={setSwitchBuyerOpen}>
         <AlertDialogContent>

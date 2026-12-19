@@ -9,6 +9,7 @@ export type SubscriptionRow = {
   buyer_profile_id: string
   billing_period: BillingPeriod
   price: number
+  next_price?: number | null
   current_period_start: string
   current_period_end: string
   status: SubscriptionStatus

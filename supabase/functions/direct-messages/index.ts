@@ -101,7 +101,7 @@ async function resolvePair(supabase: Supabase, me: Me, peerId: string) {
   const creatorAccountId = me.side === 'creator' ? me.creatorAccountId! : peerId
   const buyerProfileId = me.side === 'buyer' ? me.buyerProfileId! : peerId
   const purchases = await pairPurchases(supabase, creatorAccountId, buyerProfileId)
-  if (!purchases.length) return null
+  if (!purchases.length && !(await findThread(supabase, creatorAccountId, buyerProfileId))) return null
   return { creatorAccountId, buyerProfileId }
 }
 
@@ -111,25 +111,24 @@ async function listForCreator(supabase: Supabase, creatorAccountId: string) {
     .select('id, title')
     .eq('creator_account_id', creatorAccountId)
   const productIds = (products ?? []).map((p: { id: string }) => p.id)
-  if (!productIds.length) return []
-  const { data: purchases } = await supabase
+  const { data: purchases } = productIds.length ? await supabase
     .from('simple_purchases')
     .select('product_id, buyer_profile_id, status, is_trial, trial_ends_at, access_expires_at')
     .in('product_id', productIds)
     .in('status', ['completed', 'revoked'])
-    .not('buyer_profile_id', 'is', null)
+    .not('buyer_profile_id', 'is', null) : { data: [] }
   const rows = (purchases ?? []) as PurchaseRow[]
-  const buyerIds = [...new Set(rows.map((r) => r.buyer_profile_id!))]
+  const { data: threads } = await supabase.from('direct_threads').select('*').eq('creator_account_id', creatorAccountId)
+  const buyerIds = [...new Set([...rows.map((r) => r.buyer_profile_id!), ...(threads ?? []).map(t => t.buyer_profile_id)])]
   if (!buyerIds.length) return []
 
-  const [{ data: profiles }, { data: subs }, { data: threads }] = await Promise.all([
+  const [{ data: profiles }, { data: subs }] = await Promise.all([
     supabase.from('profiles').select('id, display_name, avatar_url').in('id', buyerIds),
-    supabase
+    productIds.length ? supabase
       .from('subscriptions')
       .select('product_id, buyer_profile_id, status, current_period_end')
       .in('product_id', productIds)
-      .in('buyer_profile_id', buyerIds),
-    supabase.from('direct_threads').select('*').eq('creator_account_id', creatorAccountId),
+      .in('buyer_profile_id', buyerIds) : { data: [] },
   ])
   const subByKey = new Map(
     ((subs ?? []) as { product_id: string; buyer_profile_id: string; status: string; current_period_end: string }[])
@@ -148,7 +147,7 @@ async function listForCreator(supabase: Supabase, creatorAccountId: string) {
       name: profile?.display_name || 'Покупатель',
       avatar_url: profile?.avatar_url ?? null,
       product_ids: [...new Set(mine.map((r) => r.product_id))],
-      active,
+      active: active || (!mine.length && !!thread),
       last_message_at: thread?.last_message_at ?? null,
       last_message_preview: thread?.last_message_preview ?? null,
       unread: Number(thread?.unread_for_creator ?? 0),
@@ -164,14 +163,13 @@ async function listForBuyer(supabase: Supabase, buyerProfileId: string) {
     .in('status', ['completed', 'revoked'])
   const rows = (purchases ?? []) as PurchaseRow[]
   const productIds = [...new Set(rows.map((r) => r.product_id))]
-  if (!productIds.length) return []
   const [{ data: products }, { data: subs }, { data: threads }] = await Promise.all([
-    supabase.from('products').select('id, creator_account_id').in('id', productIds),
-    supabase
+    productIds.length ? supabase.from('products').select('id, creator_account_id').in('id', productIds) : { data: [] },
+    productIds.length ? supabase
       .from('subscriptions')
       .select('product_id, status, current_period_end')
       .eq('buyer_profile_id', buyerProfileId)
-      .in('product_id', productIds),
+      .in('product_id', productIds) : { data: [] },
     supabase.from('direct_threads').select('*').eq('buyer_profile_id', buyerProfileId),
   ])
   const creatorByProduct = new Map(
@@ -180,7 +178,10 @@ async function listForBuyer(supabase: Supabase, buyerProfileId: string) {
   const subByProduct = new Map(
     ((subs ?? []) as { product_id: string; status: string; current_period_end: string }[]).map((s) => [s.product_id, s]),
   )
-  const creatorIds = [...new Set([...creatorByProduct.values()].filter(Boolean))] as string[]
+  const creatorIds = [...new Set([
+    ...[...creatorByProduct.values()].filter((id): id is string => !!id),
+    ...(threads ?? []).map(t => t.creator_account_id as string),
+  ])]
   if (!creatorIds.length) return []
   const { data: accounts } = await supabase.from('creator_accounts').select('id, login, profile_id').in('id', creatorIds)
   const profileIds = ((accounts ?? []) as { profile_id: string | null }[]).map((a) => a.profile_id).filter(Boolean) as string[]
@@ -223,6 +224,24 @@ Deno.serve(async (req) => {
 
     const me = await whoAmI(supabase, body)
     if (!me) return unauthorized()
+
+    if (action === 'contact_seller') {
+      if (me.side !== 'buyer' || !me.buyerProfileId) return forbidden()
+      const handle = String(body.handle || '').trim()
+      const requestId = String(body.requestId || '')
+      if (!handle || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)) {
+        return json({ error: 'Invalid contact request' }, 400)
+      }
+      const { data: seller, error } = await supabase.rpc('get_seller_storefront', { p_handle: handle })
+      if (error) throw error
+      if (!seller?.length) return json({ error: 'Storefront not found' }, 404)
+      const { data: peer, error: contactError } = await supabase.rpc('contact_storefront_seller', {
+        p_handle: handle, p_buyer: me.buyerProfileId, p_request: requestId,
+      })
+      if (contactError) throw contactError
+      if (!peer) return forbidden()
+      return json({ peerId: peer })
+    }
 
     if (action === 'list_contacts') {
       const contacts = me.side === 'creator'
