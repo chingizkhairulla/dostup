@@ -30,6 +30,7 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import TimezoneSelector from "@/components/account/TimezoneSelector";
 import NotificationPreferences from "@/components/NotificationPreferences";
 import BioSettingsCard from "@/components/account/BioSettingsCard";
+import BuyerNameSettings from "@/components/account/BuyerNameSettings";
 import { invokeApi } from "@/lib/sessionApi";
 import { profileHomePath, type AppProfile, type SessionPayload } from "@/lib/creatorAuth";
 import { format, parseISO } from "date-fns";
@@ -99,8 +100,10 @@ export const AccountSettingsView = ({
 
   const activeProfileId = typeof window !== "undefined" ? localStorage.getItem("profile_id") : null;
   const isSeller = profileType === "creator" || profileType === "school" || role === "creator" || role === "school";
-  // An account keeps at least one profile; teachers have no deletable profile here.
-  const canManageProfileDeletion = role !== "teacher" && profiles.length > 0;
+  // A buyer has a first and last name; a seller has a title ("Название") that buyers see instead.
+  const isBuyerProfile = !isSeller && role !== "teacher";
+  // Only a seller profile can be deleted: the buyer profile stays with the account for good.
+  const canManageProfileDeletion = isSeller && role !== "teacher" && profiles.length > 0;
   const canDeleteProfile = canManageProfileDeletion && profiles.length > 1;
   const lastProfileText = { en: "You need at least one profile on this account.", kk: "Бұл аккаунттың жалғыз профилі — оны жоюға болмайды.", ru: "Это единственный профиль аккаунта — его нельзя удалить." }[language];
   const deleteWarningText = isSeller
@@ -272,10 +275,12 @@ export const AccountSettingsView = ({
                 <CardContent className="space-y-5">
                   <AvatarSettings displayName={nameInput || displayName} />
 
-                  {/* Edit Profile Name Field */}
+                  {isBuyerProfile ? (
+                    <BuyerNameSettings />
+                  ) : (
                   <div className="space-y-2 pt-1">
                     <Label htmlFor="settings-profile-name" className="text-sm font-medium">
-                      {t("profileName")}
+                      {role === "teacher" ? t("profileName") : t("sellerNameLabel")}
                     </Label>
                     <div className="flex gap-2">
                       <Input
@@ -285,7 +290,7 @@ export const AccountSettingsView = ({
                           setNameInput(e.target.value);
                           if (nameError) setNameError(null);
                         }}
-                        placeholder={t("profileName")}
+                        placeholder={role === "teacher" ? t("profileName") : t("sellerNamePlaceholder")}
                         maxLength={100}
                         className={cn("rounded-xl max-w-sm focus-visible:ring-offset-0", nameError && "border-destructive focus-visible:ring-destructive")}
                       />
@@ -312,18 +317,18 @@ export const AccountSettingsView = ({
                       <p className="text-xs text-destructive font-medium animate-in fade-in">{nameError}</p>
                     )}
                   </div>
+                  )}
+
+                  {/* Order: name, description, nickname (one nickname for both profiles). */}
+                  {role !== "teacher" && <BioSettingsCard key={activeProfileId || role} embedded storefrontNote={isSeller} />}
 
                   <NicknameSettings />
 
-                  <div className="space-y-2">
-                    {isSeller && <BioSettingsCard key={activeProfileId || role} embedded />}
-
-                    {formattedDate && (
-                      <p className="text-xs text-muted-foreground">
-                        {t("memberSince")} {formattedDate}
-                      </p>
-                    )}
-                  </div>
+                  {formattedDate && (
+                    <p className="text-xs text-muted-foreground pt-1">
+                      {t("memberSince")} {formattedDate}
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             </div>

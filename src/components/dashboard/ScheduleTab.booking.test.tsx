@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import ScheduleTab from "./ScheduleTab";
@@ -68,7 +69,7 @@ beforeEach(() => {
 
 it("books one slot, disables alternatives in the same interval, and opens read-only details on a second click", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><LanguageProvider><ScheduleTab /></LanguageProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter><LanguageProvider><ScheduleTab /></LanguageProvider></MemoryRouter></QueryClientProvider>);
 
   expect(await screen.findByText("Анна К.")).toBeVisible();
   expect(screen.queryByText("Ольга С.")).not.toBeInTheDocument();
@@ -91,7 +92,7 @@ it("books one slot, disables alternatives in the same interval, and opens read-o
 // Ticket: booking takes one tap, for a single slot and for a group of slots at the same time.
 const renderTab = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><LanguageProvider><ScheduleTab /></LanguageProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter><LanguageProvider><ScheduleTab /></LanguageProvider></MemoryRouter></QueryClientProvider>);
 };
 
 it("books a single slot with one tap", async () => {

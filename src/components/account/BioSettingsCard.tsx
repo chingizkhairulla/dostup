@@ -9,10 +9,10 @@ const BIO_MAX_LENGTH = 500;
 const AUTO_SAVE_DELAY_MS = 700;
 
 /**
- * Public seller description. Shared by creator and online-school profiles,
- * which are both rows in `profiles`, so one card serves both.
+ * Profile description. Shared by creator and online-school profiles, which are both rows in
+ * `profiles`, so one card serves both; the buyer profile has one too, without the storefront note.
  */
-const BioSettingsCard = ({ embedded = false }: { embedded?: boolean }) => {
+const BioSettingsCard = ({ embedded = false }: { embedded?: boolean; storefrontNote?: boolean }) => {
   const inputId = useId();
   const profileId = localStorage.getItem("profile_id") || "";
   const { t } = useLanguage();

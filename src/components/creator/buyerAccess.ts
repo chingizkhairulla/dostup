@@ -90,15 +90,16 @@ export function getGrantedAccessPeriod(
   language: string = "ru",
   options?: { includeExpiredPeriod?: boolean },
 ): string {
-  if (purchase.status === "revoked") {
-    return language === "ru" ? "Закрыт" : language === "en" ? "Closed" : "Жабық";
-  }
   const { urgency } = accessUrgency(purchase);
-  if (urgency === "closed") {
-    return language === "ru" ? "Закрыт" : language === "en" ? "Closed" : "Жабық";
+  if (purchase.status === "revoked" || urgency === "closed") {
+    return language === "ru" ? "Доступ закрыт" : language === "en" ? "Access closed" : "Қолжетімділік жабық";
   }
   if (urgency === "expired" && !options?.includeExpiredPeriod) {
     return language === "ru" ? "Не оплачено" : language === "en" ? "Unpaid" : "Төленбеген";
+  }
+  // A trial is not "forever": a trial lesson has no end date until it takes place.
+  if (purchase.is_trial) {
+    return language === "ru" ? "Пробный" : language === "en" ? "Trial" : "Сынақ";
   }
   if (urgency === "forever" || !accessEnd(purchase)) {
     return language === "ru" ? "Навсегда" : language === "en" ? "Lifetime" : "Мерзімсіз";

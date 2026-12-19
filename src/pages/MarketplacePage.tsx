@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Loader2, PackageSearch, Search } from "lucide-react";
+import { Loader2, PackageSearch, Search } from "lucide-react";
 import ShowMoreButton from "@/components/marketplace/ShowMoreButton";
 import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
 import CategoryMenu from "@/components/marketplace/CategoryMenu";
@@ -106,17 +106,13 @@ const MarketplacePage = () => {
   const selectCategory = (slug: string) => setScope(categorySlug === slug ? "" : slug, "");
   const selectFromMenu = (catSlug: string, subSlug: string) => setScope(catSlug, subSlug);
 
-  const seeAllLink = (to: string, label: string) => (
+  // Rail title opens the full list: a link without underline that grows slightly on hover.
+  const railTitle = (to: string, label: string) => (
     <Link
       to={to}
-      aria-label={label}
-      className="inline-flex shrink-0 items-center justify-end min-h-[44px] min-w-[44px] rounded-md text-sm font-semibold text-primary transition-colors hover:text-[#E86000] focus-ring"
+      className="inline-block origin-left whitespace-nowrap rounded-md transition-transform hover:scale-[1.03] focus-ring"
     >
-      <span className="md:hidden">{t("seeAllMobile")}</span>
-      <span className="hidden md:inline-flex md:items-center md:gap-1">
-        {label}
-        <ArrowRight className="h-4 w-4" />
-      </span>
+      {label}
     </Link>
   );
 
@@ -200,8 +196,7 @@ const MarketplacePage = () => {
                 {visibleNewProducts.length > 0 && (
                   <div>
                     <CatalogSectionHeader
-                      title={<span className="whitespace-nowrap">🆕 {t("newProductsHeading")}</span>}
-                      action={seeAllLink("/new", t("newProductsSeeAll"))}
+                      title={railTitle("/new", `🆕 ${t("newProductsHeading")}`)}
                     />
                     <CatalogGrid products={visibleNewProducts} />
                   </div>
@@ -210,8 +205,7 @@ const MarketplacePage = () => {
                 {visibleTopRatedProducts.length > 0 && (
                   <div>
                     <CatalogSectionHeader
-                      title={<span className="whitespace-nowrap">⭐ {t("topRatedHeading")}</span>}
-                      action={seeAllLink("/top-rated", t("topRatedSeeAll"))}
+                      title={railTitle("/top-rated", `⭐ ${t("topRatedHeading")}`)}
                     />
                     <CatalogGrid products={visibleTopRatedProducts} />
                   </div>
@@ -220,8 +214,7 @@ const MarketplacePage = () => {
                 {allProductsList.length > 0 ? (
                   <div>
                     <CatalogSectionHeader
-                      title={t("allCatalogProducts")}
-                      action={seeAllLink("/all", t("allProductsSeeAll"))}
+                      title={railTitle("/all", t("allCatalogProducts"))}
                     />
                     <CatalogGrid products={allProductsList} />
                   </div>

@@ -3,6 +3,7 @@ import { draftToPreviewProduct } from "@/lib/productDraftPreview";
 import type { ProductDraftFormData } from "@/components/creator/CreatorProductsTab";
 import type { PricingOptionFormItem } from "@/components/creator/CreatorProductsTab";
 import type { CatalogCategory } from "@/lib/catalog";
+import { emptyTrial } from "@/components/creator/TrialSettings";
 
 function pricingOption(overrides: Partial<PricingOptionFormItem> = {}): PricingOptionFormItem {
   return {
@@ -29,6 +30,8 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     lessonFormat: "",
     eventStartsAt: "",
     capacity: "",
+    maxBuyers: "inf",
+    trial: emptyTrial(),
     billingPeriod: "",
     title: "SAT Preparation",
     headline: "Интенсив",
@@ -223,35 +226,20 @@ describe("draftToPreviewProduct", () => {
   });
 
   describe("free trial", () => {
-    it.each([
-      ["3", 3],
-      ["7", 7],
-      ["30", 30],
-    ] as const)("maps the %s day preset", (preset, days) => {
-      const result = draftToPreviewProduct(
-        form({
-          pricingOptions: [pricingOption({ hasFreeTrial: true, trialPreset: preset })],
-        }),
+    it("takes the product's own trial: a period of days or a trial lesson", () => {
+      const period = draftToPreviewProduct(
+        form({ trial: { ...emptyTrial(), enabled: true, mode: "period", days: 7 } }),
         categories,
         seller,
       );
+      expect(period).toMatchObject({ has_free_trial: true, trial_mode: "period", trial_days: 7, trial_button_text: null });
 
-      expect(result.trial_days).toBe(days);
-      expect(result.has_free_trial).toBe(true);
-    });
-
-    it("uses the custom trial length when the preset is custom", () => {
-      const result = draftToPreviewProduct(
-        form({
-          pricingOptions: [
-            pricingOption({ hasFreeTrial: true, trialPreset: "custom", trialCustomDays: 21 }),
-          ],
-        }),
+      const lesson = draftToPreviewProduct(
+        form({ trial: { ...emptyTrial(), enabled: true, mode: "lesson", texts: { lesson: "Пробный урок", period: "" } } }),
         categories,
         seller,
       );
-
-      expect(result.trial_days).toBe(21);
+      expect(lesson).toMatchObject({ has_free_trial: true, trial_mode: "lesson", trial_days: null, trial_button_text: "Пробный урок" });
     });
 
     it("reports no trial days when the trial is off", () => {

@@ -8,6 +8,7 @@ import CreatorNotificationsTab from "@/components/creator/CreatorNotificationsTa
 import CreatorAccountTab from "@/components/creator/CreatorAccountTab";
 import CreatorMessagesTab from "@/components/creator/CreatorMessagesTab";
 import CreatorMobileNav from "@/components/layout/CreatorMobileNav";
+import PushPermissionCard from "@/components/notifications/PushPermissionCard";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import CreatorMaterialsTab from "@/components/creator/CreatorMaterialsTab";
 import { useCreatorPendingPurchases } from "@/components/creator/CreatorPendingPayments";
@@ -25,7 +26,7 @@ import { creatorTabFromPath, SELLER_NAV_ITEMS } from "@/lib/navigation";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { useCreatorSimpleBookings } from "@/hooks/useSimplePurchases";
 import { useRealtimeBookingNotifications } from "@/hooks/useRealtimeBookings";
-import { useRealtimePurchaseNotifications } from "@/hooks/useRealtimePurchases";
+import { useNewBuyerAlerts } from "@/hooks/useNewBuyerAlerts";
 import { useFCMRegistration } from "@/hooks/useFCMRegistration";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
@@ -36,6 +37,7 @@ import { useAppResume } from "@/hooks/useAppResume";
 import { readAuthEmail } from "@/lib/creatorAuth";
 import { needsDisplayNamePrompt } from "@/lib/displayName";
 import { cn } from "@/lib/utils";
+import TrialLessonCheckDialog from "@/components/creator/TrialLessonCheckDialog";
 
 const CreatorDashboard = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -93,7 +95,7 @@ const CreatorDashboard = () => {
   const productIds = useMemo(() => products?.map(p => p.id) || [], [products]);
   const { data: bookings } = useCreatorSimpleBookings(productIds);
   
-  const { data: pendingPurchases = [] } = useCreatorPendingPurchases(creatorName);
+  const { data: pendingPurchases = [], isFetched: pendingFetched } = useCreatorPendingPurchases(creatorName);
 
   // Получаем отменённые записи для подсчёта
   const { data: cancellations } = useQuery({
@@ -137,8 +139,9 @@ const CreatorDashboard = () => {
       return createdAt > compareDate;
     }).length || 0;
     
+    // A buyer counts as new once the receipt is attached, not when the order was opened.
     const newPurchasesCount = pendingPurchases?.filter(p => {
-      const createdAt = new Date(p.created_at);
+      const createdAt = new Date(p.latest_submission?.created_at || p.created_at);
       return createdAt > compareDate;
     }).length || 0;
 
@@ -165,7 +168,7 @@ const CreatorDashboard = () => {
 
   // Enable real-time notifications for new bookings and purchases (with badge count)
   useRealtimeBookingNotifications(productIds, productIds.length > 0, newNotificationsCount);
-  useRealtimePurchaseNotifications(productIds, productIds.length > 0);
+  useNewBuyerAlerts(pendingPurchases, pendingFetched);
 
   // Register FCM token for push notifications
   useFCMRegistration({
@@ -268,6 +271,8 @@ const CreatorDashboard = () => {
         isMobile && (isMessages ? (mobileChatOpen ? "pb-0" : "pb-[calc(4rem+env(safe-area-inset-bottom))]") : "pb-20"),
       )}
     >
+      {/* "Пробный урок прошёл?" pops up wherever the seller is once a trial lesson is over. */}
+      <TrialLessonCheckDialog />
       <AppHeader>
         <HeaderSupportButton />
         <HeaderNotificationsButton
@@ -297,7 +302,6 @@ const CreatorDashboard = () => {
             <div className="h-full animate-fade-in">
               <CreatorMessagesTab
                 creatorName={creatorName}
-                onGoToProducts={() => handleTabChange("products")}
                 onMobileChatOpenChange={setMobileChatOpen}
               />
             </div>
@@ -335,6 +339,7 @@ const CreatorDashboard = () => {
           />
         }
       >
+        <PushPermissionCard userId={creatorName || undefined} role="creator" />
         <CreatorNotificationsTab
           creatorName={creatorName}
           lastViewedAt={lastViewedAt}

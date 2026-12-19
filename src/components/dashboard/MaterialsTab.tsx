@@ -103,7 +103,7 @@ function MaterialsTab() {
   }
 
   function downloadUrl(material: SimpleMaterial) {
-    if (!material.file_url || material.allow_download === false ||
+    if (!material.file_url || material.allow_download === false || material.trial_locked ||
       (material.available_at && Date.parse(material.available_at) > Date.now())) return null;
     return fileUrl(material.file_url, materialCardTitle(material));
   }
@@ -192,7 +192,10 @@ function MaterialsTab() {
         <div className="space-y-2">
           {visible.map((material) => {
             const Icon = materialIcons[material.type as keyof typeof materialIcons] ?? FileText;
-            const locked = !!material.available_at && Date.parse(material.available_at) > Date.now();
+            // On a trial: listed, dimmed, with a lock, and does not open.
+            const trialLocked = Boolean(material.trial_locked);
+            const timeLocked = !!material.available_at && Date.parse(material.available_at) > Date.now();
+            const locked = trialLocked || timeLocked;
             const canOpen = !locked && material.allow_view !== false;
             const cover = material.cover_url ? fileUrl(material.cover_url) : null;
             const title = materialCardTitle(material);
@@ -203,7 +206,7 @@ function MaterialsTab() {
             const bookmark = bookmarks.get(material.id);
 
             return (
-              <Card key={material.id} className="flex items-center gap-1 px-2 hover:bg-muted/70 sm:px-3">
+              <Card key={material.id} className={`flex items-center gap-1 px-2 sm:px-3 ${trialLocked ? "opacity-50" : "hover:bg-muted/70"}`}>
                 <button
                   type="button"
                   disabled={!canOpen}
@@ -219,7 +222,7 @@ function MaterialsTab() {
                 {locked && (
                   <span className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Lock className="h-4 w-4" />
-                    {new Intl.DateTimeFormat(language, {
+                    {timeLocked && !trialLocked && new Intl.DateTimeFormat(language, {
                       day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
                     }).format(new Date(material.available_at!))}
                   </span>
@@ -233,7 +236,7 @@ function MaterialsTab() {
                     aria-label={t("materialsDownload")} title={t("materialsDownload")}
                     onClick={() => {
                       const urls = downloadMaterialFiles(ordered, material.id, downloadUrl, (folder) =>
-                        folder.allow_view !== false && (!folder.available_at || Date.parse(folder.available_at) <= Date.now()));
+                        folder.allow_view !== false && !folder.trial_locked && (!folder.available_at || Date.parse(folder.available_at) <= Date.now()));
                       if (!urls.length) { toast.info(t("materialsNothingToDownload")); return; }
                       void startMaterialDownloads(urls);
                     }}>
@@ -257,7 +260,7 @@ function MaterialsTab() {
                   </button>
                 )}
                 {/* The star comes last, after «Скачать» / «Скопировать». */}
-                {viewer && (
+                {viewer && !trialLocked && (
                   <BookmarkStars
                     viewerType="student"
                     state={bookmark}

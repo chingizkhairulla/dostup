@@ -13,7 +13,6 @@ import AccountSheet from "@/components/layout/BuyerAccountSheet";
 import AccountSettingsDialog from "@/components/account/AccountSettingsDialog";
 import { SettingsSectionKey } from "@/components/account/AccountSettingsView";
 import DostupMark from "@/components/brand/DostupMark";
-import SupportIcon from "@/components/brand/SupportIcon";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import {
   initialsFrom,
@@ -24,6 +23,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
+import SupportIcon from "@/components/brand/SupportIcon";
 import { useSupportUnread, type SupportUserType } from "@/hooks/useSupportUnread";
 import { cn } from "@/lib/utils";
 
