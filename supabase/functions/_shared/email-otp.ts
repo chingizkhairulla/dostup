@@ -48,6 +48,35 @@ export function parseAdminUsers(body: unknown, email: string): AuthUser | null {
   return asAuthUser(rec, email)
 }
 
+type AdminResult = PromiseLike<{ error: { message: string } | null }>
+
+type UserAdmin = {
+  createUser(attributes: { email: string }): AdminResult
+  updateUserById(id: string, attributes: { password: string }): AdminResult
+}
+
+export async function ensureEmailUser(
+  admin: UserAdmin,
+  email: string,
+  findUser: () => Promise<AuthUser | null>,
+): Promise<void> {
+  let user = await findUser()
+  if (!user) {
+    const { error } = await admin.createUser({ email })
+    if (!error) return
+    if (!alreadyRegisteredMessage(error.message)) throw new Error(error.message)
+    user = await findUser()
+    if (!user) throw new Error('User lookup failed')
+  }
+
+  if (!user.email_confirmed_at) {
+    const { error } = await admin.updateUserById(user.id, {
+      password: `${crypto.randomUUID()}Aa1!`,
+    })
+    if (error) throw new Error(error.message)
+  }
+}
+
 export function pickEmailOtp(data: unknown): string | null {
   if (!data || typeof data !== 'object') return null
   const rec = data as Record<string, unknown>
