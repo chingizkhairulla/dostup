@@ -24,7 +24,7 @@ const { createMutate, updateMutate, toastFn, productList } = vi.hoisted(() => ({
 vi.mock("@/hooks/useProducts", () => ({
   useCreatorProducts: () => ({ data: productList.current, isLoading: false }),
   useCreateProduct: () => ({ mutateAsync: createMutate, isPending: false }),
-  useUpdateProduct: () => ({ mutateAsync: updateMutate, mutate: vi.fn(), isPending: false }),
+  useUpdateProduct: () => ({ mutateAsync: updateMutate, mutate: updateMutate, isPending: false }),
   useDeleteProduct: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
@@ -528,6 +528,44 @@ describe("an existing product is saved only by «Сохранить»", () => {
     await settle(200);
 
     expect(updateMutate.mock.calls[0][0]).toMatchObject({ headline: "Интенсив", description: "Описание курса" });
+  });
+});
+
+describe("publishing and pausing from the product card", () => {
+  const showProduct = (product: Record<string, unknown>) => {
+    productList.current = [{ ...existing, ...product }] as typeof productList.current;
+    renderTab();
+  };
+
+  it("publishes a private product with the switch in the window", async () => {
+    showProduct({ is_published: false });
+
+    await user.click(screen.getByRole("button", { name: "Выставить" }));
+    await user.click(await screen.findByRole("switch"));
+
+    expect(updateMutate.mock.calls[0][0]).toEqual({ id: "p1", is_active: true, is_published: true });
+  });
+
+  it("hides a published product without closing its link", async () => {
+    showProduct({ is_published: true });
+
+    await user.click(screen.getByRole("button", { name: "Выставить" }));
+    await user.click(await screen.findByRole("switch"));
+
+    expect(updateMutate.mock.calls[0][0]).toEqual({ id: "p1", is_published: false });
+  });
+
+  it("asks for a message before pausing", async () => {
+    showProduct({ is_published: true });
+    await user.click(screen.getByRole("button", { name: "Приостановить" }));
+    expect(await screen.findByRole("dialog", { name: "Приостановить продукт" })).toBeInTheDocument();
+    expect(updateMutate).not.toHaveBeenCalled();
+  });
+
+  it("resumes a paused product at once", async () => {
+    showProduct({ is_published: true, is_paused: true });
+    await user.click(screen.getByRole("button", { name: "Возобновить" }));
+    expect(updateMutate.mock.calls[0][0]).toEqual({ id: "p1", is_paused: false });
   });
 });
 
