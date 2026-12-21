@@ -252,8 +252,8 @@ const existing = {
   ],
 };
 
-async function openExisting(user: ReturnType<typeof userEvent.setup>) {
-  productList.current = [existing];
+async function openExisting(user: ReturnType<typeof userEvent.setup>, product = existing) {
+  productList.current = [product];
   renderTab();
   await user.click(screen.getByRole("button", { name: /Редактировать/ }));
   const dialog = await screen.findByRole("dialog");
@@ -518,6 +518,16 @@ describe("an existing product is saved only by «Сохранить»", () => {
     expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("is_active");
     expect(updateMutate.mock.calls[0][0]).not.toHaveProperty("is_paused");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("keeps the headline when another field is edited", async () => {
+    await openExisting(user, { ...existing, headline: "Интенсив", description: "Описание курса" });
+    await typeTitle(" v2");
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(200);
+
+    expect(updateMutate.mock.calls[0][0]).toMatchObject({ headline: "Интенсив", description: "Описание курса" });
   });
 });
 

@@ -284,6 +284,11 @@ describe("buildCommonPayload matches what create and update used to send", () =>
     expect(p.description).toBeNull();
   });
 
+  it("clearing the description clears the hidden headline too", () => {
+    const p = buildCommonPayload(form({ headline: "Интенсив", description: "" }), categories);
+    expect(p.headline).toBeNull();
+  });
+
   it("lesson category derives group vs individual from the subcategory", () => {
     expect(buildCommonPayload(form({ subcategoryId: "sub-1" }), categories).lesson_format).toBe("group");
     expect(buildCommonPayload(form({ subcategoryId: "sub-2" }), categories).lesson_format).toBe(

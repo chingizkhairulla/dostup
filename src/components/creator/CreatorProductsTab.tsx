@@ -2847,7 +2847,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trial: trialFromProduct(product),
       billingPeriod: (product.billing_period as BillingPeriod) || "",
       title: product.title,
-      headline: "",
+      headline: product.description ? product.headline || "" : "",
       description: product.description || product.headline || "",
       price: String(product.price ?? firstOpt.price),
       kaspiLink: firstOpt.kaspiLink,
