@@ -25,9 +25,9 @@ function openSupportChat() {
   }
   const profileType = localStorage.getItem("profile_type");
   if (profileType === "creator") {
-    window.location.href = "/creator?tab=announcements&chat=support&prefill=1";
+    window.location.href = "/creator?tab=products&chat=support&prefill=1";
   } else {
-    window.location.href = "/dashboard/announcements?chat=support&prefill=1";
+    window.location.href = "/dashboard?chat=support&prefill=1";
   }
 }
 
