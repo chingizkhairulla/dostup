@@ -146,7 +146,7 @@ export function buildCommonPayload(form: ProductDraftFormData, categories: Catal
 
   return {
     title: form.title,
-    headline: form.headline || null,
+    headline: form.description ? form.headline || null : null,
     description: form.description || null,
     price: paid ? Number(primary.price) : 0,
     kaspi_link: paid ? serializeKaspiFields(primary).kaspi_link : null,

@@ -300,10 +300,7 @@ const CreatorDashboard = () => {
           )}
           {isMessages && (
             <div className="h-full animate-fade-in">
-              <CreatorMessagesTab
-                creatorName={creatorName}
-                onMobileChatOpenChange={setMobileChatOpen}
-              />
+              <CreatorMessagesTab onMobileChatOpenChange={setMobileChatOpen} />
             </div>
           )}
           {activeTab === "materials" && (

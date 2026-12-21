@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { BadgeCheck, Bell, Loader2, LogOut, MessageCircle, Settings, UserRound } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -134,8 +134,23 @@ type HeaderSupportButtonProps = {
 export function HeaderSupportButton({ mobileNav }: HeaderSupportButtonProps) {
   const { t } = useLanguage();
   const identity = useSupportIdentity();
-  const [open, setOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get("chat") === "support";
+  const [open, setOpen] = useState(requested);
   const unread = useSupportUnread(identity?.userType ?? "student", identity?.userRef);
+
+  useEffect(() => {
+    if (requested) setOpen(true);
+  }, [requested]);
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next || !requested) return;
+    const params = new URLSearchParams(searchParams);
+    params.delete("chat");
+    params.delete("prefill");
+    setSearchParams(params, { replace: true });
+  };
 
   if (!identity) return null;
 
@@ -160,7 +175,7 @@ export function HeaderSupportButton({ mobileNav }: HeaderSupportButtonProps) {
       </button>
       <NotificationsDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={handleOpenChange}
         fill
         label={t("headerSupport")}
         title={

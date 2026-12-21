@@ -78,7 +78,7 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
           isScrolled ? "border-b border-border" : "border-b border-transparent"
         )}
       >
-        <div className="mx-auto w-full px-4 sm:px-6 py-4">
+        <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 py-4">
           <div className="flex items-center gap-2">
             <Link
               to={`/${location.search}`}
@@ -117,7 +117,7 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
       </div>
 
       <main className="flex flex-1 flex-col pb-0 pt-0 md:pb-16">
-        <section className="w-full px-4 sm:px-6 pb-16 pt-4 sm:pt-6">
+        <section className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 pb-16 pt-4 sm:pt-6">
           {search.isLoading ? (
             <div className="flex justify-center py-16">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />

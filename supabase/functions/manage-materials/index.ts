@@ -315,13 +315,13 @@ Deno.serve(async (req) => {
           ? [String(body.productId)]
           : []
       if (!productIds.length) return json({ announcements: [] })
-      for (const pid of productIds) {
-        if (!(await canReadProduct(pid))) return forbidden()
-      }
+      const canRead = await Promise.all(productIds.map(canReadProduct))
+      const readableIds = productIds.filter((_: string, index: number) => canRead[index])
+      if (!readableIds.length) return json({ announcements: [] })
       const { data, error } = await supabase
         .from('announcements')
         .select('*')
-        .in('product_id', productIds)
+        .in('product_id', readableIds)
         .order('order_index', { ascending: true })
       if (error) return json({ error: error.message }, 500)
       return json({ announcements: data ?? [] })
