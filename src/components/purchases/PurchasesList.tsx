@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
 // Desktop: one grid for the whole table. The header and every row span all six columns and
 // reuse them through subgrid, so a column is as wide as its widest value in any row and every
 // value sits right under its own title.
-const TABLE_GRID = "md:grid md:grid-cols-[minmax(0,1fr)_repeat(5,max-content)] md:gap-x-12";
-const ROW_GRID = "md:col-span-6 md:grid md:grid-cols-subgrid md:items-center";
+const TABLE_GRID = "xl:grid xl:grid-cols-[minmax(0,1fr)_repeat(5,max-content)] xl:gap-x-8";
+const ROW_GRID = "xl:col-span-6 xl:grid xl:grid-cols-subgrid xl:items-center";
 
 const PERIOD_KEYS: Record<string, TranslationKey> = {
   "1m": "accessMonth",
@@ -111,7 +111,7 @@ const PurchaseRow = ({ data, product }: { data: PurchaseRowData; product: Catalo
       </Link>
 
       {/* Phone: label/value pairs under the product. Desktop: `md:contents` puts the cells in the row grid. */}
-      <div className="mt-3 grid grid-cols-2 md:mt-0 md:contents">
+      <div className="mt-3 grid grid-cols-2 lg:grid-cols-[1fr_1.5fr_1.1fr_1.2fr_1.2fr] xl:mt-0 xl:contents">
         <Cell label={t("purchasesColPrice")} className="border-b border-r pb-3">
           <p className="whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
             {formatPriceTenge(data.amount || product.price)}
@@ -146,10 +146,10 @@ const Cell = ({ label, className, children }: { label: string; className?: strin
     className={cn(
       "flex min-w-0 flex-col items-center border-border px-2 text-center",
       className,
-      "md:border-0 md:p-0",
+      "lg:border-0 lg:p-0",
     )}
   >
-    <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground md:hidden">{label}</p>
+    <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground xl:hidden">{label}</p>
     <div className="flex min-h-7 items-center">{children}</div>
   </div>
 );

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import ProductCard from "@/components/marketplace/ProductCard";
-import { RAIL_CHANGE_EVENT } from "@/components/layout/AppNavigationRail";
+import { RAIL_CHANGE_EVENT } from "@/hooks/useRailExpanded";
 import { catalogColumnCount, type CatalogProduct } from "@/lib/catalog";
 
 const CARD_DELAY_MS = 40;

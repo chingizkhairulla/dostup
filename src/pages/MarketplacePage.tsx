@@ -186,7 +186,7 @@ const MarketplacePage = () => {
         </PublicContainer>
 
         {showRails ? (
-          <section className="mt-[140px] w-full px-4 sm:px-6 pb-16 space-y-[64px] md:space-y-14">
+          <section className="mx-auto mt-[140px] w-full max-w-[1600px] px-4 sm:px-6 pb-16 space-y-[64px] md:space-y-14">
             {loading ? (
               <div className="flex justify-center py-16">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -225,7 +225,7 @@ const MarketplacePage = () => {
             )}
           </section>
         ) : (
-          <section className="mt-[140px] w-full px-6 pb-16">
+          <section className="mx-auto mt-[140px] w-full max-w-[1600px] px-6 pb-16">
             {categorySlug ? (
               // The subcategories take the place of the title above the list.
               <CatalogFilterRow

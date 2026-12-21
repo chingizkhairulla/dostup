@@ -278,7 +278,7 @@ const Dashboard = () => {
         </AppHeader>
 
         {/* The messenger runs edge to edge and owns its own scrolling. */}
-        <main className={isMessages ? "min-h-0 flex-1" : "px-4 pt-1 pb-6 md:px-6"}>
+        <main className={isMessages ? "min-h-0 flex-1" : "mx-auto w-full max-w-5xl px-4 pt-1 pb-6 md:px-6"}>
           {isAccountView ? (
             <div className="mx-auto max-w-5xl">
               <AccountTab />
