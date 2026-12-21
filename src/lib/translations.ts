@@ -100,7 +100,6 @@ export const translations = {
     moreDetails: "Подробнее",
     courseProgram: "Программа",
     productNotFound: "Продукт не найден",
-    previewEmpty: "Заполните форму, чтобы увидеть предпросмотр",
     sellerJoinedYear: "На платформе с {year} года",
     sellerNoReviews: "нет отзывов",
     sellerOverallRating: "Общая оценка",
@@ -117,7 +116,6 @@ export const translations = {
     visibilityPaused: "Приостановлен",
     salesClosedBadge: "Продажи завершены",
     productCreatedPrivate: "Продукт создан как приватный. Опубликуйте его, когда будете готовы.",
-    previewClose: "Закрыть предпросмотр",
     // Product editor window (round 3)
     editorTitleCreate: "Создание продукта",
     editorTitleEdit: "Редактирование продукта",
@@ -1041,7 +1039,6 @@ export const translations = {
     moreDetails: "Толығырақ",
     courseProgram: "Бағдарлама",
     productNotFound: "Өнім табылмады",
-    previewEmpty: "Алдын ала қарау үшін форманы толтырыңыз",
     sellerJoinedYear: "Платформада {year} жылдан бері",
     sellerNoReviews: "пікірлер жоқ",
     sellerOverallRating: "Жалпы баға",
@@ -1058,7 +1055,6 @@ export const translations = {
     visibilityPaused: "Тоқтатылған",
     salesClosedBadge: "Сатылым аяқталды",
     productCreatedPrivate: "Өнім жабық күйде жасалды. Дайын болғанда жариялаңыз.",
-    previewClose: "Алдын ала қарауды жабу",
     // Product editor window (round 3)
     editorTitleCreate: "Өнім жасау",
     editorTitleEdit: "Өнімді өңдеу",

@@ -7,13 +7,9 @@ import EmptyState from "@/components/ui/empty-state";
 import ReviewItem, { Stars } from "@/components/reviews/ReviewItem";
 import { cn } from "@/lib/utils";
 
-const NO_REVIEWS = { reviews: [], avgRating: 0, reviewCount: 0 };
-
-/** `preview`: the editor's preview of a draft, which never calls the server and shows the empty state. */
-export default function ProductReviewsSection({ productId, preview = false }: { productId: string; preview?: boolean }) {
+export default function ProductReviewsSection({ productId }: { productId: string }) {
   const { t } = useLanguage();
-  const query = useProductReviews(preview ? undefined : productId);
-  const data = preview ? NO_REVIEWS : query.data;
+  const { data } = useProductReviews(productId);
   /** null = dialog closed; otherwise the filter the dialog opens with. */
   const [dialogFilter, setDialogFilter] = useState<RatingFilter | null>(null);
   // Every opening mounts a fresh dialog, so the chosen chip is lit from the first frame

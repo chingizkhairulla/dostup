@@ -70,7 +70,7 @@ import { LanguageProvider } from "@/contexts/LanguageContext";
 import { InstallPromptProvider } from "@/contexts/InstallPromptContext";
 
 // Mounted on real routes so `useParams` behaves as it does in the app.
-function renderPage(ui: ReactNode, route = "/preview/product") {
+function renderPage(ui: ReactNode, route = "/p/sat-prep") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -81,7 +81,6 @@ function renderPage(ui: ReactNode, route = "/preview/product") {
           <MemoryRouter initialEntries={[route]}>
             <Routes>
               <Route path="/p/:productId" element={ui} />
-              <Route path="/preview/product" element={ui} />
             </Routes>
           </MemoryRouter>
         </InstallPromptProvider>
@@ -95,59 +94,7 @@ beforeEach(() => {
   invokeApi.mockClear();
 });
 
-describe("ProductPage in preview mode", () => {
-  it("renders the product itself", () => {
-    renderPage(<ProductPage isPreview previewProduct={product} />);
-
-    expect(screen.getByRole("heading", { name: "SAT Preparation" })).toBeInTheDocument();
-    expect(screen.getByText("Интенсив")).toBeInTheDocument();
-  });
-
-  // AC 1-5: from inside the preview there must be no way back into the platform.
-  it("exposes no links at all, so there is nothing to navigate with", () => {
-    const { container } = renderPage(<ProductPage isPreview previewProduct={product} />);
-
-    expect(container.querySelectorAll("a")).toHaveLength(0);
-  });
-
-  it("renders no global header and no footer", () => {
-    const { container } = renderPage(<ProductPage isPreview previewProduct={product} />);
-
-    expect(container.querySelector("header")).toBeNull();
-    expect(container.querySelector("footer")).toBeNull();
-  });
-
-  it("renders no back control", () => {
-    renderPage(<ProductPage isPreview previewProduct={product} />);
-
-    expect(screen.queryByText("Назад")).not.toBeInTheDocument();
-  });
-
-  it("omits the seller identity from the preview", () => {
-    renderPage(<ProductPage isPreview previewProduct={product} />);
-
-    expect(screen.queryByText("SAT Academy")).toBeNull();
-    expect(screen.queryByRole("link", { name: /SAT Academy/ })).not.toBeInTheDocument();
-  });
-
-  it("issues no network calls, so a draft preview never touches the backend", () => {
-    renderPage(<ProductPage isPreview previewProduct={product} />);
-
-    expect(invokeApi).not.toHaveBeenCalled();
-  });
-
-  it("renders the empty state when there is no draft yet", () => {
-    renderPage(<ProductPage isPreview previewProduct={null} />);
-
-    expect(
-      screen.getByText("Заполните форму, чтобы увидеть предпросмотр"),
-    ).toBeInTheDocument();
-  });
-});
-
-// The contrast case: without isPreview the very same component must still
-// render the chrome, otherwise the tests above would pass trivially.
-describe("ProductPage in normal mode", () => {
+describe("ProductPage chrome", () => {
   it("renders the global header with the platform navigation", () => {
     const { container } = renderPage(<ProductPage />, "/p/sat-prep");
 
@@ -185,15 +132,11 @@ describe("ProductPage title layout", () => {
   const withTitle = (title: string) => ({ ...product, title }) as Product;
 
   function titleAndActions(title: string) {
-    const { container } = renderPage(<ProductPage isPreview previewProduct={withTitle(title)} />);
+    loadedProduct = withTitle(title);
+    const { container } = renderPage(<ProductPage />);
     const heading = container.querySelector("h1") as HTMLElement;
     return { heading, container };
   }
-
-  it("omits sharing from the editor preview", () => {
-    titleAndActions("Программирование");
-    expect(screen.queryByRole("button", { name: "Поделиться" })).toBeNull();
-  });
 
   it("does not put the title in a flex row alongside the actions", () => {
     const { heading } = titleAndActions("Программирование");
@@ -234,74 +177,14 @@ describe("ProductPage title layout", () => {
 // phone. The track has to be allowed to shrink to the viewport.
 describe("ProductPage column can shrink to the viewport", () => {
   it("uses a shrinkable single column below the desktop breakpoint", () => {
-    const { container } = renderPage(
-      <ProductPage
-        isPreview
-        previewProduct={{ ...product, title: "Электроэнцефалографическаядиагностика" } as Product}
-      />,
-    );
+    loadedProduct = { ...product, title: "Электроэнцефалографическаядиагностика" } as Product;
+    const { container } = renderPage(<ProductPage />);
     const grid = (container.querySelector("h1") as HTMLElement).closest(".grid") as HTMLElement;
 
     expect(grid).not.toBeNull();
     expect(grid.className).toMatch(/(^|\s)grid-cols-1(\s|$)/);
   });
 });
-
-describe("an empty draft in the editor preview", () => {
-  const empty = {
-    ...product,
-    title: "Название продукта",
-    headline: "Короткое описание продукта",
-    description: "Здесь будет подробное описание продукта",
-    preview_placeholders: ["title", "headline", "description"],
-  } as unknown as Product;
-
-  it("shows the placeholder labels, muted so they do not read as real content", () => {
-    renderPage(<ProductPage isPreview previewProduct={empty} />);
-
-    expect(screen.getByRole("heading", { level: 1, name: "Название продукта" })).toHaveClass(
-      "text-muted-foreground",
-    );
-    expect(screen.getByText("Короткое описание продукта").closest(".public-body")).toHaveClass(
-      "text-muted-foreground",
-    );
-    expect(
-      screen.getByText("Здесь будет подробное описание продукта").closest("[data-placeholder]"),
-    ).not.toBeNull();
-  });
-
-  it("shows real text in the normal colour", () => {
-    renderPage(<ProductPage isPreview previewProduct={product} />);
-
-    const title = screen.getByRole("heading", { level: 1, name: "SAT Preparation" });
-    expect(title).toHaveClass("text-foreground");
-    expect(title).not.toHaveClass("text-muted-foreground");
-  });
-
-  it("marks the missing cover with a centred image icon", () => {
-    renderPage(<ProductPage isPreview previewProduct={empty} />);
-
-    const cover = screen.getByTestId("preview-cover-placeholder");
-    expect(cover).toHaveClass("items-center", "justify-center");
-    expect(cover.querySelector("svg")).not.toBeNull();
-  });
-
-  it("never shows the placeholder cover on the public page", () => {
-    renderPage(<ProductPage />, "/p/product-1");
-
-    expect(screen.queryByTestId("preview-cover-placeholder")).not.toBeInTheDocument();
-  });
-
-  it("ignores placeholder markers outside the preview", () => {
-    // Defence in depth: the field is preview-only, but even if it leaked into
-    // a real product the public page must not style anything from it.
-    const leaked = { ...product, preview_placeholders: ["title"] } as unknown as Product;
-    renderPage(<ProductPage previewProduct={leaked} />, "/p/product-1");
-
-    expect(screen.getByRole("heading", { level: 1 })).not.toHaveClass("text-muted-foreground");
-  });
-});
-
 
 // ---- Round 3: customer feedback on the product page -----------------------------------
 describe("the purchase card", () => {
@@ -312,7 +195,6 @@ describe("the purchase card", () => {
     category_slug: "subscriptions",
     access_duration_days: 30,
   } as unknown as Product;
-  const timeLimited = { ...product, access_duration_days: 30 } as unknown as Product;
 
   const card = (container: HTMLElement) =>
     container.querySelector("[data-testid='purchase-aside']") as HTMLElement;
@@ -322,21 +204,6 @@ describe("the purchase card", () => {
     expect(screen.getByTestId("header-below")).toHaveTextContent("SAT Academy");
     expect(card(container)).not.toHaveTextContent("SAT Academy");
     expect(card(container)).toHaveTextContent("Разово");
-  });
-
-  it("omits desktop and mobile purchase controls from preview", () => {
-    for (const p of [product, subscription, timeLimited]) {
-      const { container, unmount } = renderPage(<ProductPage isPreview previewProduct={p} />);
-      expect(card(container)).toBeNull();
-      expect(screen.queryByRole("button", { name: "Купить" })).toBeNull();
-      unmount();
-    }
-  });
-
-  it("shows the free label without a zero price or purchase control in preview", () => {
-    renderPage(<ProductPage isPreview previewProduct={{ ...product, price: 0 }} />);
-    expect(screen.getByText("Бесплатно")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Бесплатно" })).toBeNull();
   });
 
   // The card sat inside an aside exactly as tall as the card (items-start), so
