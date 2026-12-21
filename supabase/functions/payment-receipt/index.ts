@@ -30,7 +30,9 @@ Deno.serve(async (req) => {
       .eq('id', submission.purchase_id)
       .maybeSingle()
     if (!purchase) return json({ error: 'Not found' }, 404)
-    if (!(await creatorOwnsProduct(supabase, creator.accountId, purchase.product_id))) return forbidden()
+    if (!(await creatorOwnsProduct(supabase, creator.accountId, purchase.product_id, { includeArchived: true }))) {
+      return forbidden()
+    }
 
     const { data, error } = await supabase.storage
       .from('payment-receipts')

@@ -17,29 +17,26 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 interface Props {
   onBrowseCourses?: () => void;
+  onMobileChatOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Buyer's messenger: purchased products are read-only channels and the sellers are personal
  * chats on the left; the open chat fills the right pane. Support has its own header button.
  */
-const MessagesTab = ({ onBrowseCourses }: Props) => {
+const MessagesTab = ({ onBrowseCourses, onMobileChatOpenChange }: Props) => {
   const { t } = useLanguage();
   const { user } = useSimpleAuth();
   const { accessiblePurchases, productIds, isLoading: productsLoading } = useAccessibleProducts();
   const { data: announcements = [], isLoading: announcementsLoading } = useAnnouncementsForProducts(productIds);
   const supportUnread = useSupportUnread("student", user?.id ?? "");
   const { data: sellers = [] } = useDirectContacts("buyer", !!user);
+  // "Чат" on a storefront lands here with ?chat=<seller>, so that conversation opens first.
   const [searchParams, setSearchParams] = useSearchParams();
-  // ?chat=<id продавца> открывает личный чат, а ?chat=support — чат поддержки.
-  const chatParam = searchParams.get("chat");
-  const requestedPeer = chatParam && chatParam !== "support" ? chatParam : null;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const supportRequested = useRef(chatParam === "support" || searchParams.has("prefill"));
-
-  useEffect(() => {
-    if (requestedPeer) setSelectedId(`${DIRECT_PREFIX}${requestedPeer}`);
-  }, [requestedPeer]);
+  const requestedChat = searchParams.get("chat");
+  const requestedPeer = requestedChat && requestedChat !== "support" ? requestedChat : null;
+  const [selectedId, setSelectedId] = useState<string | null>(requestedPeer ? `${DIRECT_PREFIX}${requestedPeer}` : null);
+  const supportRequested = useRef(requestedChat === "support" || searchParams.has("prefill"));
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Channels with the freshest post first, so the list opens on what's new.
@@ -106,15 +103,25 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
     [channels, supportUnread, t, sellers],
   );
 
+  // The requested chat is opened once; the link parameter is then dropped.
+  useEffect(() => {
+    if (!requestedPeer || !sellers.some((c) => c.peer_id === requestedPeer)) return;
+    setSelectedId(`${DIRECT_PREFIX}${requestedPeer}`);
+    const next = new URLSearchParams(searchParams);
+    next.delete("chat");
+    setSearchParams(next, { replace: true });
+  }, [requestedPeer, sellers, searchParams, setSearchParams]);
+
   // Open the freshest channel by default, or the support thread when nothing was bought or when prefill/support chat requested.
   useEffect(() => {
-    if (loading || (requestedPeer && selectedId === `${DIRECT_PREFIX}${requestedPeer}`)) return;
+    if (loading) return;
     // Ссылка на поддержку выбирает её один раз; дальше можно уйти в любой другой чат.
     if (supportRequested.current) {
       supportRequested.current = false;
       setSelectedId(SUPPORT_CHAT_ID);
       return;
     }
+    if (requestedPeer && !sellers.some((c) => c.peer_id === requestedPeer)) return;
     const stillThere =
       selectedId === SUPPORT_CHAT_ID ||
       channels.some((c) => c.id === selectedId) ||
@@ -228,6 +235,7 @@ const MessagesTab = ({ onBrowseCourses }: Props) => {
       header={header}
       loading={loading}
       bodyRef={bodyRef}
+      onMobileChatOpenChange={onMobileChatOpenChange}
       footer={
         // A channel only the author writes in: say so, or the empty bottom reads as a bug.
         isSupport || loading || channels.length === 0 ? undefined : (

@@ -29,11 +29,11 @@ function readRepoFile(relativePath: string) {
   return readFileSync(resolve(process.cwd(), relativePath), "utf8");
 }
 
-test("seller name placeholder is short name-or-title copy", () => {
-  expect(translations.ru.sellerNamePlaceholder).toBe("Название или имя");
-  expect(translations.kk.sellerNamePlaceholder).toBe("Атау немесе есім");
-  expect(translations.ru.sellerNameLabel).toBe("Как будет видно покупателям");
-  expect(translations.kk.sellerNameLabel).toBe("Сатып алушыларға қалай көрінеді");
+test("seller name field asks for a title with an example", () => {
+  expect(translations.ru.sellerNamePlaceholder).toBe("IELTS Coach");
+  expect(translations.kk.sellerNamePlaceholder).toBe("IELTS Coach");
+  expect(translations.ru.sellerNameLabel).toBe("Название");
+  expect(translations.kk.sellerNameLabel).toBe("Атауы");
 });
 
 test("add-profile button stays visible and both seller modes stay available", () => {
@@ -62,4 +62,12 @@ test("add-profile button stays visible and both seller modes stay available", ()
   expect(migration).toMatch(/DROP INDEX IF EXISTS public\.profiles_auth_user_id_type_idx/);
   expect(migration).toMatch(/DROP INDEX IF EXISTS public\.creator_accounts_auth_user_id_type_idx/);
   expect(migration).toMatch(/profiles_one_buyer_per_auth_user_idx|Buyer stays unique|покупатель/i);
+});
+
+// Customer report: the "All" chip in personal chats read "messagesFilterAll" in every
+// language, because its translation had been removed while the chip itself came back.
+test("the All chip in personal chats is translated", () => {
+  expect(translate("ru", "messagesFilterAll")).toBe("Все");
+  expect(translate("kk", "messagesFilterAll")).toBe("Барлығы");
+  expect(translate("en", "messagesFilterAll")).toBe("All");
 });

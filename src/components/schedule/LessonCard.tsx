@@ -53,7 +53,7 @@ export default function LessonCard({
   students = [],
   bookedCount,
   hasLink,
-  linkDisabled,
+  linkHref,
   action,
   onOpen,
   onLink,
@@ -63,7 +63,6 @@ export default function LessonCard({
   past = false,
   unavailable = false,
   openLabel,
-  compactTitle = false,
   confirmDelete = false,
 }: {
   timeLabel: string;
@@ -73,7 +72,8 @@ export default function LessonCard({
   students?: { id: string; name: string }[];
   bookedCount?: number;
   hasLink?: boolean;
-  linkDisabled?: boolean;
+  /** Opens the lesson link directly (buyer side). */
+  linkHref?: string;
   action?: ReactNode;
   onOpen?: () => void;
   onLink?: () => void;
@@ -83,7 +83,6 @@ export default function LessonCard({
   past?: boolean;
   unavailable?: boolean;
   openLabel?: string;
-  compactTitle?: boolean;
   /** The cross asks «Точно отменить занятие?» with one «Да» first; a click outside closes it. */
   confirmDelete?: boolean;
 }) {
@@ -96,19 +95,20 @@ export default function LessonCard({
   return (
     <div className={cn("rounded-xl border overflow-hidden", past || unavailable ? "border-border bg-muted/70" : "border-primary/30 bg-card")}>
       <div
-        className={cn("relative flex flex-wrap items-center gap-2 p-3", onOpen && "transition-colors hover:bg-muted/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring")}
+        className={cn("relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 p-3", onOpen && "transition-colors hover:bg-muted/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring")}
       >
         {onOpen && (
           <button type="button" className="absolute inset-0 cursor-pointer rounded-xl" onClick={onOpen}
             aria-label={`${openLabel ?? t("scheduleLessonDetails")} · ${timeLabel}${title ? ` · ${title}` : ""}`} />
         )}
-        <div className="relative pointer-events-none flex flex-1 min-w-[6.5rem] flex-wrap items-center gap-1.5">
+        {/* Phone: the whole first row, so the fill label sits right of the time. */}
+        <div className="relative pointer-events-none col-span-2 sm:col-span-1 flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-sm font-semibold tabular-nums">{timeLabel}</span>
-          {/* The fill label and who booked stay together on one line. */}
-          <span className="inline-flex shrink-0 items-center gap-1.5">
+          {/* Time and fill label first; who booked wraps to the next line when the row is full. */}
+          <>
             <LessonFillLabel isGroup={isGroup} booked={booked} capacity={capacity} />
             {!isGroup && students.length > 0 && (
-              <span className="max-w-[7rem] truncate rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground" title={students[0].name}>
+              <span className="min-w-0 max-w-[7rem] truncate rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground" title={students[0].name}>
                 {shortName(students[0].name)}
               </span>
             )}
@@ -118,7 +118,7 @@ export default function LessonCard({
                   <button
                     type="button"
                     className={cn(
-                      "pointer-events-auto h-7 pl-2 pr-1 flex items-center gap-0.5 rounded-md border text-xs font-medium transition-colors",
+                      "pointer-events-auto h-7 shrink-0 whitespace-nowrap pl-2 pr-1 flex items-center gap-0.5 rounded-md border text-xs font-medium transition-colors",
                       namesOpen
                         ? "bg-primary/10 text-primary border-primary/40"
                         : "border-border text-foreground hover:bg-primary/10 hover:text-primary hover:border-primary/40",
@@ -139,25 +139,39 @@ export default function LessonCard({
                 </PopoverContent>
               </Popover>
             )}
-          </span>
-          {title && (
-            <span className={cn("text-sm text-muted-foreground min-w-0 truncate", compactTitle && "max-w-[10rem] sm:max-w-[13rem]")} title={title}>
-              {title}
-            </span>
-          )}
+          </>
         </div>
 
-        <div className="relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto flex items-center gap-1 shrink-0 ml-auto">
+        {/* Own line under the time, whatever the title's length. */}
+        {title && (
+          <span className="relative pointer-events-none col-start-1 row-start-2 min-w-0 truncate text-sm text-muted-foreground" title={title}>
+            {title}
+          </span>
+        )}
+
+        <div className="relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto col-start-2 row-start-2 sm:row-start-1 sm:row-span-2 flex items-center justify-end gap-1">
           {past && <span className="text-xs text-muted-foreground">{t("schedulePast")}</span>}
           {showActions && action}
-          {showActions && onLink && (
+          {/* A real link, not window.open: popup and ad blockers let it through. */}
+          {showActions && linkHref && (
+            <a
+              href={linkHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t("lessonLinkAdd")}
+              aria-label={t("lessonLinkAdd")}
+              className={cn(iconButton, "text-primary hover:bg-primary/10")}
+            >
+              <Video className="w-4 h-4" />
+            </a>
+          )}
+          {showActions && !linkHref && onLink && (
             <button
               type="button"
               onClick={onLink}
-              disabled={linkDisabled}
               title={t("lessonLinkAdd")}
               aria-label={t("lessonLinkAdd")}
-              className={cn(iconButton, "disabled:pointer-events-none disabled:opacity-40", hasLink ? "text-primary hover:bg-primary/10" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+              className={cn(iconButton, hasLink ? "text-primary hover:bg-primary/10" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
             >
               <Video className="w-4 h-4" />
             </button>

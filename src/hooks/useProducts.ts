@@ -30,6 +30,14 @@ export interface Product {
   access_duration_days: number | null;
   is_paused?: boolean;
   paused_message?: string | null;
+  /** The seller ended sales: nobody can buy or pay again. */
+  sales_closed?: boolean;
+  /** Paid buyers allowed at once; null means no limit. */
+  max_buyers?: number | null;
+  /** Every seat is taken (from the catalog; the buyer's own exemption is asked separately). */
+  seats_full?: boolean;
+  trial_mode?: "lesson" | "period" | null;
+  trial_button_text?: string | null;
   author_name?: string | null;
   seller_handle?: string | null;
   seller_avatar_url?: string | null;
@@ -49,6 +57,9 @@ export interface Product {
   has_free_trial?: boolean;
   trial_days?: number | null;
   pricing_options?: ProductPricingOption[] | null;
+  /** Seller-only: auto message every new buyer gets in their personal chat. */
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export interface ProductPricingOption {
@@ -195,6 +206,9 @@ interface CreateProductInput {
   trial_days?: number | null;
   pricing_options?: ProductPricingOption[] | null;
   topic?: string | null;
+  max_buyers?: number | null;
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export const useCreateProduct = () => {

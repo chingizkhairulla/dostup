@@ -384,6 +384,49 @@
   background-color: hsl(var(--muted-foreground) / 0.5);
 }
 
+/* Одна полоса прокрутки для всего редактора продукта и его предпросмотра (класс стоит на
+   окне редактора и на <html> страницы предпросмотра): средняя, всегда видна, без дорожки.
+   - Chrome 121+ игнорирует ::-webkit-scrollbar, если задан scrollbar-width / scrollbar-color,
+     а scrollbar-color наследуется (окно задаёт его через .app-scroll), поэтому здесь оба
+     свойства сброшены в auto; Firefox получает стандартные свойства ниже.
+   - Предпросмотр нарисован в масштабе, и полоса вместе с ним; --scrollbar-zoom (1/масштаб)
+     возвращает ей ту же толщину на экране, что и в редакторе. */
+.editor-scroll,
+.editor-scroll * {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.editor-scroll::-webkit-scrollbar,
+.editor-scroll *::-webkit-scrollbar {
+  width: calc(10px * var(--scrollbar-zoom, 1));
+  height: calc(10px * var(--scrollbar-zoom, 1));
+}
+.editor-scroll::-webkit-scrollbar-track,
+.editor-scroll *::-webkit-scrollbar-track,
+.editor-scroll::-webkit-scrollbar-corner,
+.editor-scroll *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.editor-scroll::-webkit-scrollbar-thumb,
+.editor-scroll *::-webkit-scrollbar-thumb {
+  min-height: calc(32px * var(--scrollbar-zoom, 1));
+  background-color: hsl(var(--muted-foreground) / 0.45);
+  border: calc(2px * var(--scrollbar-zoom, 1)) solid transparent;
+  border-radius: 9999px;
+  background-clip: content-box;
+}
+.editor-scroll::-webkit-scrollbar-thumb:hover,
+.editor-scroll *::-webkit-scrollbar-thumb:hover {
+  background-color: hsl(var(--muted-foreground) / 0.65);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .editor-scroll,
+  .editor-scroll * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.45) transparent;
+  }
+}
+
 /* Диалог с длинной прокруткой без transform: при центрировании через translate и zoom-анимации
    браузер рисует полосу прокрутки со смещением (поверх крестика), пока не начнёшь скроллить. */
 .dialog-static {

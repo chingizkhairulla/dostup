@@ -1,221 +1,99 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { getServiceKey } from '../_shared/keys.ts'
+import { json, optionsResponse } from '../_shared/http.ts'
+import { resolveCreator, resolveUser, serviceClient } from '../_shared/session.ts'
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+type Owner = {
+  role: 'creator' | 'student' | 'teacher' | 'moderator'
+  userId: string | null
+  creatorAccountId: string | null
 }
 
-/**
- * Validate caller identity:
- * - For creators: check creator_sessions table
- * - For students/teachers: check simple_users table by userId
- */
-async function validateIdentity(
-  supabase: any,
-  userRole: string,
-  creatorToken?: string,
-  creatorName?: string,
-  userId?: string
-): Promise<boolean> {
-  if (userRole === 'creator') {
-    if (!creatorToken || !creatorName) {
-      console.log('Creator role requires creatorToken and creatorName');
-      return false;
-    }
-    const { data: session } = await supabase
-      .from('creator_sessions')
-      .select('id')
-      .eq('token', creatorToken)
-      .eq('creator_name', creatorName)
-      .gt('expires_at', new Date().toISOString())
-      .maybeSingle();
-    
-    if (!session) {
-      console.log('Invalid creator session for:', creatorName);
-      return false;
-    }
-    return true;
-  }
+type Body = Record<string, unknown>
+const str = (body: Body, key: string) => (typeof body[key] === 'string' ? (body[key] as string).trim() : '')
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-  if (userRole === 'moderator') {
-    const token = creatorToken || userId;
-    if (!token) {
-      console.log('Moderator role requires token');
-      return false;
-    }
-    const { data: session } = await supabase
+/** Whose device this is, from the caller's own session; null when the session is not valid. */
+async function resolveOwner(supabase: ReturnType<typeof serviceClient>, body: Body): Promise<Owner | null> {
+  const role = str(body, 'userRole') || 'student'
+
+  if (role === 'moderator') {
+    const token = str(body, 'creatorToken') || str(body, 'userId')
+    if (!token) return null
+    const { data } = await supabase
       .from('moderator_sessions')
       .select('id')
       .eq('token', token)
       .gt('expires_at', new Date().toISOString())
-      .maybeSingle();
-    
-    if (!session) {
-      console.log('Invalid moderator session');
-      return false;
-    }
-    return true;
+      .maybeSingle()
+    return data ? { role: 'moderator', userId: null, creatorAccountId: null } : null
   }
 
-  // For students/teachers: verify user exists in simple_users by id
-  if (userId) {
-    const { data: user } = await supabase
-      .from('simple_users')
-      .select('id')
-      .eq('id', userId)
-      .maybeSingle();
-    if (user) return true;
+  if (role === 'creator') {
+    const creator = await resolveCreator(supabase, str(body, 'creatorToken'), str(body, 'creatorName'))
+    return creator ? { role: 'creator', userId: null, creatorAccountId: creator.accountId } : null
   }
 
-  console.log('User not found in simple_users:', userId);
-  return false;
+  // Buyers and teachers: the profile behind the session is the one pushes are addressed to.
+  const user = await resolveUser(supabase, str(body, 'sessionToken'))
+  if (user) {
+    const asTeacher = user.role === 'teacher' || role === 'teacher'
+    return { role: asTeacher ? 'teacher' : 'student', userId: user.userId, creatorAccountId: null }
+  }
+
+  // Older logins without a profile session (teachers signed in by name) are still identified by
+  // their simple_users id, as booking reminders address them that way.
+  const legacyId = str(body, 'userId')
+  if (!UUID.test(legacyId)) return null
+  const { data } = await supabase.from('simple_users').select('id').eq('id', legacyId).maybeSingle()
+  return data ? { role: role === 'teacher' ? 'teacher' : 'student', userId: legacyId, creatorAccountId: null } : null
 }
 
-serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders })
-  }
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
-    const { action, userId, userRole, fcmToken, deviceInfo, creatorToken, creatorName } = await req.json()
+    const body = (await req.json()) as Body
+    const action = str(body, 'action')
+    const fcmToken = str(body, 'fcmToken')
+    const supabase = serviceClient()
 
-    if (!action || !userId) {
-      return new Response(
-        JSON.stringify({ error: 'Missing action or userId' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    const supabaseServiceKey = getServiceKey()
-    const supabase = createClient(supabaseUrl, supabaseServiceKey)
-
-    // --- Validate caller identity ---
-    const isValid = await validateIdentity(
-      supabase,
-      userRole || 'student',
-      creatorToken,
-      creatorName,
-      userId
-    );
-
-    if (!isValid) {
-      console.warn(`Unauthorized manage-push-token call for ${userId} (role: ${userRole})`);
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized - identity validation failed' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    // Check if userId is a valid UUID (creators use string names)
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId);
-
-    switch (action) {
-      case 'register': {
-        if (!fcmToken) {
-          return new Response(
-            JSON.stringify({ error: 'Missing fcmToken for register action' }),
-            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          )
-        }
-
-        // Delete any existing token with this fcm_token (device reuse)
-        await supabase
-          .from('push_tokens')
-          .delete()
-          .eq('fcm_token', fcmToken)
-
-        // Delete old tokens for this user/device
-        if (userRole === 'moderator') {
-          await supabase
-            .from('push_tokens')
-            .delete()
-            .eq('user_role', 'moderator')
-            .eq('device_info', deviceInfo || '')
-        } else if (isUuid) {
-          await supabase
-            .from('push_tokens')
-            .delete()
-            .eq('user_id', userId)
-            .eq('user_role', userRole || 'student')
-        } else {
-          // For creators (non-UUID), delete by role only
-          await supabase
-            .from('push_tokens')
-            .delete()
-            .eq('user_role', 'creator')
-            .eq('device_info', deviceInfo || '')
-        }
-
-        const { error } = await supabase
-          .from('push_tokens')
-          .insert({
-            user_id: (userRole === 'creator' || userRole === 'moderator') ? null : (isUuid ? userId : null),
-            user_role: userRole || 'student',
-            fcm_token: fcmToken,
-            device_info: deviceInfo || null,
-            updated_at: new Date().toISOString()
-          })
-
-        if (error) {
-          console.error('Error registering push token:', error)
-          return new Response(
-            JSON.stringify({ error: 'Failed to register token' }),
-            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          )
-        }
-
-        console.log(`Token registered for ${userId} (${userRole})`)
-        return new Response(
-          JSON.stringify({ success: true }),
-          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        )
+    if (action === 'unregister') {
+      // Only this device stops getting pushes; other people and other devices are untouched.
+      // The device token is the proof: only that device has it. It also works after the session
+      // has already ended (sign-out clears it).
+      if (!fcmToken) return json({ success: true })
+      const { error } = await supabase.from('push_tokens').delete().eq('fcm_token', fcmToken)
+      if (error) {
+        console.error('Error unregistering push token:', error)
+        return json({ error: 'Failed to unregister token' }, 500)
       }
-
-      case 'unregister': {
-        let deleteQuery = supabase.from('push_tokens').delete()
-        
-        if (fcmToken) {
-          deleteQuery = deleteQuery.eq('fcm_token', fcmToken)
-        } else if (userRole === 'moderator') {
-          deleteQuery = deleteQuery.eq('user_role', 'moderator')
-        } else if (isUuid) {
-          deleteQuery = deleteQuery.eq('user_id', userId)
-        } else {
-          deleteQuery = deleteQuery.eq('user_role', 'creator')
-        }
-
-        const { error } = await deleteQuery
-
-        if (error) {
-          console.error('Error unregistering push token:', error)
-          return new Response(
-            JSON.stringify({ error: 'Failed to unregister token' }),
-            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          )
-        }
-
-        console.log(`Token(s) unregistered for ${userId}`)
-        return new Response(
-          JSON.stringify({ success: true }),
-          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        )
-      }
-
-      default:
-        return new Response(
-          JSON.stringify({ error: 'Invalid action' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        )
+      return json({ success: true })
     }
 
+    if (action === 'register') {
+      if (!fcmToken) return json({ error: 'Missing fcmToken' }, 400)
+      const owner = await resolveOwner(supabase, body)
+      if (!owner) return json({ error: 'Unauthorized' }, 401)
+
+      // One row per device: whoever used it before no longer gets its pushes.
+      await supabase.from('push_tokens').delete().eq('fcm_token', fcmToken)
+      const { error } = await supabase.from('push_tokens').insert({
+        user_id: owner.userId,
+        creator_account_id: owner.creatorAccountId,
+        user_role: owner.role,
+        fcm_token: fcmToken,
+        device_info: str(body, 'deviceInfo').slice(0, 200) || null,
+        updated_at: new Date().toISOString(),
+      })
+      if (error) {
+        console.error('Error registering push token:', error)
+        return json({ error: 'Failed to register token' }, 500)
+      }
+      return json({ success: true })
+    }
+
+    return json({ error: 'Invalid action' }, 400)
   } catch (error) {
     console.error('Error managing push token:', error)
-    return new Response(
-      JSON.stringify({ error: 'Internal server error' }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    return json({ error: 'Internal server error' }, 500)
   }
 })

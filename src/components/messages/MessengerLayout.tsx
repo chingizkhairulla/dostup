@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BadgeCheck, ChevronLeft, Loader2, MessagesSquare, Search, SearchX, type LucideIcon } from "lucide-react";
 import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { cn } from "@/lib/utils";
 
 export interface ChatListItem {
@@ -28,8 +29,11 @@ export interface ChatCategory {
   icon: LucideIcon;
   items: ChatListItem[];
   emptyText?: string;
-  /** Second row of chips inside the category; the first one is selected by default. `full` keeps the whole label. */
-  filters?: { key: string; label: string; full?: boolean }[];
+  /**
+   * Second row of chips inside the category; the first one is selected by default. `full` keeps
+   * the whole label; `unread` puts a badge on the chip.
+   */
+  filters?: { key: string; label: string; full?: boolean; unread?: number }[];
 }
 
 interface Props {
@@ -46,6 +50,8 @@ interface Props {
   /** Extra ref hook for the scrollable conversation body. */
   openDirectChat?: boolean;
   bodyRef?: React.RefObject<HTMLDivElement>;
+  /** Fires on mobile when switching between the chat list and an open chat. */
+  onMobileChatOpenChange?: (open: boolean) => void;
 }
 
 const initialsFrom = (name?: string | null) =>
@@ -82,6 +88,7 @@ const MessengerLayout = ({
   loading,
   bodyRef,
   openDirectChat = false,
+  onMobileChatOpenChange,
 }: Props) => {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
@@ -122,6 +129,24 @@ const MessengerLayout = ({
     if (!selectedId) setMobilePane("list");
   }, [selectedId]);
 
+  useEffect(() => {
+    onMobileChatOpenChange?.(mobilePane === "chat" && Boolean(selectedId));
+    return () => {
+      onMobileChatOpenChange?.(false);
+    };
+  }, [mobilePane, selectedId, onMobileChatOpenChange]);
+
+  // A chat opened from outside (e.g. "Чат" on a storefront) brings its own category into view.
+  useEffect(() => {
+    if (!selectedId || active?.items.some((item) => item.id === selectedId)) return;
+    const owner = categories.find((category) => category.items.some((item) => item.id === selectedId));
+    if (owner) {
+      setActiveKey(owner.key);
+      setFilterKey(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+
   // A hidden pane has no height, so the feed's own scroll-to-bottom does nothing while the
   // phone shows the list. Land on the newest message when the conversation comes into view.
   useEffect(() => {
@@ -149,8 +174,8 @@ const MessengerLayout = ({
           mobilePane === "chat" && "hidden md:flex",
         )}
       >
-        <div className="shrink-0 px-4 pb-3 pt-4">
-          <h2 className="mb-3 text-lg font-semibold text-foreground">{t("messages")}</h2>
+        <div className="shrink-0 px-4 pb-3 pt-1">
+          <SectionHeader title={t("messages")} className="mb-3" />
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -204,15 +229,24 @@ const MessengerLayout = ({
                     onClick={() => setFilterKey(filter.key)}
                     title={filter.label}
                     className={cn(
-                      // About as wide as the word "Продукты"; longer product names are cut short.
-                      "shrink-0 truncate rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
-                      !filter.full && "max-w-[5.5rem]",
+                      "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
                       isActive
                         ? "bg-primary text-primary-foreground"
                         : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                     )}
                   >
-                    {filter.label}
+                    {/* About as wide as the word "Продукты"; longer product names are cut short. */}
+                    <span className={cn("truncate", !filter.full && "max-w-[5.5rem]")}>{filter.label}</span>
+                    {filter.unread ? (
+                      <span
+                        className={cn(
+                          "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold",
+                          isActive ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground",
+                        )}
+                      >
+                        {filter.unread > 9 ? "9+" : filter.unread}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -245,14 +279,15 @@ const MessengerLayout = ({
                       }}
                       className={cn(
                         "flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors",
-                        isOpen ? "bg-primary/10" : "hover:bg-muted/60",
+                        // The phone shows the list only after leaving a chat, so the open one is marked on wider screens only.
+                        isOpen ? "hover:bg-muted/60 md:bg-primary/10 md:hover:bg-primary/10" : "hover:bg-muted/60",
                       )}
                     >
                       {item.avatar ?? (
                         <span
                           className={cn(
                             "flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold",
-                            isOpen ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground",
+                            isOpen ? "bg-muted text-muted-foreground md:bg-primary/20 md:text-primary" : "bg-muted text-muted-foreground",
                           )}
                         >
                           {item.avatarUrl ? (
@@ -269,7 +304,7 @@ const MessengerLayout = ({
                           <span
                             className={cn(
                               "min-w-0 truncate text-sm font-medium",
-                              isOpen ? "text-primary" : "text-foreground",
+                              isOpen ? "text-foreground md:text-primary" : "text-foreground",
                             )}
                           >
                             {item.title}

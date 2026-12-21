@@ -188,7 +188,7 @@ export function RichTextEditor({
   return (
     <div
       className={cn(
-        "rounded-xl border border-input bg-card shadow-xs focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all overflow-hidden",
+        "rounded-xl border border-input bg-card bg-clip-padding shadow-xs focus-within:border-primary transition-colors overflow-hidden",
         className
       )}
     >

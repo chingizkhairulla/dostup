@@ -16,6 +16,7 @@ import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePur
 import { buildPaymentReminders, type PaymentReminderItem } from "@/lib/paymentReminders";
 import { format, formatDistanceToNow } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
+import { AppNotificationCard, useAppNotifications, type AppNotification } from "@/components/notifications/AppNotificationsList";
 import LessonMovedNotice, { type LessonMovedRecord } from "@/components/schedule/LessonMovedNotice";
 
 interface BookingCancellation {
@@ -36,6 +37,8 @@ interface ConfirmedPurchase {
   product_id: string;
   confirmed_at: string;
   product_title: string;
+  is_trial: boolean;
+  trial_lesson: boolean;
 }
 
 interface MaterialUnlock {
@@ -128,6 +131,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
         product_id: string;
         created_at?: string;
         confirmed_at?: string | null;
+        is_trial?: boolean | null;
+        trial_lesson?: boolean;
         product?: { title?: string } | null;
       }[] }>("checkout", {
         action: "list_my_purchases",
@@ -140,6 +145,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
           product_id: p.product_id,
           confirmed_at: p.confirmed_at || p.created_at || "",
           product_title: p.product?.title || "",
+          is_trial: Boolean(p.is_trial),
+          trial_lesson: Boolean(p.trial_lesson),
         }))
         .filter((p) => !!p.confirmed_at)
         .sort((a, b) => new Date(b.confirmed_at).getTime() - new Date(a.confirmed_at).getTime())
@@ -277,6 +284,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
 
   const locale = { en: enUS, kk, ru }[language];
 
+  const { data: appNotifications = [] } = useAppNotifications("buyer", !!user);
+
   const isLoading = loadingPrices || loadingCancellations || loadingPurchases || loadingUnlocks ||
     loadingRejected || loadingIncoming || loadingMoved;
 
@@ -296,6 +305,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     | { type: "material_unlock"; date: string; data: MaterialUnlock }
     | { type: "reschedule_rejected"; date: string; data: RejectedReschedule }
     | { type: "incoming_reschedule"; date: string; data: IncomingReschedule }
+    | { type: "app"; date: string; data: AppNotification }
     | { type: "lesson_moved"; date: string; data: LessonMovedRecord }
     | { type: "payment_reminder"; date: string; data: PaymentReminderItem };
 
@@ -306,6 +316,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
     ...materialUnlocks.map(u => ({ type: "material_unlock" as const, date: u.unlocked_at, data: u })),
     ...rejectedReschedules.map(r => ({ type: "reschedule_rejected" as const, date: r.responded_at, data: r })),
     ...incomingReschedules.map(r => ({ type: "incoming_reschedule" as const, date: r.created_at, data: r })),
+    ...appNotifications.map(n => ({ type: "app" as const, date: n.created_at, data: n })),
     ...movedLessons.map(r => ({ type: "lesson_moved" as const, date: r.created_at, data: r })),
     ...paymentReminders.map(r => ({ type: "payment_reminder" as const, date: r.triggerDate, data: r })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -355,6 +366,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                 </Card>
               );
             }
+            if (item.type === "app") return <AppNotificationCard key={`app-${item.data.id}`} item={item.data} />;
             if (item.type === "payment_reminder") {
               const reminder = item.data as PaymentReminderItem;
               const dueText =
@@ -477,7 +489,11 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-base font-medium text-foreground">
-                          {language === "ru" ? "Оплата подтверждена" : "Төлем расталды"}
+                          {!purchase.is_trial
+                            ? t("notifPaymentConfirmed")
+                            : purchase.trial_lesson
+                              ? t("notifTrialLessonBooked")
+                              : t("notifTrialPeriodOpened")}
                         </p>
                         <p className="text-sm text-muted-foreground mt-1">
                           {purchase.product_title}

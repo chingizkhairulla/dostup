@@ -1,30 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import AuthSplash from "@/components/auth/AuthSplash";
-import RoleSelectionScreen from "@/components/auth/RoleSelectionScreen";
 import SellerProfileSetupScreen from "@/components/auth/SellerProfileSetupScreen";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { invalidateAvatarQueries, uploadProfileAvatar } from "@/lib/avatarUpload";
 import { invokeApi } from "@/lib/sessionApi";
-import { consumeAuthNext, isPurchaseIntentPath, peekAuthNext, profileHomePath, type ProfileType } from "@/lib/creatorAuth";
+import { consumeAuthNext, profileHomePath, type ProfileType } from "@/lib/creatorAuth";
 
 const NAME_TAKEN_MESSAGE = "Это название уже используется. Выберите другое.";
 
 /**
- * First screen for a signed-in identity without profiles: pick a role,
- * create that profile and open it.
+ * First screen for a signed-in identity without profiles: the buyer profile setup opens at once.
+ * It is the first window, so there is no "Back"; "Sign out" leaves it. A seller profile is added later with "Create new".
  */
 const WelcomePage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useLanguage();
   const { status, needsOnboarding, profileType, createProfile, setProfileAvatar, logout } = useSimpleAuth();
-  const [step, setStep] = useState<"role" | "setup">("role");
-  const [setupType, setSetupType] = useState<ProfileType | null>(null);
+  // Every new account starts with a buyer profile: the buyer setup (nickname) opens at once.
+  const setupType: ProfileType = "buyer";
   const [saving, setSaving] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [nicknameError, setNicknameError] = useState<string | null>(null);
@@ -54,24 +53,7 @@ const WelcomePage = () => {
     }
   }, [navigate, needsOnboarding, profileType, saving, status]);
 
-  const handleRole = (type: ProfileType) => {
-    setSetupType(type);
-    setSetupError(null);
-    setNicknameError(null);
-    setStep("setup");
-  };
-
-  // Came from a product or its checkout: this person is buying, so skip the role picker.
-  const autoBuyer = useRef(false);
-  useEffect(() => {
-    if (status !== "authenticated" || !needsOnboarding || autoBuyer.current) return;
-    if (!isPurchaseIntentPath(peekAuthNext())) return;
-    autoBuyer.current = true;
-    handleRole("buyer");
-  }, [status, needsOnboarding]);
-
   const handleSetup = async (displayName: string, avatarFile: File | null, nickname: string) => {
-    if (!setupType) return;
     setSaving(true);
     setSetupError(null);
     setNicknameError(null);
@@ -92,18 +74,11 @@ const WelcomePage = () => {
           toast.error(t("avatarSaveError"));
         }
       }
-      // A buyer usually signed in from a product page: return there. Sellers open their dashboard.
-      const next = consumeAuthNext();
-      navigate(setupType === "buyer" ? next || result.path : result.path, { replace: true });
+      // A buyer usually signed in from a product page: return there.
+      navigate(consumeAuthNext() || result.path, { replace: true });
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleBack = () => {
-    if (saving) return;
-    setStep("role");
-    setSetupType(null);
   };
 
   const handleSignOut = async () => {
@@ -118,43 +93,26 @@ const WelcomePage = () => {
 
   return (
     <div className="flex min-h-screen items-stretch justify-center bg-background sm:items-center sm:bg-muted/40 sm:p-6">
-      {step === "role" && (
+      <div className="relative flex w-full flex-col motion-safe:animate-fade-in sm:max-w-md">
         <button
           type="button"
           onClick={() => void handleSignOut()}
           disabled={saving}
-          className="fixed left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex h-9 items-center gap-1.5 rounded-xl px-2 text-sm text-[#1F2328] transition-colors hover:bg-destructive/10 hover:text-destructive focus-ring disabled:opacity-50 sm:left-5 sm:top-5"
+          className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex h-9 items-center gap-1.5 rounded-xl px-2 text-sm text-[#1F2328] transition-colors hover:bg-destructive/10 hover:text-destructive focus-ring disabled:opacity-50"
           aria-label={t("signOut")}
         >
           <LogOut className="h-4 w-4" />
           <span>{t("signOut")}</span>
         </button>
-      )}
-      <div className="relative flex w-full flex-col motion-safe:animate-fade-in sm:max-w-md">
-        {step === "setup" && (
-          <button
-            type="button"
-            onClick={handleBack}
-            disabled={saving}
-            className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex h-9 items-center gap-1.5 rounded-xl px-2 text-sm text-[#1F2328] transition-colors hover:bg-[#F6F7F8] focus-ring disabled:opacity-50"
-            aria-label={t("back")}
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-        )}
-        {step === "setup" && setupType ? (
-          <SellerProfileSetupScreen
-            saving={saving}
-            errorMessage={setupError}
-            askName={setupType !== "buyer"}
-            suggestedNickname={suggestedNickname}
-            ownNickname={ownNickname}
-            nicknameError={nicknameError}
-            onContinue={(displayName, avatarFile, nickname) => void handleSetup(displayName, avatarFile, nickname)}
-          />
-        ) : (
-          <RoleSelectionScreen onSelect={handleRole} />
-        )}
+        <SellerProfileSetupScreen
+          saving={saving}
+          errorMessage={setupError}
+          askName={false}
+          suggestedNickname={suggestedNickname}
+          ownNickname={ownNickname}
+          nicknameError={nicknameError}
+          onContinue={(displayName, avatarFile, nickname) => void handleSetup(displayName, avatarFile, nickname)}
+        />
       </div>
     </div>
   );

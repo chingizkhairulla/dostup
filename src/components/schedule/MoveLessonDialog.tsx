@@ -89,7 +89,8 @@ export default function MoveLessonDialog({
   target: MoveLessonTarget | null;
   creds: Record<string, string>;
   onClose: () => void;
-  onMoved: () => void;
+  // Refreshes the schedule; the window closes once it resolves, so the old time never flashes.
+  onMoved: () => unknown;
 }) {
   const { t } = useLanguage();
   const { timezone } = useTimezone();
@@ -157,9 +158,9 @@ export default function MoveLessonDialog({
         newEnd: end.time,
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       void queryClient.invalidateQueries({ queryKey: ["move-context"] });
-      onMoved();
+      await onMoved();
       onClose();
     },
     onError: () => {

@@ -51,8 +51,9 @@ vi.mock("@/contexts/SimpleAuthContext", () => ({
   }),
 }));
 
+let loadedProduct = product;
 vi.mock("@/hooks/useProducts", () => ({
-  useProduct: (id?: string) => ({ data: id ? product : null, isLoading: false }),
+  useProduct: (id?: string) => ({ data: id ? loadedProduct : null, isLoading: false }),
   useProductProgram: () => ({ data: [] }),
 }));
 
@@ -90,6 +91,7 @@ function renderPage(ui: ReactNode, route = "/preview/product") {
 }
 
 beforeEach(() => {
+  loadedProduct = product;
   invokeApi.mockClear();
 });
 
@@ -346,6 +348,16 @@ describe("the purchase card", () => {
     expect(aside.className).toMatch(/(^|\s)lg:sticky(\s|$)/);
     expect(aside.className).toMatch(/lg:top-\[var\(--public-sticky-offset/);
     expect(aside.querySelector(".sticky")).toBeNull();
+  });
+});
+
+describe("the product's free trial", () => {
+  it("takes the place of the buy button", () => {
+    loadedProduct = { ...product, has_free_trial: true, trial_mode: "period", trial_days: 7 } as unknown as Product;
+    renderPage(<ProductPage />, "/p/product-1");
+
+    expect(screen.getAllByRole("button", { name: "Получить пробный доступ" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Купить" })).toBeNull();
   });
 });
 

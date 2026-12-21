@@ -820,6 +820,7 @@ export type Database = {
         Row: {
           materials_sort_mode: string
           access_duration_days: number | null
+          archived_at: string | null
           billing_period: string | null
           capacity: number | null
           category_id: string
@@ -852,6 +853,7 @@ export type Database = {
         Insert: {
           materials_sort_mode?: string
           access_duration_days?: number | null
+          archived_at?: string | null
           billing_period?: string | null
           capacity?: number | null
           category_id: string
@@ -884,6 +886,7 @@ export type Database = {
         Update: {
           materials_sort_mode?: string
           access_duration_days?: number | null
+          archived_at?: string | null
           billing_period?: string | null
           capacity?: number | null
           category_id?: string
@@ -1598,6 +1601,10 @@ export type Database = {
     Functions: {
       allocate_profile_handle: {
         Args: { p_display_name: string; p_id: string }
+        Returns: string
+      }
+      archive_product: {
+        Args: { p_product_id: string }
         Returns: string
       }
       call_edge_function: {

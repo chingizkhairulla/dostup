@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useProductMaterials, useUpdateMaterial, useDeleteMaterial } from "@/hooks/useMaterials";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { Plus, FileText, Folder, Trash2, Edit, Loader2, GripVertical, ChevronLeft, FolderOpen, Download, X, Link as LinkIcon, Type } from "lucide-react";
+import { Plus, FileText, Folder, Trash2, Edit, Loader2, GripVertical, ChevronLeft, FolderOpen, Download, X, Link as LinkIcon, Type, Eye } from "lucide-react";
 import { ExternalLink } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
@@ -70,6 +70,7 @@ import { safeHref } from "@/lib/safeLink";
     allow_download?: boolean;
     available_at?: string | null;
     teacher_allow_download?: boolean;
+    show_on_trial?: boolean;
   }
  
 interface FormData {
@@ -81,6 +82,7 @@ interface FormData {
    availableAt: string;
    linkUrl: string;
    content: string;
+   showOnTrial: boolean;
  }
  
  const ProductMaterialsManager = ({ productId, productTitle, isOpen, onClose, mode = "edit", initialFolderId = null }: ProductMaterialsManagerProps) => {
@@ -108,6 +110,7 @@ interface FormData {
       availableAt: "",
       linkUrl: "",
       content: "",
+      showOnTrial: false,
     });
 
   // Auto-open add form when in "add" mode
@@ -169,7 +172,7 @@ interface FormData {
    };
  
     const resetForm = () => {
-      setFormData({ title: "", itemType: "file", allow_download: true, teacher_allow_download: false, scheduleAccess: false, availableAt: "", linkUrl: "", content: "" });
+      setFormData({ title: "", itemType: "file", allow_download: true, teacher_allow_download: false, scheduleAccess: false, availableAt: "", linkUrl: "", content: "", showOnTrial: false });
     };
  
      const handleEdit = (material: Material) => {
@@ -183,6 +186,7 @@ interface FormData {
           availableAt: material.available_at ? localMaterialDateTime(new Date(material.available_at)) : "",
           linkUrl: material.type === "link" ? (material.file_url || "") : "",
           content: material.type === "text" ? (material.content || "") : "",
+          showOnTrial: material.show_on_trial === true,
         });
      };
  
@@ -197,6 +201,7 @@ interface FormData {
             allow_view: true,
             allow_download: formData.allow_download,
             teacher_allow_download: false,
+            show_on_trial: formData.showOnTrial,
             ...((formData.itemType === "file" || formData.itemType === "link") ? { available_at: scheduledMaterialDate(formData.scheduleAccess, formData.availableAt) } : {}),
           };
 
@@ -327,6 +332,15 @@ interface FormData {
         </div>
       )}
 
+
+      {/* On a trial the buyer opens only materials marked here; the rest are listed locked. */}
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span className="flex items-center gap-2">
+          <Eye className="h-4 w-4 text-primary" />
+          {t("materialShowOnTrial")}
+        </span>
+        <Switch checked={formData.showOnTrial} onCheckedChange={checked => setFormData(prev => ({ ...prev, showOnTrial: checked }))} />
+      </label>
 
        {(formData.itemType === "file" || formData.itemType === "link") && (
          <MaterialScheduleControl enabled={formData.scheduleAccess} value={formData.availableAt}

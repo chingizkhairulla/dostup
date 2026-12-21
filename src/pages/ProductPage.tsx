@@ -1,7 +1,5 @@
-import { Link, useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useEffect, useState, useMemo, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import ContactSellerButton from "@/components/marketplace/ContactSellerButton";
 import { productPricePeriod } from "@/lib/productPricePeriod";
 import { marketplaceText } from "@/lib/marketplaceText";
 import ShareProductButton from "@/components/share/ShareProductButton";
@@ -26,9 +24,8 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { useProduct, useProductProgram, type Product, type ProductProgramItem, type ProductPricingOption } from "@/hooks/useProducts";
+import { useProduct, useProductProgram, type Product, type ProductProgramItem } from "@/hooks/useProducts";
 import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
@@ -36,9 +33,8 @@ import { formatPriceTenge } from "@/lib/catalog";
 import { touchRecentProduct } from "@/lib/buyerActivity";
 import { sellerInitial } from "@/lib/productCover";
 import { PRODUCT_TITLE_CLASS, productTitleSize } from "@/lib/productTitle";
-import { invokeApi } from "@/lib/sessionApi";
-import { rememberAuthNext } from "@/lib/creatorAuth";
-import { loginPath, loginState } from "@/lib/loginModal";
+import StorefrontChatButton from "@/components/share/StorefrontChatButton";
+import StorefrontActions from "@/components/product/StorefrontActions";
 import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -164,24 +160,12 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const product = isPreview ? previewProduct : fetchedProduct;
   const isLoading = isPreview ? false : fetchedLoading;
   const { data: program = [] } = useProductProgram(isPreview ? undefined : product?.id);
-  const { productIds: accessibleProductIds } = useAccessibleProducts();
+  const { paidProductIds } = useAccessibleProducts();
   const [switchBuyerOpen, setSwitchBuyerOpen] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
 
   const isSellerProfile = profileType === "creator" || profileType === "school";
-  const isOwned = !isSellerProfile && Boolean(user && product?.id && accessibleProductIds.includes(product.id));
-
-  const purchaseBarRef = useRef<HTMLDivElement | null>(null);
-  const [purchaseBarHeight, setPurchaseBarHeight] = useState(112);
-  useEffect(() => {
-    const bar = purchaseBarRef.current;
-    if (!bar) return;
-    const measure = () => setPurchaseBarHeight(bar.getBoundingClientRect().height);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(bar);
-    return () => observer.disconnect();
-  }, [product?.id]);
+  const isOwned = !isSellerProfile && Boolean(user && product?.id && paidProductIds.includes(product.id));
 
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
@@ -195,8 +179,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   }, [product?.pricing_options, selectedOptionId]);
 
   const effectivePrice = activeOption ? Number(activeOption.price) : Number(product?.price || 0);
-  const effectiveHasTrial = activeOption ? Boolean(activeOption.has_free_trial) : Boolean(product?.has_free_trial);
-  const effectiveTrialDays = activeOption ? activeOption.trial_days : product?.trial_days;
 
   const checkoutUrl = useMemo(() => {
     const params = new URLSearchParams();
@@ -232,63 +214,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
     }
     setSwitchBuyerOpen(false);
     navigate(checkoutUrl);
-  };
-
-  const [activatingTrial, setActivatingTrial] = useState(false);
-  const queryClient = useQueryClient();
-  const location = useLocation();
-
-  const { data: trialInfo } = useQuery({
-    queryKey: ["check-trial", product?.id, user?.id],
-    queryFn: async () => {
-      if (!user || !product?.id) return null;
-      return invokeApi<{
-        hasFreeTrial: boolean;
-        hasUsedTrial: boolean;
-        canUseTrial: boolean;
-        trialDays: number | null;
-        trialEndsAt: string | null;
-      }>("checkout", {
-        action: "check_trial",
-        productId: product.id,
-        sessionToken: localStorage.getItem("creator_token") || "",
-      });
-    },
-    enabled: Boolean(!isPreview && user && product?.id && (effectiveHasTrial || product?.has_free_trial)),
-  });
-
-  const handleActivateTrial = async () => {
-    if (isPreview) return;
-    if (!user) {
-      toast.error(t("loginRequiredCheckout") || "Для активации необходимо войти");
-      const next = `/p/${product?.slug || product?.id}`;
-      rememberAuthNext(next);
-      navigate(loginPath(next), { state: loginState(location) });
-      return;
-    }
-    if (isSellerProfile) {
-      toast.info("Переключитесь на профиль покупателя");
-      setSwitchBuyerOpen(true);
-      return;
-    }
-    setActivatingTrial(true);
-    try {
-      const res = await invokeApi<{ ok: boolean; trialEndsAt: string; message?: string }>("checkout", {
-        action: "activate_trial",
-        productId: product?.id,
-        sessionToken: localStorage.getItem("creator_token") || "",
-      });
-      if (res.ok) {
-        toast.success(`Пробный период на ${effectiveTrialDays || product?.trial_days} дн. активирован!`);
-        queryClient.invalidateQueries({ queryKey: ["simple-purchases"] });
-        queryClient.invalidateQueries({ queryKey: ["check-trial", product?.id] });
-        navigate("/dashboard");
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Пробный период уже был использован");
-    } finally {
-      setActivatingTrial(false);
-    }
   };
 
   useEffect(() => {
@@ -372,6 +297,8 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const faq = Array.isArray(product.faq)
     ? product.faq.filter((it) => it && (it.question || it.answer))
     : [];
+  // Ended sales read as "no seats": no buy button and no trial, just the note in their place.
+  // "Мест нет", the trial, applications and the waiting list are decided by StorefrontActions.
   const isPaused = Boolean(product.is_paused);
   const pausedMessage: string =
     (product.paused_message && String(product.paused_message).trim()) || t("productPausedDefault");
@@ -416,19 +343,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   );
 
   const hasMultipleOptions = (product.pricing_options?.length ?? 0) > 1;
-  const trialButton = effectiveHasTrial && effectiveTrialDays && !isPaused && !trialInfo?.hasUsedTrial ? (
-    <Button
-      type="button"
-      variant="outline"
-      className="w-full rounded-xl border-primary/40 text-primary"
-      disabled={activatingTrial}
-      onClick={handleActivateTrial}
-    >
-      {activatingTrial && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-      {actions.trial(effectiveTrialDays)}
-    </Button>
-  ) : null;
-
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* The back button rides in the sticky header bar, so it stays in view. */}
@@ -440,7 +354,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
           </div>
         } />
       )}
-      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-8 pt-3" : cn("flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6", trialButton && "pb-36")}>
+      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-8 pt-3" : "flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6"}>
 
         <div className={cn("grid grid-cols-1 items-start gap-8", !isPreview && "lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10")}>
           <div>
@@ -635,7 +549,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-max p-1">
                     <ReportProductDialog productId={product.id} productTitle={product.title} className="w-full justify-start" />
-                    {product.seller_handle && <ContactSellerButton handle={product.seller_handle} inMenu />}
+                    <StorefrontChatButton productId={product.id} variant="ghost" className="w-full justify-start gap-2" />
                   </PopoverContent>
                 </Popover>
               </div>
@@ -663,13 +577,18 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   >
                     {t("goToMaterials")}
                   </button>
+                ) : isPaused ? (
+                  <BuyButton disabled pausedMessage={pausedMessage} onClick={handleBuy} label={t("buy")} />
                 ) : (
-                  <BuyButton disabled={isPaused} pausedMessage={pausedMessage} onClick={handleBuy}
-                    label={isFree ? freeLabel : t("buy")} />
+                  <StorefrontActions
+                    product={product}
+                    onBuy={handleBuy}
+                    buyLabel={isFree ? freeLabel : t("buy")}
+                    noSeatsLabel={t("productNoSeats")}
+                  />
                 )}
               </div>
             </div>
-            {trialButton && <div className="mt-3">{trialButton}</div>}
           </aside>}
         </div>
 
@@ -691,19 +610,16 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
               {pausedMessage}
             </div>
           ) : (
-            <>
-              {trialButton}
-              <div className="flex items-center gap-4">
-                {!isFree && <p className="shrink-0 text-lg font-bold tabular-nums text-foreground">{priceLabel}</p>}
-                <button
-                  type="button"
-                  onClick={handleBuy}
-                  className="h-12 min-w-0 flex-1 rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]"
-                >
-                  {isFree ? freeLabel : t("buy")}
-                </button>
-              </div>
-            </>
+            <div className="flex items-center gap-4">
+              {!isFree && <p className="shrink-0 text-lg font-bold tabular-nums text-foreground">{priceLabel}</p>}
+              <StorefrontActions
+                product={product}
+                onBuy={handleBuy}
+                buyLabel={isFree ? freeLabel : t("buy")}
+                noSeatsLabel={t("productNoSeats")}
+                className="min-w-0 flex-1"
+              />
+            </div>
           )}
         </PublicContainer>
       </div>}
