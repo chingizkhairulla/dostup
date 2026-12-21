@@ -35,13 +35,11 @@ describe("new products are private by default", () => {
   });
 
   it("publishing sets the catalog flag without deleting availability", () => {
-    const tab = readRepoFile("src/components/creator/CreatorProductsTab.tsx");
-    const start = tab.indexOf("const handleVisibilityChange");
-    expect(start).toBeGreaterThan(-1);
-    const handler = tab.slice(start, start + 1200);
+    const dialog = readRepoFile("src/components/creator/ProductVisibilityDialog.tsx");
 
-    expect(handler).toMatch(/is_published:\s*true,\s*is_paused:\s*false/);
-    expect(handler).toMatch(/is_published:\s*false/);
+    expect(dialog).toMatch(/is_active:\s*true,\s*is_published:\s*true/);
+    expect(dialog).toMatch(/is_published:\s*false/);
+    expect(dialog).not.toMatch(/is_active:\s*false/);
   });
 
   it("the edge function always creates products unpublished", () => {

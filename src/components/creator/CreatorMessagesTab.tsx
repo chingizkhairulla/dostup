@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BadgeCheck, Loader2, Megaphone, MoreVertical, Package, Pencil, Trash2, UserRound } from "lucide-react";
+import { Loader2, Megaphone, MoreVertical, Package, Pencil, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -19,12 +19,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import AnnouncementFeed from "@/components/announcements/AnnouncementFeed";
 import MessengerLayout, { type ChatCategory } from "@/components/messages/MessengerLayout";
-import SupportChat from "@/components/SupportChat";
 import DirectChat, { useDirectContacts, type DirectContact } from "@/components/messages/DirectChat";
 import AnnouncementComposer from "./AnnouncementComposer";
-import DostupMark from "@/components/brand/DostupMark";
 import { parseAnnouncement } from "@/components/announcements/parseAnnouncement";
-import { DIRECT_PREFIX, previewOf, SUPPORT_CHAT_ID } from "@/components/messages/chatPreview";
+import { DIRECT_PREFIX, previewOf } from "@/components/messages/chatPreview";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import {
   useAnnouncements,
@@ -35,7 +33,6 @@ import {
   type Announcement,
 } from "@/hooks/useAnnouncements";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
-import { useSupportUnread } from "@/hooks/useSupportUnread";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 /** Tabs a personal chat shows under: the products it still has access to, else the product
@@ -49,8 +46,6 @@ const contactTabs = (c: DirectContact): string[] => {
 const errorMessage = (e: unknown) => (e instanceof Error && e.message ? e.message : null);
 
 interface Props {
-  creatorName: string;
-  supportDisplayName?: string;
   onMobileChatOpenChange?: (open: boolean) => void;
 }
 
@@ -58,10 +53,9 @@ interface Props {
  * Author's messenger: one channel per product and the personal chats with buyers on the left,
  * the open chat with its composer on the right. Support lives behind its own header button.
  */
-const CreatorMessagesTab = ({ creatorName, supportDisplayName, onMobileChatOpenChange }: Props) => {
+const CreatorMessagesTab = ({ onMobileChatOpenChange }: Props) => {
   const { t } = useLanguage();
   const { data: products = [], isLoading: productsLoading } = useCreatorProducts();
-  const supportUnread = useSupportUnread("creator", creatorName);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -70,9 +64,8 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onMobileChatOpenC
 
   const { data: contacts = [], isLoading: contactsLoading } = useDirectContacts("creator", !productsLoading);
 
-  const isSupport = selectedId === SUPPORT_CHAT_ID;
   const directPeer = selectedId?.startsWith(DIRECT_PREFIX) ? selectedId.slice(DIRECT_PREFIX.length) : null;
-  const isChannel = !isSupport && !directPeer;
+  const isChannel = !directPeer;
   const productId = isChannel ? selectedId ?? undefined : undefined;
 
   const { data: announcements = [], isLoading: channelLoading } = useAnnouncements(productId);
@@ -152,46 +145,29 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onMobileChatOpenC
           { key: "all", label: t("messagesFilterAll") },
           ...directFilters.filter((tab) => tab.unread === 0),
         ],
-        items: [
-          {
-            id: SUPPORT_CHAT_ID,
-            title: t("messagesSupport"),
-            subtitle: t("messagesSupportSubtitle"),
-            unread: supportUnread,
-            avatar: <DostupMark className="h-10 w-10" />,
-            verified: true,
-            filterKeys: ["all"],
-          },
-          ...[...contacts]
-            .sort((a, b) => (b.last_message_at ?? "").localeCompare(a.last_message_at ?? "") || (a.name || "").localeCompare(b.name || ""))
-            .map((c) => ({
-              id: `${DIRECT_PREFIX}${c.peer_id}`,
-              title: c.name,
-              subtitle: c.last_message_preview || productTitles(c.product_ids),
-              timestamp: c.last_message_at ? new Date(c.last_message_at).getTime() : undefined,
-              unread: c.unread,
-              avatarUrl: c.avatar_url,
-              filterKeys: c.active || c.origin_product_id ? ["all", ...contactTabs(c)] : ["inactive"],
-            })),
-        ],
+        items: [...contacts]
+          .sort((a, b) => (b.last_message_at ?? "").localeCompare(a.last_message_at ?? "") || (a.name || "").localeCompare(b.name || ""))
+          .map((c) => ({
+            id: `${DIRECT_PREFIX}${c.peer_id}`,
+            title: c.name,
+            subtitle: c.last_message_preview || productTitles(c.product_ids),
+            timestamp: c.last_message_at ? new Date(c.last_message_at).getTime() : undefined,
+            unread: c.unread,
+            avatarUrl: c.avatar_url,
+            filterKeys: c.active || c.origin_product_id ? ["all", ...contactTabs(c)] : ["inactive"],
+          })),
         emptyText: t("messagesNoDirect"),
       },
     ],
-    [channels, t, contacts, productTitles, directFilters, supportUnread],
+    [channels, t, contacts, productTitles, directFilters],
   );
 
   useEffect(() => {
     if (productsLoading) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("chat") === "support" || params.get("prefill")) {
-      setSelectedId(SUPPORT_CHAT_ID);
-      return;
-    }
     const stillThere =
-      selectedId === SUPPORT_CHAT_ID ||
       channels.some((c) => c.id === selectedId) ||
       contacts.some((c) => `${DIRECT_PREFIX}${c.peer_id}` === selectedId);
-    if (!stillThere) setSelectedId(channels[0]?.id ?? SUPPORT_CHAT_ID);
+    if (!stillThere) setSelectedId(channels[0]?.id ?? null);
   }, [channels, contacts, productsLoading, selectedId]);
 
   // Switching channels must not carry an unfinished edit over to another product.
@@ -267,18 +243,7 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onMobileChatOpenC
   const openChannel = channels.find((c) => c.id === selectedId);
   const openContact = directPeer ? contacts.find((c) => c.peer_id === directPeer) : undefined;
 
-  const header = isSupport ? (
-    <div className="flex min-w-0 items-center gap-3">
-      <DostupMark className="h-9 w-9" />
-      <span className="min-w-0">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-semibold text-foreground">{t("messagesSupport")}</span>
-          <BadgeCheck className="h-4 w-4 shrink-0 text-[#FF6B00]" strokeWidth={2} />
-        </span>
-        <span className="block truncate text-xs text-muted-foreground">{t("messagesSupportSubtitle")}</span>
-      </span>
-    </div>
-  ) : directPeer ? (
+  const header = directPeer ? (
     <div className="flex min-w-0 items-center gap-3">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground">
         {openContact?.avatar_url ? (
@@ -332,13 +297,6 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onMobileChatOpenC
       >
         {directPeer ? (
           <DirectChat key={directPeer} side="creator" peerId={directPeer} />
-        ) : isSupport ? (
-          <SupportChat
-            userType="creator"
-            userRef={creatorName}
-            displayName={supportDisplayName || creatorName}
-            variant="embedded"
-          />
         ) : channelLoading ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { visibilityState } from "@/components/creator/ProductVisibilityMenu";
+import { visibilityState } from "@/lib/productVisibility";
 
 // Two flags, three states. `is_active: false` kills the link entirely; a paused
 // product stays reachable by link and shows the author's message instead.

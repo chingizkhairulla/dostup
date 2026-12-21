@@ -12,16 +12,19 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useUpdateProduct } from "@/hooks/useProducts";
+import { visibilityState } from "@/lib/productVisibility";
 
 export type VisibilityProduct = {
   id: string;
   title: string;
+  is_active?: boolean;
   is_published?: boolean;
 };
 
 const TEXT = {
   ru: {
     title: "Выставить продукт",
+    hideTitle: "Скрыть",
     toggle: "На маркетплейс",
     privateWarning:
       "Перед публикацией добавьте необходимые материалы и/или расписание. Иначе после оплаты покупатель может получить доступ к продукту, в котором пока нет содержимого.",
@@ -33,6 +36,7 @@ const TEXT = {
   },
   kk: {
     title: "Өнімді жариялау",
+    hideTitle: "Жасыру",
     toggle: "Маркетплейске",
     privateWarning:
       "Жарияламас бұрын қажетті материалдарды және/немесе кестені қосыңыз. Әйтпесе төлемнен кейін сатып алушы әлі мазмұны жоқ өнімге қол жеткізуі мүмкін.",
@@ -41,6 +45,18 @@ const TEXT = {
     publishedToast: "Өнім маркетплейсте жарияланды",
     privateToast: "Өнім маркетплейстен жасырылды",
     error: "Көрінуді өзгерту мүмкін болмады",
+  },
+  en: {
+    title: "Publish product",
+    hideTitle: "Hide",
+    toggle: "On the marketplace",
+    privateWarning:
+      "Add the materials and/or schedule before publishing. Otherwise a buyer may pay and get access to a product that has no content yet.",
+    publishedInfo:
+      "The product is on the marketplace. People can see it, buy it and get access to the materials and/or schedule you added.",
+    publishedToast: "Product published on the marketplace",
+    privateToast: "Product hidden from the marketplace",
+    error: "Could not change visibility",
   },
 } as const;
 
@@ -51,14 +67,15 @@ type ProductVisibilityDialogProps = {
 
 const ProductVisibilityDialog = ({ product, onOpenChange }: ProductVisibilityDialogProps) => {
   const { language } = useLanguage();
-  const tx = TEXT[language === "kk" ? "kk" : "ru"];
+  const tx = TEXT[language];
   const updateProduct = useUpdateProduct();
   // Optimistic local value so the switch reflects the change immediately.
-  const [published, setPublished] = useState(Boolean(product?.is_published));
+  const isPublished = product ? visibilityState(product) !== "private" : false;
+  const [published, setPublished] = useState(isPublished);
 
   useEffect(() => {
-    setPublished(Boolean(product?.is_published));
-  }, [product?.id, product?.is_published]);
+    setPublished(isPublished);
+  }, [product?.id, isPublished]);
 
   const busy = updateProduct.isPending;
 
@@ -67,7 +84,11 @@ const ProductVisibilityDialog = ({ product, onOpenChange }: ProductVisibilityDia
     const previous = published;
     setPublished(next);
     try {
-      await updateProduct.mutateAsync({ id: product.id, is_published: next });
+      await updateProduct.mutateAsync(
+        next
+          ? { id: product.id, is_active: true, is_published: true }
+          : { id: product.id, is_published: false },
+      );
       toast.success(next ? tx.publishedToast : tx.privateToast);
     } catch {
       setPublished(previous);
@@ -77,9 +98,9 @@ const ProductVisibilityDialog = ({ product, onOpenChange }: ProductVisibilityDia
 
   return (
     <Dialog open={!!product} onOpenChange={(open) => { if (!busy) onOpenChange(open); }}>
-      <DialogContent className="w-[calc(100vw-2rem)] sm:w-full max-w-md max-h-[90vh] overflow-y-auto overflow-x-hidden min-w-0 [&>*]:min-w-0" hideCloseButton>
+      <DialogContent className="w-[calc(100vw-2rem)] sm:w-full max-w-md rounded-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden min-w-0 [&>*]:min-w-0" hideCloseButton>
         <DialogHeader>
-          <DialogTitle>{published ? (language === "kk" ? "Жасыру" : "Скрыть") : tx.title}</DialogTitle>
+          <DialogTitle>{published ? tx.hideTitle : tx.title}</DialogTitle>
           <DialogDescription className="line-clamp-2">{product?.title}</DialogDescription>
         </DialogHeader>
 

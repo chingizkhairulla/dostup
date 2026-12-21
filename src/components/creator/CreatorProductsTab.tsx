@@ -12,7 +12,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, DollarSign, Sparkles, Wand2, ArrowRight } from "lucide-react";
+import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PauseCircle, PlayCircle, DollarSign, Sparkles, Wand2, ArrowRight } from "lucide-react";
 import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction, suggestCustomTopicWithEmoji } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
 import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
@@ -63,13 +63,11 @@ import { EDITOR_HEADING_CLASS } from "./editorHeading";
 import EditorCloseButton, { useConfirmClose } from "./EditorCloseButton";
 import ProductVideoPlayer, { videoBlobCache } from "@/components/media/ProductVideoPlayer";
 import ProductEditorLayout from "./ProductEditorLayout";
-import ProductVisibilityMenu, { visibilityState, type VisibilityState } from "./ProductVisibilityMenu";
-import { draftToPreviewProduct } from "@/lib/productDraftPreview";
+import { visibilityState } from "@/lib/productVisibility";
 import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
 import { isWelcomeMessageNotReadyError, parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
-import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
@@ -2437,11 +2435,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       });
   }, [taxonomyRaw]);
   const sellerHandle = typeof window !== "undefined" ? localStorage.getItem("profile_handle") : null;
-  const { profiles } = useSimpleAuth();
-  const activeProfile = profiles.find(
-    (profile) =>
-      profile.id === (typeof window !== "undefined" ? localStorage.getItem("profile_id") : null),
-  );
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
   
@@ -2452,6 +2445,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   const [savingPaymentDetails, setSavingPaymentDetails] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [materialsProduct, setMaterialsProduct] = useState<{ id: string; title: string } | null>(null);
+  const [visibilityProductId, setVisibilityProductId] = useState<string | null>(null);
   const [pausingProduct, setPausingProduct] = useState<Product | null>(null);
   const [pauseMessage, setPauseMessage] = useState<string>("");
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
@@ -2494,35 +2488,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     welcomeMessageText: "",
     welcomeMessageSupported: false,
   });
-
-  const [debouncedForm, setDebouncedForm] = useState(formData);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedForm(formData), 200);
-    return () => clearTimeout(timer);
-  }, [formData]);
-
-  const draftPreview = useMemo(
-    () =>
-      draftToPreviewProduct(
-        debouncedForm,
-        taxonomyCategories,
-        {
-          displayName:
-            activeProfile?.displayName ||
-            (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
-            creatorName,
-          handle: sellerHandle,
-          avatarUrl: activeProfile?.avatarUrl ?? null,
-        },
-        editingProduct,
-        {
-          title: t("previewPlaceholderTitle"),
-          headline: "",
-          description: t("previewPlaceholderDescription"),
-        },
-      ),
-    [debouncedForm, taxonomyCategories, creatorName, sellerHandle, activeProfile?.avatarUrl, activeProfile?.displayName, editingProduct, t],
-  );
 
   const resetForm = () => {
     const defaultOpt = createDefaultPricingOption();
@@ -2714,25 +2679,24 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     }
   };
 
-  const handleVisibilityChange = (product: Product, next: VisibilityState) => {
-    if (next === "paused") {
-      setPauseMessage(
-        (product as any).paused_message ||
-          (language === "ru"
-            ? "Автор отключил ссылку. Мы набрали достаточное количество учеников — ждите новый поток."
-            : "Автор сілтемені өшірді. Жаңа ағымды күтіңіз.")
+  const handlePauseToggle = (product: Product) => {
+    if (product.is_paused) {
+      updateProduct.mutate(
+        { id: product.id, is_paused: false },
+        {
+          onSuccess: () => toast.success(t("productResumed")),
+          onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
+        },
       );
-      setPausingProduct(product);
       return;
     }
-    const payload =
-      next === "private"
-        ? { id: product.id, is_published: false }
-        : { id: product.id, is_active: true, is_published: true, is_paused: false };
-    updateProduct.mutate(payload as any, {
-      onSuccess: () => toast.success(t("visibilityChanged")),
-      onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
-    });
+    setPauseMessage(
+      product.paused_message ||
+        (language === "ru"
+          ? "Автор отключил ссылку. Мы набрали достаточное количество учеников — ждите новый поток."
+          : "Автор сілтемені өшірді. Жаңа ағымды күтіңіз."),
+    );
+    setPausingProduct(product);
   };
 
   const handleEdit = (product: Product) => {
@@ -2847,7 +2811,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trial: trialFromProduct(product),
       billingPeriod: (product.billing_period as BillingPeriod) || "",
       title: product.title,
-      headline: "",
+      headline: product.description ? product.headline || "" : "",
       description: product.description || product.headline || "",
       price: String(product.price ?? firstOpt.price),
       kaspiLink: firstOpt.kaspiLink,
@@ -2918,7 +2882,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
             <EditorCloseButton armed={exit.armed} onClick={exit.request} />
           </div>
           <ProductEditorLayout
-            previewProduct={draftPreview}
             title={
               <DialogTitle className={EDITOR_HEADING_CLASS}>
                 {isCreating ? t("editorTitleCreate") : t("editorTitleEdit")}
@@ -3035,17 +2998,30 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                 <Button
                   variant="outline"
                   size="sm"
+                  onClick={() => setVisibilityProductId(product.id)}
+                  className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span className="ml-1">{t("productPublish")}</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => handleEdit(product)}
                   className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
                 >
                   <Edit className="w-3.5 h-3.5" />
                   <span className="ml-1">{t("edit")}</span>
                 </Button>
-                <ProductVisibilityMenu
-                  state={visibilityState(product)}
-                  isMobile={isMobile}
-                  onSelect={(next) => handleVisibilityChange(product as Product, next)}
-                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handlePauseToggle(product as Product)}
+                  className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
+                >
+                  {product.is_paused ? <PlayCircle className="w-3.5 h-3.5" /> : <PauseCircle className="w-3.5 h-3.5" />}
+                  <span className="ml-1">{product.is_paused ? t("productResume") : t("productPause")}</span>
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -3077,6 +3053,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
         onClose={() => setMaterialsProduct(null)}
       />
     )}
+
+    <ProductVisibilityDialog
+      product={products.find((product) => product.id === visibilityProductId) ?? null}
+      onOpenChange={(open) => { if (!open) setVisibilityProductId(null); }}
+    />
 
     {/* Pause Dialog */}
     <Dialog open={!!pausingProduct} onOpenChange={(open) => { if (!open) setPausingProduct(null); }}>
