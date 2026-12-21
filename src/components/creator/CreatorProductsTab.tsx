@@ -64,12 +64,10 @@ import EditorCloseButton, { useConfirmClose } from "./EditorCloseButton";
 import ProductVideoPlayer, { videoBlobCache } from "@/components/media/ProductVideoPlayer";
 import ProductEditorLayout from "./ProductEditorLayout";
 import { visibilityState } from "@/lib/productVisibility";
-import { draftToPreviewProduct } from "@/lib/productDraftPreview";
 import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
 import { isWelcomeMessageNotReadyError, parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
-import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
@@ -2437,11 +2435,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       });
   }, [taxonomyRaw]);
   const sellerHandle = typeof window !== "undefined" ? localStorage.getItem("profile_handle") : null;
-  const { profiles } = useSimpleAuth();
-  const activeProfile = profiles.find(
-    (profile) =>
-      profile.id === (typeof window !== "undefined" ? localStorage.getItem("profile_id") : null),
-  );
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
   
@@ -2495,35 +2488,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     welcomeMessageText: "",
     welcomeMessageSupported: false,
   });
-
-  const [debouncedForm, setDebouncedForm] = useState(formData);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedForm(formData), 200);
-    return () => clearTimeout(timer);
-  }, [formData]);
-
-  const draftPreview = useMemo(
-    () =>
-      draftToPreviewProduct(
-        debouncedForm,
-        taxonomyCategories,
-        {
-          displayName:
-            activeProfile?.displayName ||
-            (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
-            creatorName,
-          handle: sellerHandle,
-          avatarUrl: activeProfile?.avatarUrl ?? null,
-        },
-        editingProduct,
-        {
-          title: t("previewPlaceholderTitle"),
-          headline: "",
-          description: t("previewPlaceholderDescription"),
-        },
-      ),
-    [debouncedForm, taxonomyCategories, creatorName, sellerHandle, activeProfile?.avatarUrl, activeProfile?.displayName, editingProduct, t],
-  );
 
   const resetForm = () => {
     const defaultOpt = createDefaultPricingOption();
@@ -2918,7 +2882,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
             <EditorCloseButton armed={exit.armed} onClick={exit.request} />
           </div>
           <ProductEditorLayout
-            previewProduct={draftPreview}
             title={
               <DialogTitle className={EDITOR_HEADING_CLASS}>
                 {isCreating ? t("editorTitleCreate") : t("editorTitleEdit")}
