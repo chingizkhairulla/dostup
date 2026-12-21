@@ -1,13 +1,15 @@
+import { pluralRu } from "@/lib/catalog";
+
 const text = {
   ru: {
     write: "Написать", more: "Другие действия", free: "Бесплатно", contactError: "Не удалось открыть чат",
     pricingOption: "Вариант доступа", trial: (days: number) => `Попробовать бесплатно (${days} дн.)`,
     renewalNotice: (price: string) => `Со следующего продления — ${price}.`,
     priceChange: "Изменение цены", previous: "Было", next: "Станет",
-    buyerCount: (count: number) => `У вас ${count} активных покупателей.`,
+    buyerCount: (count: number) => `У вас ${count} ${pluralRu(count, "активный покупатель", "активных покупателя", "активных покупателей")}.`,
     newBuyers: "Только для новых покупателей", keepPrice: "Старые платят как раньше.",
     existingBuyers: "Для старых покупателей тоже",
-    notifyBuyers: (count: number) => `Новая цена начнётся со следующего продления. Все ${count} получат уведомление об изменении цены.`,
+    notifyBuyers: (count: number) => `Новая цена начнётся со следующего продления. Уведомление отправим ${count} ${pluralRu(count, "покупателю", "покупателям", "покупателям")}.`,
     oneTimeChange: "Цена изменится только для новых покупателей.",
     freeToPaid: "Продукт станет платным только для новых покупателей. Для старых он останется бесплатным.",
   },
@@ -31,7 +33,7 @@ const text = {
     buyerCount: (count: number) => `Active buyers: ${count}.`,
     newBuyers: "New buyers only", keepPrice: "Existing buyers keep their current price.",
     existingBuyers: "Existing buyers too",
-    notifyBuyers: (count: number) => `The new price starts at the next renewal. All ${count} buyers will be notified.`,
+    notifyBuyers: (count: number) => `The new price starts at the next renewal. Buyers to be notified: ${count}.`,
     oneTimeChange: "The price will change for new buyers only.",
     freeToPaid: "Only new buyers will pay. Existing buyers will keep their free access.",
   },
