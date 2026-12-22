@@ -7,8 +7,8 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
  */
 // deno-lint-ignore no-explicit-any
 export function addressTokens(query: any, userId: string | null, userRole: string): any | null {
-  if (userRole === 'creator') return userId ? query.eq('creator_account_id', userId) : null
-  return userId ? query.eq('user_id', userId) : query
+  if (!userId) return null
+  return query.eq(userRole === 'creator' ? 'creator_account_id' : 'user_id', userId)
 }
 
 /** The account of the seller who owns the product. */
