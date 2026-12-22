@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { addressTokens } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { json } from "../_shared/http.ts";
+import { isInternalRequest } from "../_shared/internal.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -185,6 +187,8 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  if (!(await isInternalRequest(req))) return json({ error: "Unauthorized" }, 401);
+
   try {
     const { type, record, old_record } = await req.json();
     
@@ -206,7 +210,7 @@ serve(async (req) => {
     if (type === "UPDATE" && record && old_record) {
       if (old_record.status === "pending" && record.status === "completed") {
         const purchaseId = record.id;
-        const studentUserId = record.simple_user_id;
+        const studentUserId = record.buyer_profile_id || record.simple_user_id;
 
         const { data: purchase } = await supabase
           .from("simple_purchases")
