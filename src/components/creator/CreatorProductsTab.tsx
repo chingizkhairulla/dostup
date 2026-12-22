@@ -3,7 +3,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
 import { AutoResizeTextarea } from "@/components/ui/AutoResizeTextarea";
 
@@ -12,7 +11,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PauseCircle, PlayCircle, DollarSign, Sparkles, ArrowRight } from "lucide-react";
+import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PlayCircle, DollarSign, Sparkles, ArrowRight } from "lucide-react";
 import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
 import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
@@ -64,12 +63,14 @@ import EditorCloseButton, { useConfirmClose } from "./EditorCloseButton";
 import ProductVideoPlayer, { videoBlobCache } from "@/components/media/ProductVideoPlayer";
 import ProductEditorLayout from "./ProductEditorLayout";
 import { visibilityState } from "@/lib/productVisibility";
+import { draftToPreviewProduct } from "@/lib/productDraftPreview";
 import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
 import { isWelcomeMessageNotReadyError, parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { productPricePeriod } from "@/lib/productPricePeriod";
 import { marketplaceText } from "@/lib/marketplaceText";
+import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
@@ -258,21 +259,10 @@ const FormSection = ({
   onOpenChange: (open: boolean) => void;
   children: React.ReactNode;
 }) => {
-  const headerRef = useRef<HTMLButtonElement>(null);
-
-  const collapseFromBottom = () => {
-    onOpenChange(false);
-    // The header may be far above after a long section; bring it back into view.
-    requestAnimationFrame(() => {
-      headerRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    });
-  };
-
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
       <CollapsibleTrigger asChild>
         <button
-          ref={headerRef}
           type="button"
           className="group flex w-full items-center justify-between gap-3 py-4 text-left rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
@@ -296,17 +286,6 @@ const FormSection = ({
       <CollapsibleContent className="data-[state=open]:animate-section-open data-[state=closed]:animate-collapsible-up data-[state=closed]:overflow-hidden motion-reduce:animate-none">
         <div className="space-y-4 pt-1 pb-3 w-full min-w-0 max-w-full">
           {children}
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={collapseFromBottom}
-              className="h-8 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-white"
-            >
-              Свернуть
-            </Button>
-          </div>
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -332,8 +311,7 @@ const ProductForm = ({
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [removeImageOpen, setRemoveImageOpen] = useState(false);
   const [removeVideoOpen, setRemoveVideoOpen] = useState(false);
-  // A new product starts with its first section open, ready to fill in.
-  const [detailsOpen, setDetailsOpen] = useState(!isEdit);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [activeFaqIndex, setActiveFaqIndex] = useState(0);
@@ -2247,8 +2225,8 @@ const ProductForm = ({
                             linkPlaceholder={t("kaspiLinkPlaceholder")}
                           />
                           {/* Footer внутри карточки варианта */}
-                          <div className="flex items-center justify-between pt-2 border-t border-border/50">
-                            {(formData.pricingOptions || []).length > 1 ? (
+                          {(formData.pricingOptions || []).length > 1 ? (
+                            <div className="flex items-center pt-2 border-t border-border/50">
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -2259,17 +2237,8 @@ const ProductForm = ({
                                 <Trash2 className="w-3.5 h-3.5" />
                                 Удалить этот вариант
                               </Button>
-                            ) : <div />}
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-white hover:bg-accent transition-all"
-                              onClick={() => setExpandedOptionId(null)}
-                            >
-                              Свернуть
-                            </Button>
-                          </div>
+                            </div>
+                          ) : null}
                         </div>
                       )}
                     </div>
@@ -2373,6 +2342,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       });
   }, [taxonomyRaw]);
   const sellerHandle = typeof window !== "undefined" ? localStorage.getItem("profile_handle") : null;
+  const { profiles } = useSimpleAuth();
+  const activeProfile = profiles.find(
+    (profile) =>
+      profile.id === (typeof window !== "undefined" ? localStorage.getItem("profile_id") : null),
+  );
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
   
@@ -2384,8 +2358,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [materialsProduct, setMaterialsProduct] = useState<{ id: string; title: string } | null>(null);
   const [visibilityProductId, setVisibilityProductId] = useState<string | null>(null);
-  const [pausingProduct, setPausingProduct] = useState<Product | null>(null);
-  const [pauseMessage, setPauseMessage] = useState<string>("");
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
   const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
   
@@ -2426,6 +2398,35 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     welcomeMessageText: "",
     welcomeMessageSupported: false,
   });
+
+  const [debouncedForm, setDebouncedForm] = useState(formData);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedForm(formData), 200);
+    return () => clearTimeout(timer);
+  }, [formData]);
+
+  const draftPreview = useMemo(
+    () =>
+      draftToPreviewProduct(
+        debouncedForm,
+        taxonomyCategories,
+        {
+          displayName:
+            activeProfile?.displayName ||
+            (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
+            creatorName,
+          handle: sellerHandle,
+          avatarUrl: activeProfile?.avatarUrl ?? null,
+        },
+        editingProduct,
+        {
+          title: t("previewPlaceholderTitle"),
+          headline: "",
+          description: t("previewPlaceholderDescription"),
+        },
+      ),
+    [debouncedForm, taxonomyCategories, creatorName, sellerHandle, activeProfile?.avatarUrl, activeProfile?.displayName, editingProduct, t],
+  );
 
   const resetForm = () => {
     const defaultOpt = createDefaultPricingOption();
@@ -2692,24 +2693,14 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     }
   };
 
-  const handlePauseToggle = (product: Product) => {
-    if (product.is_paused) {
-      updateProduct.mutate(
-        { id: product.id, is_paused: false },
-        {
-          onSuccess: () => toast.success(t("productResumed")),
-          onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
-        },
-      );
-      return;
-    }
-    setPauseMessage(
-      product.paused_message ||
-        (language === "ru"
-          ? "Автор отключил ссылку. Мы набрали достаточное количество учеников — ждите новый поток."
-          : "Автор сілтемені өшірді. Жаңа ағымды күтіңіз."),
+  const handleResume = (product: Product) => {
+    updateProduct.mutate(
+      { id: product.id, is_paused: false },
+      {
+        onSuccess: () => toast.success(t("productResumed")),
+        onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
+      },
     );
-    setPausingProduct(product);
   };
 
   const handleEdit = (product: Product) => {
@@ -2895,6 +2886,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
             <EditorCloseButton armed={exit.armed} onClick={exit.request} />
           </div>
           <ProductEditorLayout
+            previewProduct={draftPreview}
             title={
               <DialogTitle className={EDITOR_HEADING_CLASS}>
                 {isCreating ? t("editorTitleCreate") : t("editorTitleEdit")}
@@ -3072,15 +3064,17 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                   <Edit className="w-3.5 h-3.5" />
                   <span className="ml-1">{t("edit")}</span>
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handlePauseToggle(product as Product)}
-                  className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
-                >
-                  {product.is_paused ? <PlayCircle className="w-3.5 h-3.5" /> : <PauseCircle className="w-3.5 h-3.5" />}
-                  <span className="ml-1">{product.is_paused ? t("productResume") : t("productPause")}</span>
-                </Button>
+                {product.is_paused ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleResume(product as Product)}
+                    className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
+                  >
+                    <PlayCircle className="w-3.5 h-3.5" />
+                    <span className="ml-1">{t("productResume")}</span>
+                  </Button>
+                ) : null}
                 <Button
                   variant="outline"
                   size="sm"
@@ -3117,72 +3111,6 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       product={products.find((product) => product.id === visibilityProductId) ?? null}
       onOpenChange={(open) => { if (!open) setVisibilityProductId(null); }}
     />
-
-    {/* Pause Dialog */}
-    <Dialog open={!!pausingProduct} onOpenChange={(open) => { if (!open) setPausingProduct(null); }}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {language === "ru" ? "Приостановить продукт" : "Өнімді тоқтату"}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3 text-sm text-muted-foreground">
-          <p>
-            {language === "ru"
-              ? "По ссылке на продукт можно будет перейти, но вместо кнопки покупки посетители увидят сообщение ниже."
-              : "Сілтеме ашылады, бірақ сатып алу батырмасының орнына төмендегі хабарлама көрсетіледі."}
-          </p>
-          <div className="space-y-2">
-            <Label htmlFor="pause-message">
-              {language === "ru" ? "Сообщение для посетителей" : "Хабарлама"}
-            </Label>
-            <Textarea
-              id="pause-message"
-              rows={4}
-              value={pauseMessage}
-              onChange={(e) => setPauseMessage(e.target.value)}
-              placeholder={language === "ru" ? "Автор отключил ссылку." : "Автор сілтемені өшірді."}
-            />
-            <p className="text-xs text-muted-foreground">
-              {language === "ru"
-                ? "Никто не сможет купить и получить доступ к продукту, пока вы не возобновите его."
-                : "Сіз оны қайта іске қосқанға дейін ешкім сатып ала алмайды және өнімге қол жеткізе алмайды."}
-            </p>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={() => setPausingProduct(null)}>
-            {t("cancel")}
-          </Button>
-          <Button
-            onClick={() => {
-              if (!pausingProduct) return;
-              updateProduct.mutate(
-                {
-                  id: pausingProduct.id,
-                  is_paused: true,
-                  paused_message: pauseMessage.trim() || null,
-                } as any,
-                {
-                  onSuccess: () => {
-                    toast.success(language === "ru" ? "Продукт приостановлен" : "Өнім тоқтатылды");
-                    setPausingProduct(null);
-                  },
-                  onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
-                }
-              );
-            }}
-            disabled={updateProduct.isPending}
-          >
-            {updateProduct.isPending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              language === "ru" ? "Приостановить" : "Тоқтату"
-            )}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
 
   </div>
   );
