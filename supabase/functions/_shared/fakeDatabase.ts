@@ -83,6 +83,7 @@ async function answer(tables: Tables, req: Request): Promise<Response> {
     rows.forEach((row) => Object.assign(row, updates))
   }
   if (req.method === 'DELETE') tables[table] = stored.filter((row) => !rows.includes(row))
+  if (req.method === 'HEAD') return new Response(null, { headers: { 'content-range': `*/${rows.length}` } })
   const single = req.headers.get('accept')?.includes('vnd.pgrst.object')
   return Response.json(single ? rows[0] ?? null : rows)
 }
