@@ -12,8 +12,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PauseCircle, PlayCircle, DollarSign, Sparkles, Wand2, ArrowRight } from "lucide-react";
-import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction, suggestCustomTopicWithEmoji } from "@/lib/aiCategory";
+import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PauseCircle, PlayCircle, DollarSign, Sparkles, ArrowRight } from "lucide-react";
+import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
 import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
 import ShareProductButton from "@/components/share/ShareProductButton";
@@ -469,51 +469,10 @@ const ProductForm = ({
   const [searchTopic, setSearchTopic] = useState("");
   const [newTopicName, setNewTopicName] = useState("");
   const [isAddingTopic, setIsAddingTopic] = useState(false);
-  const [isAutoGeneratingTopic, setIsAutoGeneratingTopic] = useState(false);
   const [customTopics, setCustomTopics] = useState<string[]>([]);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [isImageDragging, setIsImageDragging] = useState(false);
   const [isVideoDragging, setIsVideoDragging] = useState(false);
-
-  // Функция автоматического подбора темы (волшебная палочка)
-  const handleAutoSuggestTopic = async () => {
-    const titleTrimmed = formData.title?.trim() || "";
-    const descText = stripHtml(formData.description || "");
-    const faqList = (formData.faq || []).filter(
-      (f) => stripHtml(f.question || "").trim() || stripHtml(f.answer || "").trim()
-    );
-
-    if (!titleTrimmed && !descText && faqList.length === 0) {
-      toast.info("Заполните название или описание продукта для подбора темы");
-      return;
-    }
-
-    try {
-      setIsAutoGeneratingTopic(true);
-      const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-      const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-
-      const suggested = await suggestCustomTopicWithEmoji({
-        title: titleTrimmed,
-        description: descText,
-        faq: faqList,
-        categorySlug: currentCat?.slug,
-        subcategorySlug: currentSub?.slug,
-      });
-
-      if (suggested) {
-        setNewTopicName(suggested);
-        toast.success(`Подобрана тема: ${suggested}`);
-      } else {
-        toast.info("Не удалось автоматически определить тему. Введите её вручную.");
-      }
-    } catch (err) {
-      console.warn("Failed to auto suggest topic:", err);
-      toast.error("Ошибка при подборе темы");
-    } finally {
-      setIsAutoGeneratingTopic(false);
-    }
-  };
 
   // Функция вызова ИИ для определения категории, подкатегории и темы
   const triggerAiCategory = async (isManual = false) => {
@@ -1700,7 +1659,7 @@ const ProductForm = ({
                 ) : (
                   <Sparkles className="w-3.5 h-3.5 text-primary" />
                 )}
-                <span>Обновить через ИИ</span>
+                <span>{language === "ru" ? "Определить через ИИ" : language === "kk" ? "ЖИ арқылы анықтау" : "Detect with AI"}</span>
               </Button>
             </div>
             <Select
@@ -1845,7 +1804,7 @@ const ProductForm = ({
                 />
 
                 {/* Список тем в виде бейджей */}
-                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 pr-1.5 border rounded-xl bg-background/50">
+                <div className="flex flex-wrap gap-1.5 max-h-[5.5rem] overflow-y-auto p-1 pr-1.5 border rounded-xl bg-background/50">
                   {(() => {
                     const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
                     const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
@@ -1913,20 +1872,6 @@ const ProductForm = ({
                         <Label className="text-sm sm:text-base font-semibold text-foreground">
                           Предложить новую тему
                         </Label>
-                        <button
-                          type="button"
-                          disabled={isAutoGeneratingTopic}
-                          onClick={handleAutoSuggestTopic}
-                          className="p-1 rounded-md text-primary hover:bg-primary/10 transition-colors flex items-center justify-center disabled:opacity-50"
-                          title="Подобрать тему автоматически"
-                          aria-label="Подобрать тему автоматически"
-                        >
-                          {isAutoGeneratingTopic ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                          ) : (
-                            <Wand2 className="w-4 h-4 text-primary" />
-                          )}
-                        </button>
                       </div>
                       <button
                         type="button"
