@@ -35,7 +35,7 @@ import { sellerInitial } from "@/lib/productCover";
 import { PRODUCT_TITLE_CLASS, productTitleSize } from "@/lib/productTitle";
 import StorefrontChatButton from "@/components/share/StorefrontChatButton";
 import StorefrontActions from "@/components/product/StorefrontActions";
-import { ChevronLeft, ChevronRight, FileText, Folder, Loader2, MoreHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import DOMPurify from "dompurify";
@@ -145,14 +145,21 @@ const BuyButton = ({
   );
 };
 
-const ProductPage = () => {
+type ProductPageProps = {
+  isPreview?: boolean;
+  previewProduct?: Product | null;
+};
+
+const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPageProps) => {
   const { productId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { t, language } = useLanguage();
   const { user, profileType, profiles, switchProfile } = useSimpleAuth();
-  const { data: product, isLoading } = useProduct(productId);
-  const { data: program = [] } = useProductProgram(product?.id);
+  const { data: fetchedProduct, isLoading: fetchedLoading } = useProduct(isPreview ? undefined : productId);
+  const product = isPreview ? previewProduct : fetchedProduct;
+  const isLoading = isPreview ? false : fetchedLoading;
+  const { data: program = [] } = useProductProgram(isPreview ? undefined : product?.id);
   const { paidProductIds } = useAccessibleProducts();
   const [switchBuyerOpen, setSwitchBuyerOpen] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
@@ -186,6 +193,7 @@ const ProductPage = () => {
   }, [product?.id, searchParams, activeOption?.id]);
 
   const handleBuy = () => {
+    if (isPreview) return;
     if (isSellerProfile) {
       setSwitchBuyerOpen(true);
       return;
@@ -209,16 +217,18 @@ const ProductPage = () => {
   };
 
   useEffect(() => {
+    if (isPreview) return;
     if (!product?.slug || !productId) return;
     if (isUuid(productId) && product.slug !== productId) {
       navigate(`/p/${encodeURIComponent(product.slug)}${window.location.search}`, { replace: true });
     }
-  }, [product?.slug, productId, navigate]);
+  }, [product?.slug, productId, navigate, isPreview]);
 
   useEffect(() => {
+    if (isPreview) return;
     if (!user?.id || !product?.id) return;
     touchRecentProduct(user.id, product.id);
-  }, [user?.id, product?.id]);
+  }, [user?.id, product?.id, isPreview]);
 
   const productMedia: Array<{ type: "image" | "video"; url: string }> = useMemo(() => {
     if (Array.isArray(product?.media) && product.media.length > 0) {
@@ -245,7 +255,7 @@ const ProductPage = () => {
   if (isLoading) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
-        <MarketplaceHeader />
+        {!isPreview && <MarketplaceHeader />}
         <div className="flex flex-1 justify-center py-24">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
@@ -256,10 +266,10 @@ const ProductPage = () => {
   if (!product) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
-        <MarketplaceHeader below={<div className="-ml-2 flex"><BackButton compactOnMobile /></div>} />
+        {!isPreview && <MarketplaceHeader below={<div className="-ml-2 flex"><BackButton compactOnMobile /></div>} />}
         <PublicContainer className="flex-1 py-6">
           <p className="public-body text-[#6B7280]">
-            {t("productNotFound")}
+            {isPreview ? t("previewEmpty") : t("productNotFound")}
           </p>
         </PublicContainer>
       </div>
@@ -304,6 +314,10 @@ const ProductPage = () => {
       : activeOption?.recurring_interval ?? product.recurring_interval ?? product.billing_period,
     activeOption?.access_duration_days ?? activeOption?.recurring_custom_days ?? product.access_duration_days ?? 30,
   );
+  // Editor preview of an unfilled product: placeholder labels are shown muted.
+  const placeheld = new Set(isPreview ? product.preview_placeholders ?? [] : []);
+  const placeholderClass = (field: "title" | "headline" | "description", normal: string) =>
+    placeheld.has(field) ? "text-muted-foreground" : normal;
 
   const sellerIdentity = (
     <>
@@ -317,7 +331,7 @@ const ProductPage = () => {
     </>
   );
 
-  const sellerBlock = product.seller_handle ? (
+  const sellerBlock = product.seller_handle && !isPreview ? (
     <Link
       to={`/s/${encodeURIComponent(product.seller_handle)}`}
       className="flex min-w-0 items-center gap-3 rounded-md focus-ring"
@@ -332,15 +346,17 @@ const ProductPage = () => {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* The back button rides in the sticky header bar, so it stays in view. */}
-      <MarketplaceHeader below={
-        <div data-testid="product-navigation" className="flex min-w-0 items-center gap-2">
-          <div className="-ml-2 shrink-0"><BackButton compactOnMobile /></div>
-          {sellerBlock}
-        </div>
-      } />
-      <PublicContainer className="flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6">
+      {!isPreview && (
+        <MarketplaceHeader below={
+          <div data-testid="product-navigation" className="flex min-w-0 items-center gap-2">
+            <div className="-ml-2 shrink-0"><BackButton compactOnMobile /></div>
+            {sellerBlock}
+          </div>
+        } />
+      )}
+      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-8 pt-3" : "flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6"}>
 
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10">
+        <div className={cn("grid grid-cols-1 items-start gap-8", !isPreview && "lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10")}>
           <div>
             <div className="space-y-3">
               <div
@@ -348,7 +364,16 @@ const ProductPage = () => {
                 onTouchStart={productMedia.length > 1 ? handleMediaTouchStart : undefined}
                 onTouchEnd={productMedia.length > 1 ? handleMediaTouchEnd : undefined}
               >
-                {productMedia.length === 0 ? (
+                {productMedia.length === 0 && isPreview && !product.image_url ? (
+                  // Editor preview of a product with no cover yet: an image icon
+                  // marks where the cover will go.
+                  <div
+                    data-testid="preview-cover-placeholder"
+                    className="flex h-full w-full items-center justify-center bg-muted"
+                  >
+                    <ImageIcon className="h-16 w-16 text-muted-foreground/60" aria-hidden />
+                  </div>
+                ) : productMedia.length === 0 ? (
                   <ProductCover
                     productId={product.id}
                     title={product.title}
@@ -422,20 +447,25 @@ const ProductPage = () => {
               <h1
                 className={cn(
                   PRODUCT_TITLE_CLASS[productTitleSize(product.title)],
-                  "text-balance min-w-0 whitespace-pre-wrap break-words text-foreground",
+                  "text-balance min-w-0 whitespace-pre-wrap break-words",
+                  placeholderClass("title", "text-foreground"),
                 )}
               >
                 {renderSafeFormattedContent(product.title)}
               </h1>
+              {isPreview && isFree && product.preview_is_paid !== true && (
+                <p className="mt-3 font-semibold text-foreground">{freeLabel}</p>
+              )}
             </div>
             {product.headline && (
-              <div className="public-body mt-3 whitespace-pre-wrap break-words text-foreground">
+              <div className={cn("public-body mt-3 whitespace-pre-wrap break-words", placeholderClass("headline", "text-foreground"))}>
                 {renderSafeFormattedContent(product.headline)}
               </div>
             )}
             {product.description && (
               <div
-                className="prose prose-base sm:prose-lg max-w-none text-foreground/90 break-words mt-4
+                data-placeholder={placeheld.has("description") || undefined}
+                className="prose prose-base sm:prose-lg max-w-none text-foreground/90 break-words mt-4 data-[placeholder]:text-muted-foreground
                   [&_strong]:text-foreground [&_strong]:font-bold
                   [&_h1]:text-foreground [&_h1]:font-bold [&_h1]:text-2xl [&_h1]:mt-6 [&_h1]:mb-3
                   [&_h2]:text-foreground [&_h2]:font-bold [&_h2]:text-xl [&_h2]:mt-5 [&_h2]:mb-2.5
@@ -484,7 +514,7 @@ const ProductPage = () => {
               </div>
             )}
 
-            {hasMultipleOptions && (
+            {!isPreview && hasMultipleOptions && (
               <fieldset className="mt-8 flex flex-wrap gap-2">
                 <legend className="mb-2 text-sm font-medium">{actions.pricingOption}</legend>
                 {product.pricing_options?.map((option) => (
@@ -499,32 +529,34 @@ const ProductPage = () => {
               </fieldset>
             )}
 
-            <ProductReviewsSection productId={product.id} />
+            <ProductReviewsSection productId={product.id} preview={isPreview} />
 
-            <div className="mt-10 grid grid-cols-[2.25rem_auto_2.25rem] items-center justify-center gap-2">
-              <div aria-hidden="true" />
-              <ShareProductButton
-                title={product.title}
-                id={product.id}
-                slug={product.slug}
-                sellerHandle={product.seller_handle}
-              />
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" size="icon" className="h-9 w-9"
-                    aria-label={actions.more}>
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-max p-1">
-                  <ReportProductDialog productId={product.id} productTitle={product.title} className="w-full justify-start" />
-                  <StorefrontChatButton productId={product.id} variant="ghost" className="w-full justify-start gap-2" />
-                </PopoverContent>
-              </Popover>
-            </div>
+            {!isPreview && (
+              <div className="mt-10 grid grid-cols-[2.25rem_auto_2.25rem] items-center justify-center gap-2">
+                <div aria-hidden="true" />
+                <ShareProductButton
+                  title={product.title}
+                  id={product.id}
+                  slug={product.slug}
+                  sellerHandle={product.seller_handle}
+                />
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="outline" size="icon" className="h-9 w-9"
+                      aria-label={actions.more}>
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-max p-1">
+                    <ReportProductDialog productId={product.id} productTitle={product.title} className="w-full justify-start" />
+                    <StorefrontChatButton productId={product.id} variant="ghost" className="w-full justify-start gap-2" />
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
           </div>
 
-          <aside
+          {!isPreview && <aside
             data-testid="purchase-aside"
             className="hidden lg:sticky lg:top-[var(--public-sticky-offset,6rem)] lg:block"
           >
@@ -557,13 +589,13 @@ const ProductPage = () => {
                 )}
               </div>
             </div>
-          </aside>
+          </aside>}
         </div>
 
       </PublicContainer>
 
 
-      <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
+      {!isPreview && <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
         <PublicContainer className="flex flex-col gap-2">
           {isOwned ? (
             <button
@@ -590,7 +622,7 @@ const ProductPage = () => {
             </div>
           )}
         </PublicContainer>
-      </div>
+      </div>}
 
       <AlertDialog open={switchBuyerOpen} onOpenChange={setSwitchBuyerOpen}>
         <AlertDialogContent>

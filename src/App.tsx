@@ -25,6 +25,7 @@ import LoginPage from './pages/LoginPage'
 import StorefrontPage from './pages/StorefrontPage'
 import ProductPage from './pages/ProductPage'
 import ContactSellerPage from './pages/ContactSellerPage'
+import ProductPreviewRoute from './pages/ProductPreviewRoute'
 import ProductRedirect from './pages/ProductRedirect'
 import ProductPurchasePage from './pages/ProductPurchasePage'
 import Dashboard from './pages/Dashboard'
@@ -149,6 +150,7 @@ function AppRoutes() {
 					<Route path='/contact/:handle' element={<ContactSellerPage />} />
 					<Route path='/s/:handle' element={<StorefrontPage />} />
 					<Route path='/p/:productId' element={<ProductPage />} />
+					<Route path='/preview/product' element={<ProductPreviewRoute />} />
 					<Route path='/auth/callback' element={<AuthCallback />} />
 					<Route path='/auth/google/meet-callback' element={<GoogleMeetCallback />} />
 					<Route path={ONBOARDING_PATH} element={<WelcomePage />} />

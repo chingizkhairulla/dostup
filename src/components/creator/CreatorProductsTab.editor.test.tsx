@@ -257,8 +257,7 @@ async function openExisting(user: ReturnType<typeof userEvent.setup>, product = 
   renderTab();
   await user.click(screen.getByRole("button", { name: /Редактировать/ }));
   const dialog = await screen.findByRole("dialog");
-  // The details section still starts collapsed when editing.
-  await user.click(screen.getByRole("button", { name: /^Детали/ }));
+  expect(screen.getByRole("button", { name: /^Детали/ })).toHaveAttribute("data-state", "open");
   await screen.findByDisplayValue("Existing course");
   return dialog;
 }
@@ -631,11 +630,11 @@ describe("publishing and pausing from the product card", () => {
     expect(updateMutate.mock.calls[0][0]).toEqual({ id: "p1", is_published: false });
   });
 
-  it("asks for a message before pausing", async () => {
+  it("offers no pause for a product on sale", async () => {
     showProduct({ is_published: true });
-    await user.click(screen.getByRole("button", { name: "Приостановить" }));
-    expect(await screen.findByRole("dialog", { name: "Приостановить продукт" })).toBeInTheDocument();
-    expect(updateMutate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Выставить" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Приостановить" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Возобновить" })).not.toBeInTheDocument();
   });
 
   it("resumes a paused product at once", async () => {
