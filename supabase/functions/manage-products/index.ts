@@ -6,7 +6,6 @@ import {
   creatorOwnsProduct,
   creatorProductIds,
   resolveCaller,
-  resolveUser,
   serviceClient,
   unauthorized,
   forbidden,
@@ -662,11 +661,16 @@ Deno.serve(async (req) => {
     if (action === 'list_users_by_ids') {
       const ids = Array.isArray(body.ids) ? body.ids.filter((x: unknown) => typeof x === 'string') : []
       if (!ids.length) return json({ users: [] })
-      if (caller.kind === 'user' && caller.role !== 'teacher') {
-        const self = await resolveUser(supabase, String(body.sessionToken || ''))
-        if (!self) return unauthorized()
-      }
-      const { data } = await supabase.from('simple_users').select('id, name, phone').in('id', ids)
+      if (caller.kind !== 'creator') return forbidden()
+      const productIds = await creatorProductIds(supabase, caller.accountId)
+      const { data: schedules } = await supabase
+        .from('schedules')
+        .select('teacher_id')
+        .in('product_id', productIds)
+        .in('teacher_id', ids)
+      const teacherIds = [...new Set((schedules ?? []).map((s: { teacher_id: string }) => s.teacher_id))]
+      if (!teacherIds.length) return json({ users: [] })
+      const { data } = await supabase.from('simple_users').select('id, name, phone').in('id', teacherIds)
       return json({ users: data ?? [] })
     }
 
