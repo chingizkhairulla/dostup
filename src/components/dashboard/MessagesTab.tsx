@@ -180,7 +180,14 @@ const MessagesTab = ({ onBrowseCourses, onMobileChatOpenChange }: Props) => {
     <MessengerLayout
       categories={categories}
       selectedId={selectedId}
-      onSelect={setSelectedId}
+      onSelect={(id) => {
+        setSelectedId(id);
+        if (!requestedPeer) return;
+        const next = new URLSearchParams(searchParams);
+        next.delete("chat");
+        setSearchParams(next, { replace: true });
+      }}
+      openDirectChat={Boolean(requestedPeer)}
       header={header}
       loading={loading}
       bodyRef={bodyRef}

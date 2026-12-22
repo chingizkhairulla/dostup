@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import { rememberAuthNext } from "@/lib/creatorAuth";
 import { loginPath, loginState } from "@/lib/loginModal";
+import { marketplaceText } from "@/lib/marketplaceText";
+import { productPricePeriod } from "@/lib/productPricePeriod";
 import { formatPriceTenge } from "@/lib/catalog";
 import ReceiptUploadCard, { ReceiptSubmission } from "@/components/checkout/ReceiptUploadCard";
 import { cn } from "@/lib/utils";
@@ -22,20 +24,6 @@ import { resolvePaymentMethods, formatCardNumber } from "@/lib/paymentMethods";
 import { localizeServerMessage } from "@/lib/serverMessages";
 import { openLink } from "@/lib/safeLink";
 
-function getOptionDisplay(opt: any) {
-  const priceStr = formatPriceTenge(Number(opt.price));
-  if (opt.payment_type === "one_time") {
-    return `${priceStr} (навсегда)`;
-  }
-  let periodStr = "в месяц";
-  if (opt.recurring_interval === "7d") periodStr = "каждые 7 дней";
-  else if (opt.recurring_interval === "14d") periodStr = "каждые 14 дней";
-  else if (opt.recurring_interval === "1m") periodStr = "в месяц";
-  else if (opt.recurring_interval === "3m") periodStr = "каждые 3 месяца";
-  else if (opt.recurring_interval === "1y") periodStr = "в год";
-  else if (opt.recurring_interval === "custom") periodStr = `каждые ${opt.access_duration_days || 30} дн.`;
-  return `${priceStr} / ${periodStr}`;
-}
 // Push notifications are now sent from the server via database triggers
 
 const formatKaspiPhone = (phone: string) => {
@@ -54,7 +42,7 @@ const ProductPurchasePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user, sessionToken, status, profileType, profiles, switchProfile, setProfileName } = useSimpleAuth();
   // One name per account: the fields start from the buyer profile and "I paid" saves them back.
   const { name: savedName, remember: rememberName } = useBuyerName(Boolean(user) && profileType === "buyer");
@@ -64,16 +52,21 @@ const ProductPurchasePage = () => {
   const optionParam = searchParams.get("option");
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(optionParam || null);
 
+  const [renewal, setRenewal] = useState<{ price: number; optionId: string | null } | null>(null);
+  const [pendingPrice, setPendingPrice] = useState<number | null>(null);
+
   const activeOption = useMemo(() => {
     if (!product?.pricing_options || product.pricing_options.length === 0) return null;
-    if (selectedOptionId) {
-      const found = product.pricing_options.find((o: any) => o.id === selectedOptionId);
+    const optionId = renewal?.optionId ?? selectedOptionId;
+    if (optionId) {
+      const found = product.pricing_options.find((o) => o.id === optionId);
       if (found) return found;
     }
     return product.pricing_options[0];
-  }, [product?.pricing_options, selectedOptionId]);
+  }, [product?.pricing_options, selectedOptionId, renewal?.optionId]);
 
-  const effectivePrice = activeOption ? Number(activeOption.price) : Number(product?.price || 0);
+  const effectivePrice = pendingPrice ?? (renewal ? Number(renewal.price)
+    : activeOption ? Number(activeOption.price) : Number(product?.price || 0));
   const effectiveHasTrial = activeOption ? Boolean(activeOption.has_free_trial) : Boolean(product?.has_free_trial);
   const effectiveTrialDays = activeOption ? activeOption.trial_days : product?.trial_days;
 
@@ -171,33 +164,36 @@ const ProductPurchasePage = () => {
   // Проверить статус покупки при загрузке
   useEffect(() => {
     const checkExistingPurchase = async () => {
-      if (user && productId) {
+      if (user && product?.id) {
         const token = sessionToken || localStorage.getItem("simple_session_token") || "";
         const result = await invokeApi<{
-          purchase: { id: string; status: string; latest_submission?: ReceiptSubmission | null } | null
+          purchase: { id: string; status: string; amount: number; latest_submission?: ReceiptSubmission | null } | null;
+          renewal?: { price: number; optionId: string | null };
         }>("checkout", {
           action: "get_my_purchase",
           sessionToken: token,
-          productId,
+          productId: product.id,
+          renew,
         });
+        setRenewal(result.renewal ?? null);
         const data = result.purchase;
 
-        // Paying the next period: the last paid row stays as it is and a new one is made on submit.
-        if (data && !(renew && data.status === "completed")) {
+        if (data) {
           setPurchaseId(data.id);
           setReceiptSubmission(data.latest_submission ?? null);
           if (data.status === "completed") {
             setPurchaseStatus("completed");
             navigate("/dashboard");
           } else {
+            setPendingPrice(Number(data.amount));
             setPurchaseStatus("pending");
           }
         }
       }
     };
 
-    checkExistingPurchase();
-  }, [user, productId, navigate, renew]);
+    checkExistingPurchase().catch(console.error);
+  }, [user, product?.id, sessionToken, navigate, renew]);
 
   // Poll pending purchase until the creator confirms (realtime is closed after RLS lockdown)
   useEffect(() => {
@@ -210,7 +206,8 @@ const ProductPurchasePage = () => {
         }>("checkout", {
           action: "get_my_purchase",
           sessionToken: token,
-          productId,
+          productId: product?.id,
+          purchaseId,
         });
         if (result.purchase?.latest_submission) {
           setReceiptSubmission(result.purchase.latest_submission);
@@ -227,7 +224,7 @@ const ProductPurchasePage = () => {
     tick();
     const id = window.setInterval(tick, 4000);
     return () => window.clearInterval(id);
-  }, [purchaseStatus, purchaseId, navigate, t, sessionToken, productId]);
+  }, [purchaseStatus, purchaseId, navigate, t, sessionToken, product?.id]);
 
   const payment = useMemo(
     () => resolvePaymentMethods(activeOption, product),
@@ -276,7 +273,7 @@ const ProductPurchasePage = () => {
 
     if (!user) {
       toast.error(t("loginRequiredCheckout"));
-      const next = `/checkout/${product?.id || productId || ""}`;
+      const next = location.pathname + location.search;
       rememberAuthNext(next);
       navigate(loginPath(next), { state: loginState(location) });
       setIsProcessing(false);
@@ -285,12 +282,14 @@ const ProductPurchasePage = () => {
 
     const token = sessionToken || localStorage.getItem("creator_token") || "";
     try {
-      const result = await invokeApi<{ purchase: { id: string; status: string } }>("checkout", {
+      const result = await invokeApi<{ purchase: { id: string; status: string; amount?: number } }>("checkout", {
         action: "create_purchase",
         sessionToken: token,
         productId: product?.id || productId,
         assignedTeacherId: teacherId,
         canChooseTeacher: canChoose,
+        optionId: activeOption?.id,
+        renew,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
       });
@@ -304,6 +303,7 @@ const ProductPurchasePage = () => {
         return;
       }
       setPurchaseId(purchase.id);
+      setPendingPrice(purchase.amount == null ? null : Number(purchase.amount));
       setPurchaseStatus("pending");
     } catch (err) {
       const message = err instanceof Error && err.message ? err.message : "";
@@ -340,7 +340,7 @@ const ProductPurchasePage = () => {
   const hasPaymentMethod = payment.hasAny;
   const paymentMethodCount = [hasKaspiLink, hasKaspiPhone, hasKaspiCard].filter(Boolean).length;
   const buyerReady = Boolean(firstName.trim() && lastName.trim());
-  const checkoutPath = `/checkout/${product.id}`;
+  const checkoutPath = `/checkout/${product.id}${location.search}`;
   const goToLogin = () => {
     rememberAuthNext(checkoutPath);
     navigate(loginPath(checkoutPath), { state: loginState(location) });
@@ -368,6 +368,7 @@ const ProductPurchasePage = () => {
       await invokeApi("checkout", { action: "cancel_pending", sessionToken: token, purchaseId });
     }
     setPurchaseId(null);
+    setPendingPrice(null);
     setPurchaseStatus("form");
     setReceiptSubmission(null);
   };
@@ -454,17 +455,19 @@ const ProductPurchasePage = () => {
             <div className="flex justify-between items-start">
               <h3 className="min-w-0 font-semibold text-foreground">{product.title}</h3>
               <span className="text-lg font-bold text-foreground">
-                {formatPriceTenge(effectivePrice)}
+                {effectivePrice === 0 ? marketplaceText(language).free : formatPriceTenge(effectivePrice)}
               </span>
             </div>
 
-            {product.pricing_options && product.pricing_options.length > 1 && (
+            {!renewal && product.pricing_options && product.pricing_options.length > 1 && (
               <div className="pt-3 border-t border-border space-y-2">
                 <p className="text-xs font-semibold text-muted-foreground">Выберите вариант тарифа:</p>
                 <div className="space-y-2">
                   {product.pricing_options.map((opt: any) => {
                     const isSelected = activeOption?.id === opt.id;
-                    const summary = getOptionDisplay(opt);
+                    const summary = `${formatPriceTenge(Number(opt.price))} · ${productPricePeriod(
+                      language, opt.recurring_interval, opt.access_duration_days,
+                    )}`;
                     return (
                       <div
                         key={opt.id}
@@ -519,6 +522,22 @@ const ProductPurchasePage = () => {
               </Button>
             </CardContent>
           </Card>
+        ) : effectivePrice === 0 ? (
+          <form onSubmit={handleSubmitPurchase} className="space-y-4">
+            <BuyerNameFields
+              firstName={firstName}
+              lastName={lastName}
+              saved={savedName}
+              onChange={(next) => {
+                setFirstName(next.firstName);
+                setLastName(next.lastName);
+              }}
+            />
+            <Button type="submit" variant="cta" className="w-full" disabled={isProcessing || teacherLoading || !buyerReady}>
+              {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {marketplaceText(language).free}
+            </Button>
+          </form>
         ) : (
           <Card className="animate-fade-in" style={{ animationDelay: "100ms" }}>
             <CardContent className="pt-6">
