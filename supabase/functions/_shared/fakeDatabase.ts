@@ -42,7 +42,7 @@ export function scheduleTables(): Tables {
     ],
     creator_accounts: [{ id: 'a', login: 'a' }, { id: 'b', login: 'b' }],
     profiles: ['ann', 'bob', 'eve', 'teacher'].map((id) => ({ id, type: 'buyer', display_name: `Name ${id}` })),
-    product_teachers: [{ id: 'link', product_id: 'a', teacher_name: 'Name teacher' }],
+    product_teachers: [{ id: 'link', product_id: 'a', teacher_name: 'Name teacher', profile_id: 'teacher', product: product('a', 'a') }],
     products: [product('a', 'a'), product('b', 'b')],
     simple_purchases: [['ann', 'a'], ['bob', 'a'], ['eve', 'b']].map(([buyer_profile_id, product_id]) => ({
       product_id, buyer_profile_id, status: 'completed', is_trial: false, trial_ends_at: null, access_expires_at: null,

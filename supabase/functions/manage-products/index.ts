@@ -15,7 +15,6 @@ import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subsc
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
-import { escapeIlike } from '../_shared/profiles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -43,7 +42,7 @@ Deno.serve(async (req) => {
           .from('product_teachers')
           .select('*, product:products!inner(*)')
           .is('product.archived_at', null)
-          .ilike('teacher_name', escapeIlike(caller.name))
+          .eq('profile_id', caller.userId)
         return json({ products: (rows ?? []).map((r: { product: unknown }) => r.product).filter(Boolean) })
       }
       return forbidden()
@@ -327,7 +326,7 @@ Deno.serve(async (req) => {
       }
       const { data, error } = await supabase
         .from('product_teachers')
-        .select('*')
+        .select('id, product_id, teacher_name, created_at')
         .eq('product_id', productId)
         .order('created_at')
       if (error) return json({ error: error.message }, 500)

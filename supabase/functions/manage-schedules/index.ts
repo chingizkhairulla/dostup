@@ -10,7 +10,6 @@ import {
 } from '../_shared/session.ts'
 import { canManageSchedule, manageableScheduleIds, pickFields } from '../_shared/scheduleAccess.ts'
 import { buyerScheduleScope, buyerUsableScheduleIds } from '../_shared/subscription.ts'
-import { escapeIlike } from '../_shared/profiles.ts'
 
 type Supabase = ReturnType<typeof serviceClient>
 type Student = { id: string; name: string; phone: string | null }
@@ -65,7 +64,7 @@ Deno.serve(async (req) => {
         const { data } = await supabase
           .from('product_teachers')
           .select('product_id')
-          .ilike('teacher_name', escapeIlike(caller.name))
+          .eq('profile_id', caller.userId)
         return (data ?? []).map((r: { product_id: string }) => r.product_id)
       }
       return []

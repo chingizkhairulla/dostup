@@ -116,7 +116,7 @@ export async function resolveUser(
   const { data: teacherRow } = await supabase
     .from('product_teachers')
     .select('id')
-    .ilike('teacher_name', escapeIlike(name))
+    .eq('profile_id', profile.id)
     .limit(1)
     .maybeSingle()
   if (teacherRow) {
@@ -176,7 +176,7 @@ export async function creatorOwnsProduct(
 
 export async function teacherAssignedToProduct(
   supabase: SupabaseClient,
-  teacherName: string,
+  profileId: string,
   productId: string,
 ): Promise<boolean> {
   const { data } = await supabase
@@ -184,7 +184,7 @@ export async function teacherAssignedToProduct(
     .select('id, products!inner(id)')
     .eq('product_id', productId)
     .is('products.archived_at', null)
-    .ilike('teacher_name', escapeIlike(teacherName))
+    .eq('profile_id', profileId)
     .maybeSingle()
   return !!data
 }
@@ -218,7 +218,7 @@ export async function assertCanManageProduct(
     return creatorOwnsProduct(supabase, caller.accountId, productId)
   }
   if (caller.role === 'teacher') {
-    return teacherAssignedToProduct(supabase, caller.name, productId)
+    return teacherAssignedToProduct(supabase, caller.userId, productId)
   }
   return false
 }

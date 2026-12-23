@@ -206,7 +206,7 @@ export async function authorizeUpload(body: Record<string, unknown>): Promise<{ 
 
   const user = await resolveUser(supabase, String(body.sessionToken || ''))
   if (!user || user.role !== 'teacher') return { ok: false, status: 401, error: 'Invalid teacher session' }
-  if (!(await teacherAssignedToProduct(supabase, user.name, productId))) {
+  if (!(await teacherAssignedToProduct(supabase, user.userId, productId))) {
     return { ok: false, status: 403, error: 'Not assigned to this product' }
   }
   return { ok: true, role: 'teacher', teacherId: user.userId }
@@ -231,7 +231,7 @@ export async function authorizeDownload(opts: {
   if (opts.sessionToken) {
     const user = await resolveUser(supabase, opts.sessionToken)
     if (!user) return false
-    if (user.role === 'teacher' && (await teacherAssignedToProduct(supabase, user.name, productId))) return true
+    if (user.role === 'teacher' && (await teacherAssignedToProduct(supabase, user.userId, productId))) return true
     const material = await materialForStoragePath(supabase, opts.path)
     return !!material && material.product_id === productId &&
       await buyerCanOpenMaterial(supabase, user.userId, material, opts.download)
