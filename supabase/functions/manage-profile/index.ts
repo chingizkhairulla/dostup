@@ -68,19 +68,6 @@ async function resolveAuthUserId(
         if (sp?.auth_user_id) return sp.auth_user_id
       }
 
-      // 2b. buyer:profile_id
-      if (typeof session.creator_name === 'string' && session.creator_name.startsWith('buyer:')) {
-        const buyerPid = session.creator_name.slice(6).trim()
-        if (buyerPid) {
-          const { data: sp } = await supabase
-            .from('profiles')
-            .select('auth_user_id')
-            .eq('id', buyerPid)
-            .maybeSingle()
-          if (sp?.auth_user_id) return sp.auth_user_id
-        }
-      }
-
       // 2c. creator_accounts login
       if (session.creator_name) {
         const { data: acc } = await supabase
