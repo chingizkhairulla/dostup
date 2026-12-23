@@ -78,7 +78,7 @@ async function answer(tables: Tables, req: Request): Promise<Response> {
   let rows = stored.filter((row) => filters.every(([column, filter]) => matches(row, column, filter)))
   if (req.method === 'POST') {
     const body = await req.json()
-    rows = Array.isArray(body) ? body : [body]
+    rows = (Array.isArray(body) ? body : [body]).map((row) => ({ id: crypto.randomUUID(), ...row }))
     stored.push(...rows)
   }
   if (req.method === 'PATCH') {

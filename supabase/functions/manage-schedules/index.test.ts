@@ -36,7 +36,7 @@ Deno.test('slots cannot be added to a schedule of another seller', async () => {
   const own = await call(tables, 'seller-a', {
     action: 'create_slots', slots: [{ ...slot('schedule-a', '10:00:00'), id: 'slot-b', created_at: 'x' }],
   })
-  expectEqual([own.status, tables.time_slots.at(-1)?.id, tables.time_slots.at(-1)?.schedule_id], [200, undefined, 'schedule-a'], 'own')
+  expectEqual([own.status, tables.time_slots.at(-1)?.id === 'slot-b', tables.time_slots.at(-1)?.schedule_id], [200, false, 'schedule-a'], 'own')
 })
 
 Deno.test('a slot keeps its schedule when it is edited', async () => {

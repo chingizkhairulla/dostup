@@ -220,14 +220,15 @@ export function parseLogin(raw: unknown): string | null {
 }
 
 export async function isLoginTaken(supabase: SupabaseClient, login: string): Promise<boolean> {
-  const pattern = escapeIlike(login)
-  const [accounts, products] = await Promise.all([
-    supabase.from('creator_accounts').select('id').ilike('login', pattern).limit(1),
-    supabase.from('products').select('id').ilike('creator_id', pattern).limit(1),
+  const results = await Promise.all([
+    supabase.from('creator_accounts').select('id').ilike('login', escapeIlike(login)).limit(1),
+    supabase.from('products').select('id').ilike('creator_id', escapeIlike(login)).limit(1),
+    supabase.from('support_threads').select('id').eq('user_type', 'creator').ilike('user_ref', escapeIlike(login)).limit(1),
   ])
-  if (accounts.error) throw accounts.error
-  if (products.error) throw products.error
-  return accounts.data.length > 0 || products.data.length > 0
+  return results.some(({ data, error }) => {
+    if (error) throw error
+    return data.length > 0
+  })
 }
 
 export async function uniqueLogin(

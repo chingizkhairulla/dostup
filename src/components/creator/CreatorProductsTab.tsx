@@ -1904,21 +1904,10 @@ const ProductForm = ({
                           toast.success("Тема отправлена на модерацию");
 
                           // Отправка push-уведомления модераторам
-                          fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/support-api`, {
-                            method: "POST",
-                            headers: {
-                              "Content-Type": "application/json",
-                              apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-                              Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-                            },
-                            body: JSON.stringify({
-                              action: "notify_new_topic",
-                              topic_name: check.formatted,
-                              creator_name:
-                                (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
-                                creatorCreds().creatorName ||
-                                null,
-                            }),
+                          invokeApi("support-api", {
+                            action: "notify_new_topic",
+                            ...creatorCreds(),
+                            topic_name: check.formatted,
                           }).catch((e) => console.warn("Failed to notify moderator:", e));
                         } catch (err) {
                           console.warn("Failed to suggest topic:", err);

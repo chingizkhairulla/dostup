@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { invokeApi } from "@/lib/sessionApi";
+import { invokeApi, sessionCreds } from "@/lib/sessionApi";
 
 export type SupportUserType = "creator" | "teacher" | "student";
 
@@ -13,7 +13,7 @@ export function useSupportUnread(userType: SupportUserType, userRef: string | nu
   const { data = 0 } = useQuery({
     queryKey: supportUnreadKey(userType, userRef ?? ""),
     queryFn: async () =>
-      (await invokeApi<{ unread?: number }>("support-api", { action: "unread", user_type: userType, user_ref: userRef }, 0))
+      (await invokeApi<{ unread?: number }>("support-api", { action: "unread", ...sessionCreds(), user_type: userType, user_ref: userRef }, 0))
         .unread ?? 0,
     enabled: !!userRef,
     refetchInterval: 15_000,
