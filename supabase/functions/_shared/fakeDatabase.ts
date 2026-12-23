@@ -61,6 +61,8 @@ function matches(row: Row, column: string, filter: string): boolean {
   if (filter.startsWith('eq.')) return String(value) === filter.slice(3)
   if (filter.startsWith('ilike.')) return String(value).toLowerCase() === filter.slice(6).toLowerCase()
   if (filter === 'is.null') return value === null
+  if (filter.startsWith('lte.')) return value !== null && String(value) <= filter.slice(4)
+  if (filter.startsWith('lt.')) return value !== null && Number(value) < Number(filter.slice(3))
   if (filter.startsWith('in.(')) {
     return filter.slice(4, -1).split(',').map((item) => item.replaceAll('"', '')).includes(String(value))
   }
@@ -69,6 +71,7 @@ function matches(row: Row, column: string, filter: string): boolean {
 
 async function answer(tables: Tables, req: Request): Promise<Response> {
   const url = new URL(req.url)
+  if (url.pathname.startsWith('/storage/')) return Response.json({ Key: url.pathname })
   const table = url.pathname.split('/').pop() ?? ''
   const stored = tables[table] ??= []
   const filters = [...url.searchParams].filter(([column]) => !PARAMS.includes(column) && !column.includes('.'))
@@ -100,14 +103,15 @@ export async function loadFunction(load: () => Promise<unknown>) {
     Deno.serve = serve
   }
 
-  return async (tables: Tables, who: string, body: Row) => {
+  return async (tables: Tables, who: string, body: Row | FormData) => {
     const { fetch } = globalThis
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => answer(tables, new Request(input, init))) as typeof fetch
     const session = who.startsWith('seller-') ? { creatorToken: who, creatorName: who.slice(7) } : { sessionToken: who }
     try {
       const response = await handler(new Request('http://localhost', {
         method: 'POST',
-        body: JSON.stringify({ ...session, ...body }),
+        headers: who === 'service' ? { Authorization: 'Bearer test' } : {},
+        body: body instanceof FormData ? body : JSON.stringify({ ...session, ...body }),
       }))
       return { status: response.status, data: await response.json() }
     } finally {

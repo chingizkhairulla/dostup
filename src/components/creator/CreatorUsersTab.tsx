@@ -43,7 +43,7 @@ interface CreatorUsersTabProps {
 const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [allProducts, setAllProducts] = useState(false);
+  const [allProducts, setAllProducts] = useState(() => new URLSearchParams(window.location.search).get("products") === "all");
   const [period, setPeriod] = useState<BuyerPeriod>("month");
   const [activeOpen, setActiveOpen] = useState(true);
   const [inactiveOpen, setInactiveOpen] = useState(true);

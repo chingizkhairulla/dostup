@@ -543,6 +543,7 @@ Deno.serve(async (req) => {
             .eq('status', 'pending')
           if (error) return json({ error: error.message }, 500)
         }
+        await supabase.from('simple_purchases').update({ seller_notified_at: null }).eq('id', purchaseId)
         return json({ ok: true })
       }
 

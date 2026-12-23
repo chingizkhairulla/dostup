@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { onForegroundMessage, pushSupported, registerPushToken } from "@/lib/firebase";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface UseFCMRegistrationOptions {
   userId?: string;
@@ -14,6 +15,7 @@ interface UseFCMRegistrationOptions {
  */
 export const useFCMRegistration = ({ userId, userRole, enabled = true }: UseFCMRegistrationOptions) => {
   const [isRegistered, setIsRegistered] = useState(false);
+  const { language } = useLanguage();
 
   useEffect(() => {
     if (!enabled || !userId || !pushSupported() || Notification.permission !== "granted") return;
@@ -22,7 +24,7 @@ export const useFCMRegistration = ({ userId, userRole, enabled = true }: UseFCMR
       void registerPushToken(userId, userRole).then(setIsRegistered);
     }, 2000);
     return () => clearTimeout(timeout);
-  }, [enabled, userId, userRole]);
+  }, [enabled, userId, userRole, language]);
 
   // Foreground messages are shown by the service worker; nothing to do here.
   useEffect(() => {

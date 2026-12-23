@@ -119,6 +119,7 @@ export const registerPushToken = async (
         ...sessionBody(userId, userRole),
         fcmToken,
         deviceInfo: navigator.userAgent.substring(0, 100),
+        language: localStorage.getItem("language") || "ru",
       },
     });
     if (error) {
