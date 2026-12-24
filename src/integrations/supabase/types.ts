@@ -841,12 +841,14 @@ export type Database = {
           kaspi_link: string | null
           kaspi_phone: string | null
           lesson_format: string | null
+          product_format: string
           paused_message: string | null
           price: number
           slug: string | null
-          subcategory_id: string
+          subcategory_id: string | null
           telegram_link: string | null
           title: string
+          topic: string | null
           updated_at: string
           video_url: string | null
         }
@@ -874,12 +876,14 @@ export type Database = {
           kaspi_link?: string | null
           kaspi_phone?: string | null
           lesson_format?: string | null
+          product_format?: string
           paused_message?: string | null
           price?: number
           slug?: string | null
-          subcategory_id: string
+          subcategory_id?: string | null
           telegram_link?: string | null
           title: string
+          topic?: string | null
           updated_at?: string
           video_url?: string | null
         }
@@ -907,12 +911,14 @@ export type Database = {
           kaspi_link?: string | null
           kaspi_phone?: string | null
           lesson_format?: string | null
+          product_format?: string
           paused_message?: string | null
           price?: number
           slug?: string | null
-          subcategory_id?: string
+          subcategory_id?: string | null
           telegram_link?: string | null
           title?: string
+          topic?: string | null
           updated_at?: string
           video_url?: string | null
         }
@@ -925,6 +931,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      user_catalog_preferences: {
+        Row: {
+          auth_user_id: string
+          last_category_slug: string | null
+          last_interest: Json | null
+          product_format: string
+          sort_mode: string
+          updated_at: string
+        }
+        Insert: {
+          auth_user_id: string
+          last_category_slug?: string | null
+          last_interest?: Json | null
+          product_format?: string
+          sort_mode?: string
+          updated_at?: string
+        }
+        Update: {
+          auth_user_id?: string
+          last_category_slug?: string | null
+          last_interest?: Json | null
+          product_format?: string
+          sort_mode?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -1583,17 +1616,22 @@ export type Database = {
           id: string | null
           image_url: string | null
           lesson_format: string | null
+          product_format: string | null
           price: number | null
           seller_avatar_url: string | null
           seller_display_name: string | null
           seller_handle: string | null
           seller_type: string | null
           slug: string | null
+          subcategory_emoji: string | null
           subcategory_id: string | null
           subcategory_name_kk: string | null
           subcategory_name_ru: string | null
           subcategory_slug: string | null
           title: string | null
+          topic: string | null
+          avg_rating: number | null
+          review_count: number | null
         }
         Relationships: []
       }
@@ -1615,8 +1653,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      get_catalog_price_bounds: {
+        Args: { p_category_slug: string; p_format?: string | null }
+        Returns: {
+          has_products: boolean
+          max_price: number
+          min_price: number
+        }[]
+      }
       get_catalog_taxonomy: {
-        Args: Record<PropertyKey, never>
+        Args: { p_format?: string | null }
         Returns: Json
       }
       get_seller_storefront: {
@@ -1648,18 +1694,26 @@ export type Database = {
       is_reserved_handle: { Args: { p_handle: string }; Returns: boolean }
       search_catalog: {
         Args: {
-          p_billing_period?: string
-          p_category_slug?: string
-          p_lesson_format?: string
+          p_bayesian_m?: number
+          p_billing_period?: string | null
+          p_category_slug?: string | null
+          p_format?: string | null
+          p_lesson_format?: string | null
           p_limit?: number
-          p_max?: number
-          p_min?: number
+          p_max?: number | null
+          p_min?: number | null
           p_offset?: number
+          p_only_new?: boolean
+          p_only_purchased?: boolean
           p_sort?: string
-          p_subcategory_slug?: string
-          q?: string
+          p_subcategory_slug?: string | null
+          p_topic?: string | null
+          p_w_pop?: number
+          p_w_qual?: number
+          q?: string | null
         }
         Returns: {
+          avg_rating: number
           billing_period: string
           capacity: number
           category_emoji: string
@@ -1675,16 +1729,21 @@ export type Database = {
           image_url: string
           lesson_format: string
           price: number
+          product_format: string
+          purchase_count: number
+          review_count: number
           seller_avatar_url: string
           seller_display_name: string
           seller_handle: string
           seller_type: string
           slug: string
+          subcategory_emoji: string
           subcategory_id: string
           subcategory_name_kk: string
           subcategory_name_ru: string
           subcategory_slug: string
           title: string
+          topic: string
         }[]
       }
       slugify_handle_source: { Args: { src: string }; Returns: string }

@@ -1,7 +1,39 @@
 import type { Language } from "./translations";
+import { getCategoryDefinition, normalizeTopicKey } from "./taxonomyData";
 
 export type LessonFormat = "individual" | "group";
+export type ProductFormat = "any" | "online" | "offline";
+export type ProductFormatValue = "online" | "offline";
 export type BillingPeriod = "month" | "quarter" | "year";
+export type CatalogSortMode = "best" | "budget";
+
+export type CatalogInterest = {
+  categorySlug: string | null;
+  subcategorySlug: string | null;
+  topic: string | null;
+};
+
+export type CatalogPreferences = {
+  lastCategorySlug: string | null;
+  format: ProductFormat;
+  sort: CatalogSortMode;
+  lastInterest: CatalogInterest | null;
+};
+
+export type CatalogTopicSubStats = {
+  product_count: number;
+  purchase_count: number;
+  newest_at: string;
+};
+
+export type CatalogTopicItem = {
+  name: string;
+  normalized_name: string;
+  product_count: number;
+  purchase_count: number;
+  newest_at: string;
+  by_subcategory?: Record<string, CatalogTopicSubStats>;
+};
 
 export type CatalogProduct = {
   id: string;
@@ -19,11 +51,14 @@ export type CatalogProduct = {
   category_name_ru: string;
   category_name_kk: string;
   category_emoji: string;
-  subcategory_id: string;
-  subcategory_slug: string;
-  subcategory_name_ru: string;
-  subcategory_name_kk: string;
+  subcategory_id: string | null;
+  subcategory_slug: string | null;
+  subcategory_name_ru: string | null;
+  subcategory_name_kk: string | null;
+  subcategory_emoji?: string;
   lesson_format: LessonFormat | null;
+  product_format?: ProductFormatValue;
+  topic?: string | null;
   event_starts_at: string | null;
   capacity: number | null;
   billing_period: BillingPeriod | null;
@@ -38,15 +73,18 @@ export type CatalogProduct = {
   seller_type: string | null;
   avg_rating?: number;
   review_count?: number;
+  purchase_count?: number;
 };
 
 export type CatalogSubcategory = {
   id: string;
   slug: string;
+  emoji?: string;
   name_ru: string;
   name_kk: string;
   sort_order: number;
   product_count: number;
+  purchase_count?: number;
 };
 
 export type CatalogCategory = {
@@ -57,7 +95,9 @@ export type CatalogCategory = {
   emoji: string;
   sort_order: number;
   product_count: number;
+  purchase_count?: number;
   subcategories: CatalogSubcategory[];
+  topics?: CatalogTopicItem[];
 };
 
 export type SellerStorefront = {
@@ -74,8 +114,167 @@ export type SellerStorefront = {
 };
 
 export const CATALOG_FILTER_THRESHOLD = 12;
+export const VISIBLE_CATEGORY_COUNT = 4;
 
-/** Review-weighted average across a seller's products; avg is 0 when there are no reviews. */
+export const DEFAULT_VISIBLE_CATEGORY_SLUGS = [
+  "lessons",
+  "courses",
+  "memberships",
+  "events",
+] as const;
+
+export const CATALOG_BEST_WEIGHTS = {
+  popularity: 0.6,
+  quality: 0.4,
+  bayesianM: 5,
+} as const;
+
+export type BestWeights = {
+  popularity: number;
+  quality: number;
+  bayesianM: number;
+};
+
+export function computeBestScore(
+  product: { purchase_count?: number; avg_rating?: number; review_count?: number },
+  maxPurchasesInSelection: number,
+  platformAvgRating: number,
+  weights: BestWeights = CATALOG_BEST_WEIGHTS,
+): number {
+  const v = Math.max(0, Number(product.review_count) || 0);
+  const r = Number(product.avg_rating) || 0;
+  const c = Number(platformAvgRating) || 0;
+  const m = Math.max(0, Number(weights.bayesianM));
+  const ratingScore = v > 0 && v + m > 0 ? (v / (v + m)) * r + (m / (v + m)) * c : c;
+  const quality = ratingScore / 5;
+  const purchases = Math.max(0, Number(product.purchase_count) || 0);
+  const maxP = Math.max(0, Number(maxPurchasesInSelection) || 0);
+  const popularity = maxP > 0 ? Math.log(1 + purchases) / Math.log(1 + maxP) : 0;
+  return weights.popularity * popularity + weights.quality * quality;
+}
+
+export function sortByBest<
+  T extends { purchase_count?: number; avg_rating?: number; review_count?: number; created_at: string; id: string },
+>(items: T[], platformAvgRating: number, weights: BestWeights = CATALOG_BEST_WEIGHTS): T[] {
+  const maxPurchases = items.reduce((max, item) => Math.max(max, Number(item.purchase_count) || 0), 0);
+  return [...items].sort((a, b) => {
+    const aHasActivity = (Number(a.purchase_count) || 0) > 0 || (Number(a.review_count) || 0) > 0;
+    const bHasActivity = (Number(b.purchase_count) || 0) > 0 || (Number(b.review_count) || 0) > 0;
+    if (aHasActivity !== bHasActivity) return aHasActivity ? -1 : 1;
+    const scoreDiff =
+      computeBestScore(b, maxPurchases, platformAvgRating, weights) -
+      computeBestScore(a, maxPurchases, platformAvgRating, weights);
+    if (Math.abs(scoreDiff) > 1e-9) return scoreDiff;
+    const timeDiff = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    if (timeDiff !== 0) return timeDiff;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export function computeVisibleCategories(
+  categories: CatalogCategory[],
+  lastCategorySlug: string | null,
+  count = VISIBLE_CATEGORY_COUNT,
+): CatalogCategory[] {
+  if (categories.length <= count) {
+    if (!lastCategorySlug) return categories;
+    const selected = categories.find((c) => c.slug === lastCategorySlug);
+    if (!selected) return categories;
+    return [selected, ...categories.filter((c) => c.slug !== lastCategorySlug)];
+  }
+
+  const defaultRank = new Map<string, number>();
+  DEFAULT_VISIBLE_CATEGORY_SLUGS.forEach((slug, index) => defaultRank.set(slug, index));
+
+  const rest = categories
+    .filter((c) => c.slug !== lastCategorySlug)
+    .sort((a, b) => {
+      const pDiff = (Number(b.purchase_count) || 0) - (Number(a.purchase_count) || 0);
+      if (pDiff !== 0) return pDiff;
+      const aDef = defaultRank.get(a.slug) ?? 99;
+      const bDef = defaultRank.get(b.slug) ?? 99;
+      if (aDef !== bDef) return aDef - bDef;
+      return a.sort_order - b.sort_order;
+    });
+
+  const picked: CatalogCategory[] = [];
+  if (lastCategorySlug) {
+    const selected = categories.find((c) => c.slug === lastCategorySlug);
+    if (selected) picked.push(selected);
+  }
+  for (const cat of rest) {
+    if (picked.length >= count) break;
+    picked.push(cat);
+  }
+  return picked;
+}
+
+export function promoteCategoryToFirst(
+  currentSlugs: string[],
+  chosenSlug: string,
+  categories: CatalogCategory[],
+  count = VISIBLE_CATEGORY_COUNT,
+): string[] {
+  const valid = new Set(categories.map((c) => c.slug));
+  if (!valid.has(chosenSlug)) return currentSlugs.slice(0, count);
+  const next = [chosenSlug, ...currentSlugs.filter((slug) => slug !== chosenSlug && valid.has(slug))];
+  if (next.length < count) {
+    for (const cat of categories) {
+      if (next.length >= count) break;
+      if (!next.includes(cat.slug)) next.push(cat.slug);
+    }
+  }
+  return next.slice(0, count);
+}
+
+export function reorderWithSelectedFirst<T>(
+  items: T[],
+  selectedKey: string,
+  getKey: (item: T) => string,
+): T[] {
+  if (!selectedKey) return items;
+  const targetNorm = normalizeTopicKey(selectedKey);
+  const index = items.findIndex((item) => {
+    const key = getKey(item);
+    return key === selectedKey || (targetNorm !== "" && normalizeTopicKey(key) === targetNorm);
+  });
+  if (index <= 0) return items;
+  return [items[index], ...items.slice(0, index), ...items.slice(index + 1)];
+}
+
+export function getActiveTopicsForScope(
+  category: CatalogCategory | undefined,
+  subcategorySlug: string,
+): CatalogTopicItem[] {
+  if (!category?.topics?.length) return [];
+  if (!subcategorySlug) {
+    return category.topics
+      .filter((topic) => (Number(topic.product_count) || 0) > 0)
+      .sort((a, b) => {
+        const pDiff = (Number(b.purchase_count) || 0) - (Number(a.purchase_count) || 0);
+        if (pDiff !== 0) return pDiff;
+        return new Date(b.newest_at).getTime() - new Date(a.newest_at).getTime();
+      });
+  }
+  const result: CatalogTopicItem[] = [];
+  for (const topic of category.topics) {
+    const subStats = topic.by_subcategory?.[subcategorySlug];
+    if (subStats && (Number(subStats.product_count) || 0) > 0) {
+      result.push({
+        ...topic,
+        product_count: subStats.product_count,
+        purchase_count: subStats.purchase_count,
+        newest_at: subStats.newest_at,
+      });
+    }
+  }
+  return result.sort((a, b) => {
+    const pDiff = (Number(b.purchase_count) || 0) - (Number(a.purchase_count) || 0);
+    if (pDiff !== 0) return pDiff;
+    return new Date(b.newest_at).getTime() - new Date(a.newest_at).getTime();
+  });
+}
+
 export function sellerRating(products: Pick<CatalogProduct, "avg_rating" | "review_count">[]): {
   avg: number;
   count: number;
@@ -125,6 +324,10 @@ export function isLessonFormat(value: string | null | undefined): value is Lesso
   return value === "individual" || value === "group";
 }
 
+export function isProductFormatValue(value: string | null | undefined): value is ProductFormatValue {
+  return value === "online" || value === "offline";
+}
+
 export function isBillingPeriod(value: string | null | undefined): value is BillingPeriod {
   return value === "month" || value === "quarter" || value === "year";
 }
@@ -139,18 +342,37 @@ export function isNewProduct(createdAt: string | null | undefined): boolean {
 }
 
 const englishCategories: Readonly<Record<string, string>> = {
+  lessons: "Lessons",
+  consultations: "Consultations",
   courses: "Courses",
+  guides: "Guides",
+  checklists: "Checklists",
+  templates: "Templates",
+  books: "Books",
+  programs: "Programs",
+  memberships: "Memberships",
+  services: "Services",
+  communities: "Communities",
+  events: "Events",
   "online-lessons": "Online lessons",
   subscriptions: "Subscriptions",
   materials: "Materials",
-  events: "Events",
 };
 
 const englishSubcategories: Readonly<Record<string, string>> = {
   individual: "One-on-one",
   group: "Group lessons",
+  ebooks: "E-books",
+  audiobooks: "Audiobooks",
+  workouts: "Workouts",
+  nutrition: "Nutrition",
+  education: "Learning",
+  business: "Business",
+  educational: "Educational",
+  entertainment: "Entertainment",
+  sports: "Sports",
+  exams: "Exams",
   "video-courses": "🎥 Video courses",
-  ebooks: "📚 E-books",
   files: "📁 Files",
   online: "🌐 Online",
   offline: "📍 In person",
@@ -170,11 +392,27 @@ export function productCategoryLabel(
   product: Pick<CatalogProduct, "category_name_ru" | "category_name_kk"> & { category_slug?: string },
   language: Language,
 ) {
-  return categoryLabel({
-    slug: product.category_slug,
-    name_ru: product.category_name_ru,
-    name_kk: product.category_name_kk,
-  }, language);
+  return categoryLabel(
+    {
+      slug: product.category_slug,
+      name_ru: product.category_name_ru,
+      name_kk: product.category_name_kk,
+    },
+    language,
+  );
+}
+
+export function subcategoryEmoji(
+  subcategory: Pick<CatalogSubcategory, "slug" | "emoji">,
+  categorySlug?: string,
+): string {
+  if (subcategory.emoji) return subcategory.emoji;
+  if (categorySlug) {
+    const def = getCategoryDefinition(categorySlug);
+    const subDef = def?.subcategories.find((s) => s.slug === subcategory.slug);
+    if (subDef?.emoji) return subDef.emoji;
+  }
+  return "";
 }
 
 export function subcategoryLabel(
@@ -199,12 +437,14 @@ export function billingPeriodLabel(period: BillingPeriod, language: Language) {
   return labels[period][language];
 }
 
+const RECURRING_CATEGORY_SLUGS = new Set(["subscriptions", "memberships", "services", "communities"]);
+
 export function formatCatalogPrice(
   product: Pick<CatalogProduct, "price" | "category_slug" | "billing_period">,
   language: Language,
 ) {
   const price = formatPriceTenge(product.price);
-  if (product.category_slug === "subscriptions" && product.billing_period) {
+  if (RECURRING_CATEGORY_SLUGS.has(product.category_slug) && product.billing_period) {
     return `${price} ${billingPeriodLabel(product.billing_period, language)}`;
   }
   return price;
@@ -238,7 +478,6 @@ export function formatEventDate(iso: string, language: Language) {
 const CATALOG_GAP = 24;
 const CATALOG_MIN_CARD = 220;
 
-/** Columns from the content width next to the rail, never below 220px cards. */
 export function catalogColumnCount(width: number, gap = CATALOG_GAP, minCard = CATALOG_MIN_CARD) {
   if (width <= 0) return 1;
   let columns = 1;

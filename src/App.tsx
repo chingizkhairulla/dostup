@@ -142,6 +142,8 @@ function AppRoutes() {
 			>
 				<Routes location={underlayLocation}>
 					<Route path='/' element={<MarketplacePage />} />
+					<Route path='/for-you' element={<NewProductsPage sort="for_you" />} />
+					<Route path='/bestsellers' element={<NewProductsPage sort="bestsellers" />} />
 					<Route path='/new' element={<NewProductsPage sort="newest" />} />
 					<Route path='/top-rated' element={<NewProductsPage sort="rating" />} />
 					<Route path='/all' element={<NewProductsPage sort="oldest" />} />

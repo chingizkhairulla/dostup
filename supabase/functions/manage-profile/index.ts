@@ -386,6 +386,65 @@ serve(async (req) => {
       })
     }
 
+    if (action === 'get_catalog_prefs') {
+      const { data: prefs } = await supabase
+        .from('user_catalog_preferences')
+        .select('last_category_slug, product_format, sort_mode, last_interest, updated_at')
+        .eq('auth_user_id', authUserId)
+        .maybeSingle()
+      return json({
+        prefs: prefs
+          ? {
+            lastCategorySlug: prefs.last_category_slug ?? null,
+            format: prefs.product_format === 'online' || prefs.product_format === 'offline' ? prefs.product_format : 'any',
+            sort: prefs.sort_mode === 'budget' ? 'budget' : 'best',
+            lastInterest: prefs.last_interest && typeof prefs.last_interest === 'object' ? prefs.last_interest : null,
+          }
+          : null,
+      })
+    }
+
+    if (action === 'save_catalog_prefs') {
+      const patch: Record<string, unknown> = {
+        auth_user_id: authUserId,
+        updated_at: new Date().toISOString(),
+      }
+      if ('lastCategorySlug' in body) {
+        patch.last_category_slug =
+          typeof body.lastCategorySlug === 'string' && body.lastCategorySlug.trim()
+            ? body.lastCategorySlug.trim().slice(0, 64)
+            : null
+      }
+      if ('format' in body) {
+        const fmt = body.format
+        patch.product_format = fmt === 'online' || fmt === 'offline' ? fmt : 'any'
+      }
+      if ('sort' in body) {
+        patch.sort_mode = body.sort === 'budget' ? 'budget' : 'best'
+      }
+      if ('lastInterest' in body) {
+        const rawInterest = body.lastInterest
+        if (rawInterest && typeof rawInterest === 'object' && !Array.isArray(rawInterest)) {
+          const item = rawInterest as Record<string, unknown>
+          patch.last_interest = {
+            categorySlug: typeof item.categorySlug === 'string' && item.categorySlug.trim() ? item.categorySlug.trim().slice(0, 64) : null,
+            subcategorySlug: typeof item.subcategorySlug === 'string' && item.subcategorySlug.trim() ? item.subcategorySlug.trim().slice(0, 64) : null,
+            topic: typeof item.topic === 'string' && item.topic.trim() ? item.topic.trim().slice(0, 80) : null,
+          }
+        } else {
+          patch.last_interest = null
+        }
+      }
+      const { error } = await supabase
+        .from('user_catalog_preferences')
+        .upsert(patch, { onConflict: 'auth_user_id' })
+      if (error) {
+        console.error('save_catalog_prefs error:', error)
+        return json({ error: 'Failed to save catalog preferences' }, 500)
+      }
+      return json({ ok: true })
+    }
+
     if (row.type !== 'creator' && row.type !== 'school') {
       return json({ error: 'Forbidden' }, 403)
     }

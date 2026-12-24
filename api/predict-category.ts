@@ -82,12 +82,13 @@ ${JSON.stringify(taxonomy)}
 
 Верни ТОЛЬКО JSON формата:
 {
-  "categorySlug": "online-lessons" | "materials" | "subscriptions" | "events" | null,
+  "categorySlug": "lessons" | "consultations" | "courses" | "guides" | "checklists" | "templates" | "books" | "programs" | "memberships" | "services" | "communities" | "events" | null,
   "subcategorySlug": string | null,
   "topic": string | null
 }
 Если категорию или тему нельзя уверенно определить по тексту, верни null для этого поля.
-Если тема найдена в списке тем для выбранной подкатегории, верни её ТОЧНО так, как она записана (включая эмодзи).
+Если у категории нет подкатегорий, верни subcategorySlug: null.
+Если тема найдена в списке тем для выбранной категории, верни её ТОЧНО так, как она записана (включая эмодзи).
 
 ПРОДУКТ:
 Название: ${product.title}

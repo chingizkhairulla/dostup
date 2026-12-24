@@ -23,8 +23,16 @@ function optionsOf(form: ProductDraftFormData): PricingOptionFormItem[] {
     : [createDefaultPricingOption("default")];
 }
 
-export function validateTaxonomyFields(form: ProductDraftFormData): string | null {
-  if (!form.categoryId || !form.subcategoryId) {
+export function validateTaxonomyFields(
+  form: ProductDraftFormData,
+  categories?: CatalogCategory[],
+): string | null {
+  if (!form.categoryId) {
+    return "Выберите категорию и подкатегорию";
+  }
+  const cat = categories?.find((c) => c.id === form.categoryId);
+  const needsSubcategory = cat ? cat.subcategories.length > 0 : false;
+  if (needsSubcategory && !form.subcategoryId) {
     return "Выберите категорию и подкатегорию";
   }
   return null;
@@ -33,12 +41,13 @@ export function validateTaxonomyFields(form: ProductDraftFormData): string | nul
 export function buildTaxonomyPayload(form: ProductDraftFormData, categories: CatalogCategory[]) {
   const currentCategory = categories.find((c) => c.id === form.categoryId);
   const currentSubcategory = currentCategory?.subcategories.find((s) => s.id === form.subcategoryId);
-  const isLessons = currentCategory?.slug === "online-lessons";
+  const isLessons = currentCategory?.slug === "lessons" || currentCategory?.slug === "online-lessons";
 
   return {
     category_id: form.categoryId,
-    subcategory_id: form.subcategoryId,
+    subcategory_id: form.subcategoryId || null,
     lesson_format: isLessons ? (currentSubcategory?.slug === "group" ? "group" : "individual") : null,
+    product_format: form.productFormat === "offline" ? "offline" : "online",
     event_starts_at: null,
     capacity: null,
     billing_period: null,
@@ -81,8 +90,11 @@ function paymentDetailsMissing(opt: PricingOptionFormItem): boolean {
  * This has to be as strict as the form's own submit check: with autosave there is
  * no Save click to stop a paid product that nobody can actually pay for.
  */
-export function validateProductForm(form: ProductDraftFormData): string | null {
-  const taxonomyError = validateTaxonomyFields(form);
+export function validateProductForm(
+  form: ProductDraftFormData,
+  categories?: CatalogCategory[],
+): string | null {
+  const taxonomyError = validateTaxonomyFields(form, categories);
   if (!form.title?.trim() || taxonomyError) {
     return taxonomyError || "Заполните обязательные поля";
   }

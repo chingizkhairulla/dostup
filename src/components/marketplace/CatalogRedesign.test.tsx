@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { LanguageProvider } from "@/contexts/LanguageContext";
+import FormatSelector from "@/components/marketplace/FormatSelector";
+import CatalogFiltersPanel, { countActiveCatalogFilters } from "@/components/marketplace/CatalogFiltersPanel";
+import TopicModal from "@/components/marketplace/TopicModal";
+import CategoryMenu from "@/components/marketplace/CategoryMenu";
+import type { CatalogCategory } from "@/lib/catalog";
+
+vi.mock("@/hooks/use-mobile", () => ({
+  useIsMobile: () => false,
+}));
+
+const sampleCategories: CatalogCategory[] = [
+  {
+    id: "1",
+    slug: "lessons",
+    name_ru: "Уроки",
+    name_kk: "Сабақтар",
+    emoji: "🧑‍🏫",
+    sort_order: 1,
+    product_count: 5,
+    purchase_count: 10,
+    subcategories: [
+      { id: "s1", slug: "individual", emoji: "👤", name_ru: "Индивидуально", name_kk: "Жеке", sort_order: 1, product_count: 3 },
+      { id: "s2", slug: "group", emoji: "👥", name_ru: "В группе", name_kk: "Топта", sort_order: 2, product_count: 2 },
+    ],
+    topics: [
+      { name: "🇬🇧 Английский", normalized_name: "английский", product_count: 3, purchase_count: 6, newest_at: "2026-12-01T00:00:00Z" },
+      { name: "🇰🇿 ЕНТ", normalized_name: "ент", product_count: 2, purchase_count: 4, newest_at: "2026-12-02T00:00:00Z" },
+    ],
+  },
+];
+
+describe("catalog redesign UI", () => {
+  it("counts only price filter for the badge, never sorting", () => {
+    expect(countActiveCatalogFilters({ minPrice: null, maxPrice: null, minBound: 0, maxBound: 10000 })).toBe(0);
+    expect(countActiveCatalogFilters({ minPrice: 0, maxPrice: 10000, minBound: 0, maxBound: 10000 })).toBe(0);
+    expect(countActiveCatalogFilters({ minPrice: 1000, maxPrice: null, minBound: 0, maxBound: 10000 })).toBe(1);
+    expect(countActiveCatalogFilters({ minPrice: null, maxPrice: 5000, minBound: 0, maxBound: 10000 })).toBe(1);
+  });
+
+  it("renders FormatSelector with default Any and allows selecting Online/Offline", () => {
+    const onChange = vi.fn();
+    localStorage.setItem("language", "ru");
+    render(
+      <LanguageProvider>
+        <FormatSelector value="any" onChange={onChange} />
+      </LanguageProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: /Формат:/i });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("option", { name: /Онлайн/i }));
+    expect(onChange).toHaveBeenCalledWith("online");
+  });
+
+  it("renders More button without chevron and uses titles without Все", () => {
+    localStorage.setItem("language", "ru");
+    render(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={sampleCategories}
+          selectedCategorySlug="lessons"
+          selectedSubcategorySlug=""
+          selectedTopic=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    const btn = screen.getByRole("button", { name: "Ещё" });
+    expect(btn.querySelector("svg")).toBeNull();
+    fireEvent.click(btn);
+    expect(screen.getAllByText("Категории").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Подкатегории")).toBeInTheDocument();
+    expect(screen.getByText("Темы")).toBeInTheDocument();
+    expect(screen.queryByText("Все категории")).toBeNull();
+  });
+
+  it("filters grouped topics in TopicModal and uses dimming without blur", () => {
+    localStorage.setItem("language", "ru");
+    const onSelect = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <LanguageProvider>
+        <TopicModal
+          open
+          onOpenChange={onOpenChange}
+          categorySlug="lessons"
+          topics={sampleCategories[0].topics!}
+          selectedTopic=""
+          onSelect={onSelect}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByText("Языки")).toBeInTheDocument();
+    expect(screen.getByText("Экзамены")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Найти"), { target: { value: "ЕНТ" } });
+    expect(screen.queryByText("Языки")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /ЕНТ/i }));
+    expect(onSelect).toHaveBeenCalledWith("🇰🇿 ЕНТ");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("keeps two thumbs when price range is narrowed to minimum and allows widening back", () => {
+    localStorage.setItem("language", "ru");
+    const onPriceChange = vi.fn();
+    const { rerender } = render(
+      <LanguageProvider>
+        <CatalogFiltersPanel
+          sort="best"
+          onSortChange={vi.fn()}
+          minBound={0}
+          maxBound={10000}
+          hasProducts
+          minPrice={0}
+          maxPrice={0}
+          onPriceChange={onPriceChange}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByTestId("filters-count-badge")).toHaveTextContent("1");
+    fireEvent.click(screen.getByRole("button", { name: /Фильтры/i }));
+    expect(screen.getAllByRole("slider")).toHaveLength(2);
+
+    const toInput = screen.getByLabelText("до");
+    fireEvent.change(toInput, { target: { value: "10000" } });
+    fireEvent.blur(toInput);
+    expect(onPriceChange).toHaveBeenCalledWith(null, null);
+
+    rerender(
+      <LanguageProvider>
+        <CatalogFiltersPanel
+          sort="best"
+          onSortChange={vi.fn()}
+          minBound={0}
+          maxBound={10000}
+          hasProducts
+          minPrice={null}
+          maxPrice={null}
+          onPriceChange={onPriceChange}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.queryByTestId("filters-count-badge")).toBeNull();
+  });
+});

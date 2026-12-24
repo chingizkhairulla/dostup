@@ -31,6 +31,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { formatPriceTenge } from "@/lib/catalog";
 import { touchRecentProduct } from "@/lib/buyerActivity";
+import { useCatalogPreferences } from "@/hooks/useCatalogPreferences";
+import { parseTopicsList } from "@/utils/normalizeTopic";
 import { sellerInitial } from "@/lib/productCover";
 import { PRODUCT_TITLE_CLASS, productTitleSize } from "@/lib/productTitle";
 import StorefrontChatButton from "@/components/share/StorefrontChatButton";
@@ -161,6 +163,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const isLoading = isPreview ? false : fetchedLoading;
   const { data: program = [] } = useProductProgram(isPreview ? undefined : product?.id);
   const { paidProductIds } = useAccessibleProducts();
+  const { recordInterest } = useCatalogPreferences(!isPreview);
   const [switchBuyerOpen, setSwitchBuyerOpen] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
 
@@ -229,6 +232,20 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
     if (!user?.id || !product?.id) return;
     touchRecentProduct(user.id, product.id);
   }, [user?.id, product?.id, isPreview]);
+
+  useEffect(() => {
+    if (isPreview || !product?.id) return;
+    const catSlug = product.category_slug || null;
+    const subSlug = (product as Product & { subcategory_slug?: string | null }).subcategory_slug || null;
+    const firstTopic = parseTopicsList(product.topic)[0] || null;
+    if (catSlug || subSlug || firstTopic) {
+      recordInterest({
+        categorySlug: catSlug,
+        subcategorySlug: subSlug,
+        topic: firstTopic,
+      });
+    }
+  }, [isPreview, product?.id, product?.category_slug, product?.topic, recordInterest]);
 
   const productMedia: Array<{ type: "image" | "video"; url: string }> = useMemo(() => {
     if (Array.isArray(product?.media) && product.media.length > 0) {

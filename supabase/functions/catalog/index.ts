@@ -57,7 +57,13 @@ async function withCategorySlugs(
       .map((row) => row.category_id)
       .filter((id): id is string => typeof id === 'string' && id.length > 0),
   )]
+  const subcategoryIds = [...new Set(
+    rows
+      .map((row) => row.subcategory_id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0),
+  )]
   const slugById = new Map<string, string>()
+  const subById = new Map<string, { slug: string; emoji: string }>()
   if (categoryIds.length) {
     const { data: categories } = await supabase
       .from('categories')
@@ -67,10 +73,24 @@ async function withCategorySlugs(
       slugById.set(cat.id, cat.slug)
     }
   }
-  return rows.map((row) => ({
-    ...row,
-    category_slug: typeof row.category_id === 'string' ? slugById.get(row.category_id) ?? null : null,
-  }))
+  if (subcategoryIds.length) {
+    const { data: subcategories } = await supabase
+      .from('subcategories')
+      .select('id, slug, emoji')
+      .in('id', subcategoryIds)
+    for (const sub of subcategories ?? []) {
+      subById.set(sub.id, { slug: sub.slug, emoji: sub.emoji ?? '' })
+    }
+  }
+  return rows.map((row) => {
+    const sub = typeof row.subcategory_id === 'string' ? subById.get(row.subcategory_id) ?? null : null
+    return {
+      ...row,
+      category_slug: typeof row.category_id === 'string' ? slugById.get(row.category_id) ?? null : null,
+      subcategory_slug: sub?.slug ?? null,
+      subcategory_emoji: sub?.emoji ?? '',
+    }
+  })
 }
 
 Deno.serve(async (req) => {

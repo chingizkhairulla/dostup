@@ -214,52 +214,67 @@ export function smartTextClassifier(
     lower.includes("пособи") ||
     lower.includes("сборник") ||
     lower.includes("таблиц");
+  const isConsultation = lower.includes("консультац") || lower.includes("разбор") || lower.includes("коуч");
+  const isGuide = lower.includes("гайд");
+  const isChecklist = lower.includes("чек-лист") || lower.includes("чеклист");
+  const isTemplate = lower.includes("шаблон") || lower.includes("файл") || lower.includes("таблиц");
+  const isBook = lower.includes("книг") || lower.includes("ebook") || lower.includes("аудиокниг");
+  const isProgram = lower.includes("программ") || lower.includes("тренировк") || lower.includes("питан");
+  const isCourse = lower.includes("курс") || lower.includes("видеокурс") || lower.includes("запис");
+  const isMembership = lower.includes("абонемент") || lower.includes("спортзал") || lower.includes("бассейн") || lower.includes("баня") || lower.includes("спа");
+  const isService = lower.includes("сервис") || lower.includes("подписк");
+  const isCommunity = lower.includes("сообществ") || lower.includes("клуб") || lower.includes("канал") || lower.includes("чат");
 
   let targetCatSlug = "";
   let targetSubcatSlug = "";
 
   if (isLessons) {
-    targetCatSlug = "online-lessons";
+    targetCatSlug = "lessons";
     targetSubcatSlug = lower.includes("групп") ? "group" : "individual";
-  } else if (isSubs) {
-    targetCatSlug = "subscriptions";
-    targetSubcatSlug =
-      lower.includes("спорт") ||
-      lower.includes("зал") ||
-      lower.includes("бассейн") ||
-      lower.includes("офлайн")
-        ? "offline"
-        : "online";
+  } else if (isConsultation) {
+    targetCatSlug = "consultations";
+  } else if (isGuide) {
+    targetCatSlug = "guides";
+  } else if (isChecklist) {
+    targetCatSlug = "checklists";
+  } else if (isTemplate) {
+    targetCatSlug = "templates";
+  } else if (isBook) {
+    targetCatSlug = "books";
+    targetSubcatSlug = lower.includes("аудио") ? "audiobooks" : "ebooks";
+  } else if (isProgram) {
+    targetCatSlug = "programs";
+    targetSubcatSlug = lower.includes("питан")
+      ? "nutrition"
+      : lower.includes("тренировк") || lower.includes("фитнес")
+        ? "workouts"
+        : "education";
+  } else if (isCourse) {
+    targetCatSlug = "courses";
+  } else if (isMembership) {
+    targetCatSlug = "memberships";
+  } else if (isCommunity) {
+    targetCatSlug = "communities";
+  } else if (isService || isSubs) {
+    targetCatSlug = "services";
   } else if (isEvents) {
     targetCatSlug = "events";
     targetSubcatSlug =
-      lower.includes("офлайн") ||
-      lower.includes("алматы") ||
-      lower.includes("астана") ||
-      lower.includes("концерт") ||
-      lower.includes("театр") ||
-      lower.includes("стендап") ||
-      lower.includes("квест") ||
-      lower.includes("экскурси") ||
-      lower.includes("билет")
-        ? "offline"
-        : "online";
+      lower.includes("экзамен") || lower.includes("тест")
+        ? "exams"
+        : lower.includes("спорт") || lower.includes("забег")
+          ? "sports"
+          : lower.includes("концерт") || lower.includes("театр") || lower.includes("стендап") || lower.includes("квест") || lower.includes("вечеринк")
+            ? "entertainment"
+            : lower.includes("бизнес") || lower.includes("нетворкинг")
+              ? "business"
+              : "educational";
   } else if (isMaterials) {
-    targetCatSlug = "materials";
-    if (lower.includes("видео") || lower.includes("курс") || lower.includes("запис")) {
-      targetSubcatSlug = "video-courses";
-    } else if (lower.includes("книг") || lower.includes("ebook")) {
-      targetSubcatSlug = "ebooks";
-    } else {
-      targetSubcatSlug = "files";
-    }
+    targetCatSlug = "templates";
   } else if (detectedTopic) {
-    // Если указана конкретная тема (например, «Математика» или «ЕНТ»), но формат не указан,
-    // по умолчанию относим к онлайн-урокам
-    targetCatSlug = "online-lessons";
+    targetCatSlug = "lessons";
     targetSubcatSlug = "individual";
   } else {
-    // Не удалось понять категорию — оставляем поля пустыми для ручного выбора
     return {
       categoryId: "",
       categorySlug: "",
@@ -271,7 +286,10 @@ export function smartTextClassifier(
     };
   }
 
-  const matchedCat = categories.find((c) => c.slug === targetCatSlug);
+  const matchedCat =
+    categories.find((c) => c.slug === targetCatSlug) ||
+    (targetCatSlug === "lessons" ? categories.find((c) => c.slug === "online-lessons") : undefined) ||
+    (targetCatSlug === "memberships" ? categories.find((c) => c.slug === "subscriptions") : undefined);
   if (!matchedCat) {
     return {
       categoryId: "",
@@ -285,8 +303,9 @@ export function smartTextClassifier(
   }
 
   const matchedSubcat =
-    matchedCat.subcategories?.find((s) => s.slug === targetSubcatSlug) ||
-    matchedCat.subcategories?.[0];
+    targetSubcatSlug
+      ? matchedCat.subcategories?.find((s) => s.slug === targetSubcatSlug) || matchedCat.subcategories?.[0]
+      : matchedCat.subcategories?.[0];
 
   const availableTopics = getPresetTopics(matchedCat.slug, matchedSubcat?.slug);
 
