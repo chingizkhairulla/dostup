@@ -5,6 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { buyerSectionFromPath, type BuyerSectionKey } from "@/lib/navigation";
 import { useBuyerMobileNavItems } from "@/lib/mobileNavPreferences";
 import { ActiveProfileAvatar } from "@/components/layout/HeaderControls";
+import MessagesUnreadBadge from "@/components/layout/MessagesUnreadBadge";
 import BuyerAccountSheet from "@/components/layout/BuyerAccountSheet";
 
 export type BuyerMobileTab = BuyerSectionKey | "account";
@@ -52,6 +53,7 @@ const BuyerMobileNav = ({ activeTab, onTabChange, onNavigate }: BuyerMobileNavPr
                   )}
                 >
                   <Icon className="h-6 w-6" strokeWidth={1.75} />
+                  {key === "announcements" && <MessagesUnreadBadge />}
                 </span>
               </Link>
             );

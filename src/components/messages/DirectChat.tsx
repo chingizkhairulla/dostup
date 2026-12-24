@@ -1,42 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import ChatThread, { type ChatMessage } from "@/components/messages/ChatThread";
-import { creatorCreds, invokeApi, studentCreds } from "@/lib/sessionApi";
+import { directApi, directContactsKey, directCreds, type DirectContact, type DirectSide } from "@/hooks/useDirectContacts";
 import { uploadChatVideo, type ChatAttachment, type ChatAttachmentKind } from "@/lib/chatUpload";
-
-export type DirectSide = "creator" | "buyer";
-
-export interface DirectContact {
-  /** Buyer profile id for a seller, creator account id for a buyer. */
-  peer_id: string;
-  name: string;
-  avatar_url: string | null;
-  product_ids: string[];
-  /** Has at least one product they can still open. */
-  active: boolean;
-  /** Seller side: the product whose storefront this person opened the chat from, if any. */
-  origin_product_id?: string | null;
-  last_message_at: string | null;
-  last_message_preview: string | null;
-  unread: number;
-}
-
-const creds = (side: DirectSide) =>
-  side === "creator" ? { as: "creator", ...creatorCreds() } : { as: "buyer", ...studentCreds() };
-
-export const directApi = <T,>(side: DirectSide, body: Record<string, unknown>) =>
-  invokeApi<T>("direct-messages", { ...creds(side), ...body });
-
-/** Seller's buyers or buyer's sellers, with the last message and unread count per chat. */
-export function useDirectContacts(side: DirectSide, enabled = true) {
-  return useQuery({
-    queryKey: ["direct-contacts", side],
-    queryFn: async () => (await directApi<{ contacts: DirectContact[] }>(side, { action: "list_contacts" })).contacts ?? [],
-    enabled,
-    refetchInterval: 20_000,
-  });
-}
 
 interface StoredMessage {
   id: string;
@@ -77,7 +44,7 @@ const DirectChat = ({ side, peerId }: { side: DirectSide; peerId: string }) => {
         }));
         setMessages(withStableLinks);
         // The server has marked them read; refresh the list (the badge is already out, see below).
-        queryClient.invalidateQueries({ queryKey: ["direct-contacts", side] });
+        queryClient.invalidateQueries({ queryKey: directContactsKey(side) });
       } finally {
         if (!quiet) setLoading(false);
       }
@@ -88,7 +55,7 @@ const DirectChat = ({ side, peerId }: { side: DirectSide; peerId: string }) => {
   useEffect(() => {
     setMessages([]);
     // Opening the chat reads it: the count beside it goes out at once, not after the round trip.
-    queryClient.setQueryData<DirectContact[]>(["direct-contacts", side], (list) =>
+    queryClient.setQueryData<DirectContact[]>(directContactsKey(side), (list) =>
       list?.map((c) => (c.peer_id === peerId && c.unread ? { ...c, unread: 0 } : c)),
     );
     void load();
@@ -111,7 +78,7 @@ const DirectChat = ({ side, peerId }: { side: DirectSide; peerId: string }) => {
     form.append("file", file);
     form.append("action", "upload");
     form.append("peerId", peerId);
-    for (const [key, value] of Object.entries(creds(side))) form.append(key, String(value));
+    for (const [key, value] of Object.entries(directCreds(side))) form.append(key, String(value));
     const { data, error } = await supabase.functions.invoke("direct-messages", { body: form, signal });
     if (error || !data?.attachment) throw error || new Error(data?.error || "Upload failed");
     return data.attachment as ChatAttachment;
