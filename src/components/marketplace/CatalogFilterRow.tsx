@@ -104,11 +104,10 @@ const CatalogFilterRow = ({
     [activeTopics, topic],
   );
 
-  const subOverflow = useIsOverflowing(subScrollRef, `${orderedSubcategories.length}:${subcategorySlug}:${language}:${isMobile}`);
-  const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}`);
-
   const hasSubcategories = orderedSubcategories.length > 0;
   const hasTopics = orderedTopics.length > 0;
+  const subOverflow = useIsOverflowing(subScrollRef, `${orderedSubcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
+  const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}`);
   const selectedSub = hasSubcategories
     ? orderedSubcategories.find((sub) => sub.slug === subcategorySlug)
     : undefined;
@@ -235,7 +234,12 @@ const CatalogFilterRow = ({
     <div className={className}>
       <div className="flex w-full items-center justify-center gap-3">
         {hasSubcategories && (
-          <div className="flex h-11 w-[440px] max-w-[44%] shrink-0 items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5">
+          <div
+            className={cn(
+              "flex h-11 min-w-0 items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5",
+              hasTopics ? "w-auto max-w-[min(520px,46%)] shrink-0" : "w-auto max-w-full",
+            )}
+          >
             {subOverflow ? (
               <button
                 type="button"
@@ -255,7 +259,7 @@ const CatalogFilterRow = ({
             <div
               ref={subScrollRef}
               role="group"
-              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 no-scrollbar"
+              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2.5 no-scrollbar"
             >
               {orderedSubcategories.map((sub) => {
                 const active = subcategorySlug === sub.slug;
