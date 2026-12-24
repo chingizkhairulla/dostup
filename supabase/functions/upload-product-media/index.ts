@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { escapeIlike } from '../_shared/profiles.ts'
 import { presignPut } from '../_shared/s3.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -15,7 +16,7 @@ function json(data: unknown, status = 200) {
   })
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }

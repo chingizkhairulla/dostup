@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buyerCanOpenMaterial, materialForStoragePath } from "../_shared/material-access.ts";
 import { extractProductId } from "../_shared/s3.ts";
 import { creatorOwnsProduct, resolveCreator, resolveUser } from "../_shared/session.ts";
+import { serve } from "../_shared/serve.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -19,7 +20,7 @@ function deny(): Response {
   );
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }

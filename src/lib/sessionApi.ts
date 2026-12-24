@@ -1,3 +1,4 @@
+import { FUNCTIONS_URL } from "@/lib/functionsApi";
 import { supabase } from "@/integrations/supabase/client";
 
 export const SESSION_REJECTED_EVENT = "session-rejected";
@@ -197,10 +198,9 @@ export async function invokeForm<T = Record<string, unknown>>(
 }
 
 export async function fetchCreatorReceiptBlob(submissionId: string): Promise<Blob> {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey =
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const res = await fetch(`${supabaseUrl}/functions/v1/payment-receipt`, {
+  const res = await fetch(`${FUNCTIONS_URL}/payment-receipt`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

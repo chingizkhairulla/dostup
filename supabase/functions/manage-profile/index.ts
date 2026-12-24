@@ -14,6 +14,7 @@ import {
 import { parseNamePart, saveBuyerName } from '../_shared/buyerName.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { getPublicKey } from '../_shared/keys.ts'
+import { serve } from '../_shared/serve.ts'
 
 const HANDLE_RE = /^[a-z0-9-]{3,30}$/
 
@@ -93,7 +94,7 @@ async function resolveAuthUserId(
   return null
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -434,4 +435,4 @@ Deno.serve(async (req) => {
     console.error('manage-profile error:', err)
     return json({ error: 'Internal error' }, 500)
   }
-})
+}, 'session')

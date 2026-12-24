@@ -1,3 +1,4 @@
+import { FUNCTIONS_URL } from "@/lib/functionsApi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import SupportChat from "@/components/SupportChat";
 import { AppLogoLink } from "@/components/auth/AuthMark";
-import { clearAppSession } from "@/lib/creatorAuth";
+import { clearAppSession, endModeratorSession, exchangeCreatorSession } from "@/lib/creatorAuth";
 import { HeaderChatsButton, HeaderNotificationsButton } from "@/components/layout/HeaderControls";
 import ModeratorSettingsDialog from "@/components/account/ModeratorSettingsDialog";
 import { registerPushToken } from "@/lib/firebase";
@@ -177,7 +178,6 @@ const MODERATOR_NAV_ITEMS: ModeratorNavItem[] = [
 
 const ModeratorDashboard = () => {
   const navigate = useNavigate();
-  const baseUrl = import.meta.env.VITE_SUPABASE_URL as string;
   const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
   const [token, setToken] = useState<string>(() =>
     typeof window !== "undefined" ? localStorage.getItem("moderator_token") || "" : ""
@@ -254,7 +254,7 @@ const ModeratorDashboard = () => {
         overrideToken ??
         token ??
         (typeof window !== "undefined" ? localStorage.getItem("moderator_token") || "" : "");
-      const resp = await fetch(`${baseUrl}/functions/v1/moderator-api`, {
+      const resp = await fetch(`${FUNCTIONS_URL}/moderator-api`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -265,7 +265,7 @@ const ModeratorDashboard = () => {
       });
       return resp.json();
     },
-    [baseUrl, anonKey, token]
+    [anonKey, token]
   );
 
   const loadStats = useCallback(
@@ -481,12 +481,12 @@ const ModeratorDashboard = () => {
 
       try {
         const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (user?.email?.trim().toLowerCase() === "dostup.support@gmail.com") {
-          const { data: claimedToken, error } = await supabase.rpc("claim_moderator_session");
-          if (!error && claimedToken && typeof claimedToken === "string") {
-            localStorage.setItem("moderator_token", claimedToken);
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (session?.user.email?.trim().toLowerCase() === "dostup.support@gmail.com") {
+          await exchangeCreatorSession(session);
+          const claimedToken = localStorage.getItem("moderator_token");
+          if (claimedToken) {
             if (!active) return;
             setToken(claimedToken);
             await Promise.all([
@@ -560,6 +560,7 @@ const ModeratorDashboard = () => {
   }, [loadReports, loadStats, token]);
 
   const logout = async () => {
+    await endModeratorSession();
     localStorage.removeItem("moderator_token");
     setToken("");
     clearAppSession();

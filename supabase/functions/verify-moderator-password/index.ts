@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getServiceKey } from '../_shared/keys.ts'
 import { forgetLoginAttempt, startLoginAttempt } from '../_shared/loginAttempts.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,7 +15,7 @@ function constantTimeCompare(a: string, b: string): boolean {
   return r === 0
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   try {
     const { login, password } = await req.json()
@@ -44,4 +45,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return new Response(JSON.stringify({ success: false, error: String(e) }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
   }
-})
+}, 'moderator')

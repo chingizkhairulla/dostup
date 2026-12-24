@@ -15,6 +15,7 @@ import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subsc
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
+import { serve } from '../_shared/serve.ts'
 
 const EDITABLE_FIELDS = new Set([
   'title', 'headline', 'description', 'topic', 'faq', 'slug', 'media', 'image_url', 'video_url',
@@ -27,7 +28,7 @@ const EDITABLE_FIELDS = new Set([
   'welcome_message_enabled', 'welcome_message_text',
 ])
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

@@ -2,8 +2,9 @@ import { json, optionsResponse } from '../_shared/http.ts'
 import { assertCanManageProduct, resolveCaller, serviceClient } from '../_shared/session.ts'
 import { extractProductId } from '../_shared/s3.ts'
 import { buyerCanOpenMaterial } from '../_shared/material-access.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async req => {
+serve(async req => {
   if (req.method === 'OPTIONS') return optionsResponse()
   try {
     const body = await req.json()

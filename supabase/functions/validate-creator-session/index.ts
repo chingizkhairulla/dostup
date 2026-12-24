@@ -12,6 +12,7 @@ import {
   type ProfileRow,
 } from '../_shared/profiles.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { serve, wantsCookie } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -19,15 +20,15 @@ const corsHeaders = {
     'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
 
   try {
-    const { token } = await req.json()
+    const { token, moderatorToken, action } = await req.json()
 
-    if (!token) {
+    if (!token && action !== 'logout') {
       return new Response(
         JSON.stringify({ valid: false }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
@@ -38,6 +39,15 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       getServiceKey(),
     )
+
+    if (action === 'logout') {
+      if (token) await supabase.from('creator_sessions').delete().eq('token', token)
+      if (moderatorToken) await supabase.from('moderator_sessions').delete().eq('token', moderatorToken)
+      return new Response(
+        JSON.stringify({ ok: true, ...(token && { token: '' }), ...(moderatorToken && { moderatorToken: '' }) }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      )
+    }
 
     const { data: session, error } = await supabase
       .from('creator_sessions')
@@ -121,6 +131,7 @@ Deno.serve(async (req) => {
       )
     }
 
+    const renewed = wantsCookie(req) ? { newToken: session.token } : {}
     if (onboardingAuthUserId(session)) {
       return new Response(
         JSON.stringify({
@@ -128,6 +139,7 @@ Deno.serve(async (req) => {
           needsOnboarding: true,
           creatorName: session.creator_name,
           profiles: [],
+          ...renewed,
         }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
       )
@@ -167,6 +179,7 @@ Deno.serve(async (req) => {
         accountType: account?.account_type ?? null,
         createdAt: profile?.created_at ?? session.created_at,
         profiles,
+        ...renewed,
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
@@ -177,4 +190,4 @@ Deno.serve(async (req) => {
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
   }
-})
+}, 'session')

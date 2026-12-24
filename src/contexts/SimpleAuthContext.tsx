@@ -4,6 +4,7 @@ import { invokeApi, SESSION_REJECTED_EVENT } from "@/lib/sessionApi";
 import {
   buyerUserFromSession,
   clearAppSession,
+  endServerSession,
   isStoredSessionExpired,
   parseProfileType,
   profileHomePath,
@@ -528,10 +529,12 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   }, [applySession]);
 
   const logout = async () => {
+    const ended = endServerSession();
     clearAppSession();
     setNicknameState(undefined);
     setGuest();
     try {
+      await ended;
       await supabase.auth.signOut({ scope: "local" });
     } catch {
       // local sign-out is best-effort

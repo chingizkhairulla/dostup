@@ -12,8 +12,9 @@ import {
 import { buyerHasProductAccess, buyerProductAccess } from '../_shared/subscription.ts'
 import { isProductFile } from '../_shared/s3.ts'
 import { filterBuyerMaterials, type MaterialAccessRow } from '../_shared/material-access.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

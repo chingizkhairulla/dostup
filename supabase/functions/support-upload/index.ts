@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { presignChatVideo } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
 import { openSupportThread, resolveSupportUser } from '../_shared/supportThread.ts'
+import { serve } from '../_shared/serve.ts'
 
 // Multipart sibling of support-api: takes one file for a support thread and puts it in the
 // private support-attachments bucket. It returns a storage path, never a public URL — the
@@ -37,7 +38,7 @@ const ALLOWED = new Set([
 const kindOf = (mime: string): 'image' | 'video' | 'file' =>
   mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
