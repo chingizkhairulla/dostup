@@ -1,5 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 
+export const SESSION_REJECTED_EVENT = "session-rejected";
+
 export function creatorCreds() {
   return {
     creatorToken: localStorage.getItem("creator_token") || "",
@@ -61,6 +63,9 @@ export async function invokeApi<T = Record<string, unknown>>(
       });
 
       if (error) {
+        if (creatorToken && (error as { context?: Response }).context?.status === 401) {
+          window.dispatchEvent(new Event(SESSION_REJECTED_EVENT));
+        }
         let msg = error.message;
         try {
           if ("context" in error && typeof (error as any).context?.json === "function") {

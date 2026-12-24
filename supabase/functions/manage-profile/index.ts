@@ -2,6 +2,7 @@ import { json, optionsResponse } from '../_shared/http.ts'
 import {
   PROFILE_COLUMNS,
   escapeIlike,
+  isBlockedSeller,
   isDisplayNameTaken,
   issueAppSession,
   listProfiles,
@@ -140,6 +141,7 @@ Deno.serve(async (req) => {
     }
 
     if (!row) return json({ error: 'Profile not found' }, 404)
+    if (await isBlockedSeller(supabase, row)) return json({ error: 'Account blocked' }, 403)
 
     // ---- ACTIONS ----
 

@@ -60,6 +60,36 @@ export function onboardingAuthUserId(session: { profile_id: string | null; auth_
   return session.profile_id ? null : session.auth_user_id
 }
 
+export async function isBlockedSeller(
+  supabase: SupabaseClient,
+  profile: { id: string; type: string },
+): Promise<boolean> {
+  if (profile.type === 'buyer') return false
+  const { data } = await supabase
+    .from('creator_accounts')
+    .select('id')
+    .eq('profile_id', profile.id)
+    .eq('is_blocked', true)
+    .limit(1)
+  return !!data?.length
+}
+
+export async function endSellerSessions(supabase: SupabaseClient, creatorId: string): Promise<boolean> {
+  const { data: account } = await supabase
+    .from('creator_accounts')
+    .select('login, profile_id')
+    .eq('id', creatorId)
+    .maybeSingle()
+  if (!account) return true
+  const results = await Promise.all([
+    supabase.from('creator_sessions').delete().ilike('creator_name', escapeIlike(account.login)),
+    ...(account.profile_id
+      ? [supabase.from('creator_sessions').delete().eq('profile_id', account.profile_id)]
+      : []),
+  ])
+  return results.every(({ error }) => !error)
+}
+
 export type CreatorSessionRow = {
   token: string
   creator_name: string

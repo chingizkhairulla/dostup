@@ -46,8 +46,13 @@ Deno.serve(async (req) => {
       .gt('expires_at', new Date().toISOString())
       .maybeSingle()
 
+    const profileId = session && !onboardingAuthUserId(session)
+      ? await resolveSessionProfileId(supabase, session)
+      : null
+    const account = profileId ? await loadAccountForProfile(supabase, profileId) : null
+
     // --- JWT fallback: if token not in DB, try Authorization header ---
-    if (error || !session) {
+    if (error || !session || account?.is_blocked) {
       const authHeader = req.headers.get('authorization') || ''
       const jwt = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
       let authUserId: string | null = null
@@ -128,7 +133,6 @@ Deno.serve(async (req) => {
       )
     }
 
-    const profileId = await resolveSessionProfileId(supabase, session)
     let profile: ProfileRow | null = null
     if (profileId) {
       const { data } = await supabase
@@ -139,7 +143,6 @@ Deno.serve(async (req) => {
       profile = (data as ProfileRow | null) ?? null
     }
 
-    const account = profile ? await loadAccountForProfile(supabase, profile.id) : null
     const profiles = profile?.auth_user_id
       ? publicProfiles(await listProfiles(supabase, profile.auth_user_id))
       : profile

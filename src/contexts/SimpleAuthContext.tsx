@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { invokeApi } from "@/lib/sessionApi";
+import { invokeApi, SESSION_REJECTED_EVENT } from "@/lib/sessionApi";
 import {
   buyerUserFromSession,
   clearAppSession,
@@ -70,6 +70,8 @@ export const useSimpleAuth = () => {
   }
   return context;
 };
+
+const REJECTED_RECHECK_MS = 10_000;
 
 interface SimpleAuthProviderProps {
   children: ReactNode;
@@ -299,11 +301,22 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
 
       // If server recovered the session via JWT fallback, use the new token
       const activeToken = typeof data.newToken === "string" && data.newToken ? data.newToken : token;
-      if (activeToken !== token) {
-        localStorage.setItem("creator_token", activeToken);
+      const nextType = parseProfileType(data.profileType) || storedType;
+      if (activeToken !== token && nextType && data.profileId && data.creatorName) {
+        applySession({
+          token: activeToken,
+          creatorName: data.creatorName,
+          accountType: data.accountType,
+          profileType: nextType,
+          profileId: data.profileId,
+          displayName: data.displayName,
+          handle: data.handle,
+          createdAt: data.createdAt,
+          profiles: data.profiles,
+        });
+        return;
       }
 
-      const nextType = parseProfileType(data.profileType) || storedType;
       const nextProfiles = (data.profiles as AppProfile[] | undefined) ?? readStoredProfiles();
       setNeedsOnboarding(false);
       setProfiles(nextProfiles);
@@ -346,7 +359,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
         setStatus("authenticated");
       }
     }
-  }, [applyBuyer, setGuest, startOnboarding]);
+  }, [applyBuyer, applySession, setGuest, startOnboarding]);
 
   const refreshSession = useCallback(async () => {
     const stored = readStoredAppSession();
@@ -358,6 +371,17 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
     if (validating.current) return;
     validating.current = true;
     void validateStoredSession();
+  }, [validateStoredSession]);
+
+  useEffect(() => {
+    let checkedAt = 0;
+    const recheck = () => {
+      if (Date.now() - checkedAt < REJECTED_RECHECK_MS) return;
+      checkedAt = Date.now();
+      void validateStoredSession();
+    };
+    window.addEventListener(SESSION_REJECTED_EVENT, recheck);
+    return () => window.removeEventListener(SESSION_REJECTED_EVENT, recheck);
   }, [validateStoredSession]);
 
   const createProfile = async (opts: {
