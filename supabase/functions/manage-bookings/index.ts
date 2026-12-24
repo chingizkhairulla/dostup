@@ -21,6 +21,7 @@ import {
   slotInterval,
   slotsReplacedBy,
 } from '../_shared/lessonMove.ts'
+import { serve } from '../_shared/serve.ts'
 
 type Supabase = ReturnType<typeof serviceClient>
 type Caller = NonNullable<Awaited<ReturnType<typeof resolveCaller>>>
@@ -267,7 +268,7 @@ function slotEndFromDuration(currentStart: string, currentEnd: string, newStart:
   return `${String(Math.floor(endTotal / 60) % 24).padStart(2, '0')}:${String(endTotal % 60).padStart(2, '0')}:00`
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

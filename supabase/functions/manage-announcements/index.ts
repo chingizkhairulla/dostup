@@ -1,7 +1,8 @@
 import { getServiceKey } from '../_shared/keys.ts'
 import { isAllowedLink } from '../_shared/links.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { escapeIlike } from '../_shared/profiles.ts'
+import { resolveCreator } from '../_shared/session.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,7 +15,7 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders })
 
   try {
@@ -30,25 +31,12 @@ Deno.serve(async (req) => {
       getServiceKey(),
     )
 
-    const { data: session } = await supabase
-      .from('creator_sessions')
-      .select('id')
-      .eq('token', creatorToken)
-      .eq('creator_name', creatorName)
-      .gt('expires_at', new Date().toISOString())
-      .maybeSingle()
-    if (!session) return json({ error: 'Unauthorized' }, 401)
-
-    const { data: account } = await supabase
-      .from('creator_accounts')
-      .select('id, login')
-      .ilike('login', escapeIlike(creatorName))
-      .maybeSingle()
-    if (!account) return json({ error: 'Unauthorized' }, 401)
+    const creator = await resolveCreator(supabase, creatorToken, creatorName)
+    if (!creator) return json({ error: 'Unauthorized' }, 401)
 
     const ensureOwnsProduct = async (pid: string) => {
       const { data: p } = await supabase.from('products').select('id, creator_account_id').eq('id', pid).maybeSingle()
-      return !!p && p.creator_account_id === account.id
+      return !!p && p.creator_account_id === creator.accountId
     }
 
     if (action === 'create') {
@@ -64,7 +52,7 @@ Deno.serve(async (req) => {
       const nextIndex = (maxRow?.order_index ?? -1) + 1
       const { data, error } = await supabase
         .from('announcements')
-        .insert({ product_id: productId, creator_id: account.login, content_html: contentHtml, order_index: nextIndex })
+        .insert({ product_id: productId, creator_id: creator.login, content_html: contentHtml, order_index: nextIndex })
         .select()
         .single()
       if (error) return json({ error: error.message }, 500)

@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { ATTACHMENT_LABEL, sanitizeChatAttachments, withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
 import { findSupportThread, openSupportThread, resolveSupportUser } from '../_shared/supportThread.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,7 +37,7 @@ async function notifyModerators(title: string, bodyText: string, data?: Record<s
   }
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   try {
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, getServiceKey())

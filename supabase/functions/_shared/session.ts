@@ -2,7 +2,7 @@ import { getServiceKey } from './keys.ts'
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { json } from './http.ts'
 import { buyerHasProductAccess } from './subscription.ts'
-import { escapeIlike } from './profiles.ts'
+import { escapeIlike, isBlockedSeller } from './profiles.ts'
 
 export function serviceClient(): SupabaseClient {
   const customFetch: typeof fetch = async (input, init) => {
@@ -82,10 +82,10 @@ export async function resolveCreator(
 
   const { data: account } = await supabase
     .from('creator_accounts')
-    .select('id, login')
+    .select('id, login, is_blocked')
     .ilike('login', escapeIlike(creatorName))
     .maybeSingle()
-  if (!account) return null
+  if (!account || account.is_blocked) return null
 
   return { kind: 'creator', accountId: account.id, login: account.login }
 }
@@ -108,7 +108,7 @@ export async function resolveUser(
     .select('id, type, display_name')
     .eq('id', session.profile_id)
     .maybeSingle()
-  if (!profile) return null
+  if (!profile || await isBlockedSeller(supabase, profile)) return null
 
   const name = profile.display_name || 'User'
   let role = profile.type === 'buyer' ? 'student' : profile.type

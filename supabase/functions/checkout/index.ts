@@ -29,8 +29,9 @@ import {
 } from '../_shared/subscription.ts'
 import { escapeIlike } from '../_shared/profiles.ts'
 import { namesFromBody, saveBuyerName } from '../_shared/buyerName.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

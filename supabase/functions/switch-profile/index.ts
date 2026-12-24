@@ -17,8 +17,9 @@ import {
   type ProfileRow,
 } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -155,4 +156,4 @@ Deno.serve(async (req) => {
     console.error('switch-profile error:', error)
     return json({ error: 'Internal server error' }, 500)
   }
-})
+}, 'session')

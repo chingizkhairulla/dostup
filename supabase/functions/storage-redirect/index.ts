@@ -1,8 +1,10 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { assertCanManageProduct, resolveCaller, serviceClient } from '../_shared/session.ts'
+import { extractProductId } from '../_shared/s3.ts'
 import { buyerCanOpenMaterial, materialForStoragePath } from '../_shared/material-access.ts'
+import { serveFiles } from '../_shared/serve.ts'
 
-Deno.serve(async req => {
+serveFiles(async req => {
   if (req.method === 'OPTIONS') return optionsResponse()
   try {
     const params = new URL(req.url).searchParams
@@ -12,7 +14,8 @@ Deno.serve(async req => {
     const supabase = serviceClient()
     const caller = await resolveCaller(supabase, Object.fromEntries(params))
     if (!caller) return json({ error: 'Access denied' }, 403)
-    const material = await materialForStoragePath(supabase, path)
+    const productId = path.startsWith('s3://') ? null : extractProductId(path)
+    const material = productId ? await materialForStoragePath(supabase, path, productId) : null
     if (!material) return json({ error: 'Material not found' }, 404)
     const allowed = await assertCanManageProduct(supabase, caller, material.product_id) ||
       (caller.kind === 'user' && await buyerCanOpenMaterial(supabase, caller.userId, material, !!download))

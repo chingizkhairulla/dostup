@@ -10,6 +10,7 @@ import {
 } from '../_shared/session.ts'
 import { canManageSchedule, manageableScheduleIds, pickFields } from '../_shared/scheduleAccess.ts'
 import { buyerScheduleScope, buyerUsableScheduleIds } from '../_shared/subscription.ts'
+import { serve } from '../_shared/serve.ts'
 
 type Supabase = ReturnType<typeof serviceClient>
 type Student = { id: string; name: string; phone: string | null }
@@ -48,7 +49,7 @@ async function loadStudents(supabase: Supabase, bookings: StudentRef[]): Promise
   return students
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

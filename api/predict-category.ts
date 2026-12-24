@@ -37,7 +37,7 @@ function readProduct(body: Record<string, unknown>): ProductText {
   };
 }
 
-async function isSeller(token: string) {
+async function isSeller(token: string, cookie: string) {
   const url =
     process.env.SUPABASE_URL ||
     process.env.VITE_SUPABASE_URL ||
@@ -54,6 +54,7 @@ async function isSeller(token: string) {
       "Content-Type": "application/json",
       apikey: key,
       Authorization: `Bearer ${key}`,
+      Cookie: cookie,
     },
     body: JSON.stringify({ token }),
   });
@@ -154,7 +155,7 @@ export default async function handler(req: Request) {
 
   try {
     const token = asString(body.token, 200);
-    if (!token || !(await isSeller(token))) return json({ error: "Unauthorized" }, 401);
+    if (!token || !(await isSeller(token, req.headers.get("cookie") || ""))) return json({ error: "Unauthorized" }, 401);
 
     const product = readProduct(body);
     if (!product.title && !product.description && !product.faq) {

@@ -12,12 +12,19 @@ import {
   teacherAssignedToProduct,
 } from './session.ts'
 
+function isPlainKey(key: string): boolean {
+  return key.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
+}
+
 export function parseS3Path(path: string): { bucket: string; key: string } | null {
   if (!path.startsWith('s3://')) return null
   const withoutPrefix = path.substring(5)
   const slashIndex = withoutPrefix.indexOf('/')
   if (slashIndex < 0) return null
-  return { bucket: withoutPrefix.substring(0, slashIndex), key: withoutPrefix.substring(slashIndex + 1) }
+  const bucket = withoutPrefix.substring(0, slashIndex)
+  const key = withoutPrefix.substring(slashIndex + 1)
+  if (bucket !== Deno.env.get('AWS_S3_BUCKET') || !isPlainKey(key)) return null
+  return { bucket, key }
 }
 
 export function extractProductId(path: string): string | null {
@@ -26,10 +33,18 @@ export function extractProductId(path: string): string | null {
     const parsed = parseS3Path(relative)
     if (!parsed) return null
     relative = parsed.key
+  } else if (!isPlainKey(relative)) {
+    return null
   }
   const parts = relative.split('/')
   if (parts[0]?.startsWith('teacher-')) return parts[1] || null
   return parts[0] || null
+}
+
+export function isProductFile(file: unknown, productId: string): boolean {
+  if (file === null || file === undefined || file === '') return true
+  if (typeof file !== 'string') return false
+  return /^https?:\/\//i.test(file) || extractProductId(file) === productId
 }
 
 function awsConfig() {
@@ -232,9 +247,8 @@ export async function authorizeDownload(opts: {
     const user = await resolveUser(supabase, opts.sessionToken)
     if (!user) return false
     if (user.role === 'teacher' && (await teacherAssignedToProduct(supabase, user.userId, productId))) return true
-    const material = await materialForStoragePath(supabase, opts.path)
-    return !!material && material.product_id === productId &&
-      await buyerCanOpenMaterial(supabase, user.userId, material, opts.download)
+    const material = await materialForStoragePath(supabase, opts.path, productId)
+    return !!material && await buyerCanOpenMaterial(supabase, user.userId, material, opts.download)
   }
   return false
 }

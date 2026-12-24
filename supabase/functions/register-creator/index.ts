@@ -2,6 +2,7 @@ import { getServiceKey } from '../_shared/keys.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { hashPassword } from '../_shared/password.ts'
 import { isLoginTaken, parseLogin } from '../_shared/profiles.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -17,7 +18,7 @@ function normalizeRecoveryPhone(phone: unknown): string | null {
   return trimmed
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
@@ -107,4 +108,4 @@ Deno.serve(async (req) => {
       status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     })
   }
-})
+}, 'session')

@@ -7,6 +7,7 @@ import {
   withSignedAttachmentUrls,
 } from '../_shared/chatAttachments.ts'
 import { purchaseAccessOpen, subscriptionGrantsAccess, trialOpen } from '../_shared/subscription.ts'
+import { serve } from '../_shared/serve.ts'
 
 // Personal chats between a seller and the people who bought their products, or who wrote to
 // the seller from a storefront.
@@ -241,7 +242,7 @@ async function listForBuyer(supabase: Supabase, buyerProfileId: string) {
   })
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

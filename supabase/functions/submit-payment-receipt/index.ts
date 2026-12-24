@@ -3,6 +3,7 @@ import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { latestSubmissionForPurchase, recordVerificationEvent } from '../_shared/purchase.ts'
 import { buyerProductState, paymentDecision, TRIAL_PRODUCT_COLUMNS } from '../_shared/trial.ts'
 import { newBuyerText, pushToSeller } from '../_shared/sellerPush.ts'
+import { serve } from '../_shared/serve.ts'
 
 const MAX_BYTES = 20 * 1024 * 1024
 const ALLOWED_MIME = new Set([
@@ -23,7 +24,7 @@ function ok(body: Record<string, unknown>, status = 200) {
   return json({ ok: true, ...body }, status)
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

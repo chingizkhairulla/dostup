@@ -1,7 +1,8 @@
 import { corsHeaders, json, optionsResponse } from '../_shared/http.ts'
 import { resolveCreator, serviceClient, unauthorized, forbidden, creatorOwnsProduct } from '../_shared/session.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

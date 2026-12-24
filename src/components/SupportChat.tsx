@@ -1,3 +1,4 @@
+import { FUNCTIONS_URL } from "@/lib/functionsApi";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import ChatThread, { type ChatMessage } from "@/components/messages/ChatThread";
@@ -50,13 +51,12 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
   }, []);
 
   const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
-  const baseUrl = import.meta.env.VITE_SUPABASE_URL as string;
   const headers = useMemo(() => ({ apikey: anonKey, Authorization: `Bearer ${anonKey}` }), [anonKey]);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     if (asModerator && initialThreadId) {
-      const resp = await fetch(`${baseUrl}/functions/v1/moderator-api`, {
+      const resp = await fetch(`${FUNCTIONS_URL}/moderator-api`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ action: "support_get_messages", token: moderatorToken, thread_id: initialThreadId, mark_read: true }),
@@ -64,7 +64,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       const data = await resp.json();
       if (data?.success) setMessages(withStableLinks(data.messages));
     } else {
-      const resp = await fetch(`${baseUrl}/functions/v1/support-api`, {
+      const resp = await fetch(`${FUNCTIONS_URL}/support-api`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ action: "get_thread", ...sessionCreds(), user_type: userType, user_ref: userRef, display_name: displayName }),
@@ -78,7 +78,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       }
     }
     if (!quiet) setLoading(false);
-  }, [asModerator, initialThreadId, moderatorToken, userType, userRef, displayName, baseUrl, headers, withStableLinks, queryClient]);
+  }, [asModerator, initialThreadId, moderatorToken, userType, userRef, displayName, headers, withStableLinks, queryClient]);
 
   // The support tables send no realtime events to the browser, so new replies are picked up every few seconds.
   useEffect(() => {
@@ -97,7 +97,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       return uploadChatVideo(
         file,
         async (meta) => {
-          const resp = await fetch(`${baseUrl}/functions/v1/support-upload`, {
+          const resp = await fetch(`${FUNCTIONS_URL}/support-upload`, {
             method: "POST",
             headers: { "Content-Type": "application/json", ...headers },
             body: JSON.stringify({ action: "presign_video", ...who, ...meta }),
@@ -113,7 +113,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
     const form = new FormData();
     form.append("file", file);
     Object.entries(who).forEach(([key, value]) => form.append(key, value));
-    const resp = await fetch(`${baseUrl}/functions/v1/support-upload`, {
+    const resp = await fetch(`${FUNCTIONS_URL}/support-upload`, {
       method: "POST",
       headers,
       body: form,
@@ -126,14 +126,14 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
 
   const send = async (text: string, attachments: ChatAttachment[]) => {
     if (asModerator) {
-      await fetch(`${baseUrl}/functions/v1/moderator-api`, {
+      await fetch(`${FUNCTIONS_URL}/moderator-api`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ action: "support_send_message", token: moderatorToken, thread_id: threadId, text }),
       });
       return;
     }
-    const resp = await fetch(`${baseUrl}/functions/v1/support-api`, {
+    const resp = await fetch(`${FUNCTIONS_URL}/support-api`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({ action: "send_message", ...who, text, attachments }),
