@@ -1,5 +1,6 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { assertCanManageProduct, resolveCaller, serviceClient } from '../_shared/session.ts'
+import { extractProductId } from '../_shared/s3.ts'
 import { buyerCanOpenMaterial } from '../_shared/material-access.ts'
 
 Deno.serve(async req => {
@@ -18,6 +19,7 @@ Deno.serve(async req => {
     const file = material.file_url as string | null
     const path = file?.startsWith('http') ? file.split('/materials/')[1] : file
     if (!path || path.startsWith('s3://')) return json({ error: 'No storage path available' }, 400)
+    if (extractProductId(path) !== material.product_id) return json({ error: 'Access denied' }, 403)
     const { data, error } = await supabase.storage.from('materials').createSignedUrl(path, 300)
     if (error || !data) return json({ error: 'Failed to generate access URL' }, 500)
     return json({ url: data.signedUrl })
