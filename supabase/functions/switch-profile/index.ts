@@ -4,17 +4,16 @@ import {
   createSellerProfile,
   displayNameFrom,
   ensureCreatorAccount,
-  escapeIlike,
   findOrCreateProfile,
   isDisplayNameTaken,
   issueAppSession,
   listProfiles,
   loadAccountForProfile,
-  parseOnboardingAuthUserId,
+  onboardingAuthUserId,
   parseProfileType,
   PROFILE_COLUMNS,
-  profileTypeForAccount,
   publicProfiles,
+  resolveSessionProfileId,
   type ProfileRow,
 } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
@@ -30,7 +29,7 @@ Deno.serve(async (req) => {
     const supabase = serviceClient()
     const { data: session } = await supabase
       .from('creator_sessions')
-      .select('token, creator_name, profile_id, expires_at')
+      .select('token, creator_name, profile_id, auth_user_id')
       .eq('token', token)
       .gt('expires_at', new Date().toISOString())
       .maybeSingle()
@@ -38,39 +37,10 @@ Deno.serve(async (req) => {
     let authUserId: string | null = null
 
     if (session) {
-      const onboardingAuthId = parseOnboardingAuthUserId(session.creator_name)
-      let profileId = session.profile_id
+      authUserId = onboardingAuthUserId(session)
 
-      if (onboardingAuthId) {
-        authUserId = onboardingAuthId
-      } else {
-        if (!profileId) {
-          if (typeof session.creator_name === 'string' && session.creator_name.startsWith('buyer:')) {
-            profileId = session.creator_name.slice(6)
-          } else if (session.creator_name) {
-            const { data: acc } = await supabase
-              .from('creator_accounts')
-              .select('profile_id, auth_user_id, display_name, account_type')
-              .ilike('login', escapeIlike(session.creator_name))
-              .maybeSingle()
-            if (acc?.profile_id) {
-              profileId = acc.profile_id
-            } else if (acc?.auth_user_id) {
-              const type = profileTypeForAccount(acc.account_type)
-              const p = await findOrCreateProfile(
-                supabase,
-                acc.auth_user_id,
-                type,
-                acc.display_name || session.creator_name,
-              )
-              if (p) profileId = p.id
-            }
-          }
-          if (profileId) {
-            await supabase.from('creator_sessions').update({ profile_id: profileId }).eq('token', token)
-          }
-        }
-
+      if (!authUserId) {
+        const profileId = await resolveSessionProfileId(supabase, session)
         if (profileId) {
           const { data: current } = await supabase
             .from('profiles')

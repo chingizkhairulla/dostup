@@ -7,6 +7,7 @@ import {
   unauthorized,
   forbidden,
 } from '../_shared/session.ts'
+import { canManageSchedule, manageableScheduleIds } from '../_shared/scheduleAccess.ts'
 import { buyerUsableScheduleIds } from '../_shared/subscription.ts'
 import { answerTrialLessonCheck, pendingTrialLessonChecks, trialBookingCheck } from '../_shared/trial.ts'
 import {
@@ -97,9 +98,7 @@ async function loadMoveTarget(supabase: Supabase, caller: Caller, body: Record<s
     .maybeSingle()
   if (!schedule) return json({ error: 'Schedule not found' }, 404)
 
-  if (role === 'teacher' && !(await assertCanManageProduct(supabase, caller, schedule.product_id))) {
-    return forbidden()
-  }
+  if (role === 'teacher' && !(await canManageSchedule(supabase, caller, schedule.id))) return forbidden()
 
   const { data: bookingRows } = await supabase
     .from('simple_bookings')
@@ -226,6 +225,39 @@ async function workingHours(supabase: Supabase, ownerKey: string): Promise<{ sta
 const TIME_RE = /^\d{2}:\d{2}(:\d{2})?$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
+type BookingDetails = {
+  id: string
+  status: string
+  buyer_profile_id: string | null
+  simple_user_id: string | null
+  schedule_id: string
+  time_slot: { id: string; date: string; start_time: string; end_time: string } | null
+  schedule: { product_id: string; product: { title: string } | null } | null
+}
+
+async function loadBooking(supabase: Supabase, bookingId: string): Promise<BookingDetails | null> {
+  const { data } = await supabase
+    .from('simple_bookings')
+    .select(`
+      id, status, buyer_profile_id, simple_user_id, schedule_id,
+      time_slot:time_slots(id, date, start_time, end_time),
+      schedule:schedules(product_id, product:products(title))
+    `)
+    .eq('id', bookingId)
+    .maybeSingle()
+  return data as unknown as BookingDetails | null
+}
+
+async function requestSide(
+  supabase: Supabase,
+  caller: Caller,
+  scheduleId: string | null,
+  studentId: string | null,
+): Promise<'student' | 'teacher' | null> {
+  if (caller.kind === 'user' && caller.userId === studentId) return 'student'
+  return scheduleId && (await canManageSchedule(supabase, caller, scheduleId)) ? 'teacher' : null
+}
+
 function slotEndFromDuration(currentStart: string, currentEnd: string, newStart: string): string {
   const [sh, sm] = currentStart.split(':').map(Number)
   const [eh, em] = currentEnd.split(':').map(Number)
@@ -331,7 +363,7 @@ Deno.serve(async (req) => {
         || booking.simple_user_id
       if (caller.kind === 'user' && caller.userId === bookingBuyerId) {
         cancelledBy = 'student'
-      } else if (productId && (await assertCanManageProduct(supabase, caller, productId))) {
+      } else if (await canManageSchedule(supabase, caller, booking.schedule_id)) {
         cancelledBy = caller.kind === 'creator' ? 'creator' : 'teacher'
       } else {
         return forbidden()
@@ -354,7 +386,7 @@ Deno.serve(async (req) => {
         schedule_title: (booking as { schedule?: { title?: string } }).schedule?.title || '',
         slot_date: (booking as { time_slot?: { date?: string } }).time_slot?.date,
         slot_time: (booking as { time_slot?: { start_time?: string } }).time_slot?.start_time,
-        cancelled_by: body.cancelledBy || cancelledBy,
+        cancelled_by: cancelledBy,
         cancellation_reasons: Array.isArray(body.reasons) ? body.reasons : [],
         cancellation_comment: typeof body.comment === 'string' ? body.comment : null,
       })
@@ -383,7 +415,10 @@ Deno.serve(async (req) => {
         .select('*')
         .in('product_id', productIds)
         .order('cancelled_at', { ascending: false })
-      return json({ cancellations: data ?? [] })
+      if (caller.kind === 'creator') return json({ cancellations: data ?? [] })
+      const cancellations = (data ?? []) as { schedule_id: string | null }[]
+      const own = await manageableScheduleIds(supabase, caller, cancellations.flatMap((c) => c.schedule_id ? [c.schedule_id] : []))
+      return json({ cancellations: cancellations.filter((c) => c.schedule_id && own.includes(c.schedule_id)) })
     }
 
     if (action === 'list_reschedule_requests') {
@@ -397,9 +432,14 @@ Deno.serve(async (req) => {
       }
       const productIds = Array.isArray(body.productIds) ? body.productIds.filter((x: unknown) => typeof x === 'string') : []
       const scheduleIds = Array.isArray(body.scheduleIds) ? body.scheduleIds.filter((x: unknown) => typeof x === 'string') : []
-      let q = supabase.from('reschedule_requests').select('*')
-      if (productIds.length) q = q.in('product_id', productIds)
-      if (scheduleIds.length) q = q.in('schedule_id', scheduleIds)
+      let wantedScheduleIds = scheduleIds
+      if (!wantedScheduleIds.length && productIds.length) {
+        const { data: rows } = await supabase.from('schedules').select('id').in('product_id', productIds)
+        wantedScheduleIds = (rows ?? []).map((r: { id: string }) => r.id)
+      }
+      const allowedScheduleIds = await manageableScheduleIds(supabase, caller, wantedScheduleIds)
+      if (!allowedScheduleIds.length) return json({ requests: [] })
+      let q = supabase.from('reschedule_requests').select('*').in('schedule_id', allowedScheduleIds)
       if (body.status) q = q.eq('status', body.status)
       if (body.requestedBy) q = q.eq('requested_by', body.requestedBy)
       const { data } = await q
@@ -418,77 +458,73 @@ Deno.serve(async (req) => {
 
     if (action === 'create_reschedule_request') {
       const bookingId = String(body.bookingId || '')
-      if (!bookingId) return json({ error: 'Missing bookingId' }, 400)
+      if (!bookingId && !body.slotId) return json({ error: 'Missing bookingId' }, 400)
 
-      if (caller.kind === 'user' && caller.role !== 'teacher') {
-        await supabase
-          .from('reschedule_requests')
-          .delete()
-          .eq('booking_id', bookingId)
-          .eq('simple_user_id', caller.userId)
-          .eq('status', 'pending')
+      const newDate = String(body.newDate || '')
+      const newTime = String(body.newTime || body.newStartTime || '')
+      if (!DATE_RE.test(newDate) || !TIME_RE.test(newTime)) return json({ error: 'Bad input' }, 400)
+
+      const slotId = String(body.slotId || '')
+      if (!slotId) {
+        const booking = await loadBooking(supabase, bookingId)
+        if (!booking || booking.status !== 'confirmed' || !booking.time_slot) return json({ error: 'Not found' }, 404)
+        const studentId = booking.buyer_profile_id || booking.simple_user_id
+        if (caller.kind !== 'user' || caller.userId !== studentId) return forbidden()
+        await supabase.from('reschedule_requests').delete().eq('booking_id', bookingId).eq('status', 'pending')
         const { error } = await supabase.from('reschedule_requests').insert({
           booking_id: bookingId,
-          simple_user_id: caller.userId,
-          schedule_id: body.scheduleId,
-          product_id: body.productId,
-          product_title: body.productTitle,
-          old_date: body.oldDate,
-          old_time: body.oldTime,
-          new_date: body.newDate,
-          new_time: body.newTime,
-          reasons: body.reasons || [],
-          comment: body.comment || null,
+          simple_user_id: studentId,
+          schedule_id: booking.schedule_id,
+          product_id: booking.schedule?.product_id,
+          product_title: booking.schedule?.product?.title || '',
+          old_date: booking.time_slot.date,
+          old_time: booking.time_slot.start_time,
+          new_date: newDate,
+          new_time: newTime,
+          reasons: Array.isArray(body.reasons) ? body.reasons : [],
+          comment: typeof body.comment === 'string' ? body.comment : null,
           status: 'pending',
+          requested_by: 'student',
         })
         if (error) return json({ error: error.message }, 500)
         return json({ ok: true })
       }
 
-      const slotId = String(body.slotId || '')
-      const scheduleId = String(body.scheduleId || '')
       const { data: slot } = await supabase
         .from('time_slots')
-        .select('date, start_time, end_time, schedule_id')
+        .select('date, start_time, schedule_id, schedule:schedules(product_id, product:products(title))')
         .eq('id', slotId)
         .maybeSingle()
       if (!slot) return json({ error: 'Slot not found' }, 404)
-      const productId = await productIdForSchedule(supabase, scheduleId || slot.schedule_id)
-      if (!productId || !(await assertCanManageProduct(supabase, caller, productId))) return forbidden()
+      if (!(await canManageSchedule(supabase, caller, slot.schedule_id))) return forbidden()
 
       const { data: bookings } = await supabase
         .from('simple_bookings')
-        .select('id, simple_user_id, schedule_id')
+        .select('id, simple_user_id, buyer_profile_id')
         .eq('time_slot_id', slotId)
         .eq('status', 'confirmed')
       if (!bookings?.length) return json({ error: 'No bookings to reschedule' }, 400)
 
-      const { data: schedule } = await supabase
-        .from('schedules')
-        .select('id, product_id, product:products(id, title)')
-        .eq('id', scheduleId)
-        .single()
-      const productTitle = (schedule as { product?: { title?: string } } | null)?.product?.title || ''
-      const requestedBy = caller.kind === 'creator' ? 'creator' : 'teacher'
-
+      const schedule = slot.schedule as unknown as BookingDetails['schedule']
       for (const booking of bookings) {
         await supabase.from('reschedule_requests').delete().eq('booking_id', booking.id).eq('status', 'pending')
-        await supabase.from('reschedule_requests').insert({
+        const { error } = await supabase.from('reschedule_requests').insert({
           booking_id: booking.id,
-          simple_user_id: booking.simple_user_id,
-          schedule_id: scheduleId,
-          product_id: productId,
-          product_title: productTitle,
+          simple_user_id: booking.buyer_profile_id || booking.simple_user_id,
+          schedule_id: slot.schedule_id,
+          product_id: schedule?.product_id,
+          product_title: schedule?.product?.title || '',
           old_date: slot.date,
           old_time: slot.start_time,
-          new_date: body.newDate,
-          new_time: body.newStartTime,
-          reasons: body.reasons || [],
-          comment: body.comment || null,
+          new_date: newDate,
+          new_time: newTime,
+          reasons: Array.isArray(body.reasons) ? body.reasons : [],
+          comment: typeof body.comment === 'string' ? body.comment : null,
           status: 'pending',
-          requested_by: requestedBy,
-          teacher_id: caller.kind === 'user' ? caller.userId : body.teacherId || null,
+          requested_by: caller.kind === 'creator' ? 'creator' : 'teacher',
+          teacher_id: caller.kind === 'user' ? caller.userId : null,
         })
+        if (error) return json({ error: error.message }, 500)
       }
       return json({ ok: true })
     }
@@ -498,11 +534,11 @@ Deno.serve(async (req) => {
       if (!requestId) return json({ error: 'Missing requestId' }, 400)
       const { data: row } = await supabase.from('reschedule_requests').select('*').eq('id', requestId).maybeSingle()
       if (!row) return json({ error: 'Not found' }, 404)
-      if (caller.kind === 'user' && caller.role !== 'teacher') {
-        if (row.simple_user_id !== caller.userId) return forbidden()
-      } else if (row.product_id && !(await assertCanManageProduct(supabase, caller, row.product_id))) {
-        return forbidden()
-      }
+      const booking = await loadBooking(supabase, row.booking_id)
+      const studentId = booking ? booking.buyer_profile_id || booking.simple_user_id : row.simple_user_id
+      const side = await requestSide(supabase, caller, booking?.schedule_id ?? row.schedule_id, studentId)
+      if (!side) return forbidden()
+      if (side === 'student' && row.requested_by !== 'student') return forbidden()
       const { error } = await supabase.from('reschedule_requests').delete().eq('id', requestId).eq('status', 'pending')
       if (error) return json({ error: error.message }, 500)
       return json({ ok: true })
@@ -514,50 +550,41 @@ Deno.serve(async (req) => {
       const { data: request } = await supabase.from('reschedule_requests').select('*').eq('id', requestId).maybeSingle()
       if (!request) return json({ error: 'Not found' }, 404)
 
-      const isStudent = caller.kind === 'user' && caller.role !== 'teacher'
-      if (isStudent) {
-        if (request.simple_user_id !== caller.userId) return forbidden()
-      } else if (request.product_id && !(await assertCanManageProduct(supabase, caller, request.product_id))) {
-        return forbidden()
-      }
+      const booking = await loadBooking(supabase, request.booking_id)
+      if (!booking?.time_slot) return json({ error: 'Not found' }, 404)
+      const studentId = booking.buyer_profile_id || booking.simple_user_id
+      const side = await requestSide(supabase, caller, booking.schedule_id, studentId)
+      if (!side) return forbidden()
+      if ((side === 'student') === (request.requested_by === 'student')) return forbidden()
 
-      const { error: updateError } = await supabase
+      const { data: approved, error: updateError } = await supabase
         .from('reschedule_requests')
         .update({ status: 'approved', responded_at: new Date().toISOString() })
         .eq('id', requestId)
+        .eq('status', 'pending')
+        .select('id')
       if (updateError) return json({ error: updateError.message }, 500)
+      if (!approved?.length) return json({ error: 'Already answered' }, 409)
 
-      const { data: booking } = await supabase
-        .from('simple_bookings')
-        .select('time_slot_id')
-        .eq('id', request.booking_id)
-        .maybeSingle()
+      const { error: slotError } = await supabase
+        .from('time_slots')
+        .update({
+          date: request.new_date,
+          start_time: request.new_time,
+          end_time: slotEndFromDuration(booking.time_slot.start_time, booking.time_slot.end_time, request.new_time),
+        })
+        .eq('id', booking.time_slot.id)
+      if (slotError) return json({ error: slotError.message }, 500)
 
-      if (booking?.time_slot_id) {
-        const { data: currentSlot } = await supabase
-          .from('time_slots')
-          .select('start_time, end_time')
-          .eq('id', booking.time_slot_id)
-          .maybeSingle()
-        let newEndTime = request.new_time
-        if (currentSlot) {
-          newEndTime = slotEndFromDuration(currentSlot.start_time, currentSlot.end_time, request.new_time)
-        }
-        await supabase
-          .from('time_slots')
-          .update({ date: request.new_date, start_time: request.new_time, end_time: newEndTime })
-          .eq('id', booking.time_slot_id)
-      }
-
-      if (!isStudent) {
+      if (side === 'teacher') {
         await supabase.from('booking_reschedules').insert({
-          booking_id: request.booking_id,
-          simple_user_id: request.simple_user_id,
-          schedule_id: request.schedule_id,
-          product_id: request.product_id,
-          product_title: request.product_title,
-          old_date: request.old_date,
-          old_time: request.old_time,
+          booking_id: booking.id,
+          simple_user_id: studentId,
+          schedule_id: booking.schedule_id,
+          product_id: booking.schedule?.product_id,
+          product_title: booking.schedule?.product?.title || '',
+          old_date: booking.time_slot.date,
+          old_time: booking.time_slot.start_time,
           new_date: request.new_date,
           new_time: request.new_time,
           rescheduled_by: caller.kind === 'creator' ? 'creator' : 'teacher',
@@ -572,13 +599,13 @@ Deno.serve(async (req) => {
       if (!requestId) return json({ error: 'Missing requestId' }, 400)
       const { data: request } = await supabase.from('reschedule_requests').select('*').eq('id', requestId).maybeSingle()
       if (!request) return json({ error: 'Not found' }, 404)
-      const isStudent = caller.kind === 'user' && caller.role !== 'teacher'
-      if (isStudent) {
-        if (request.simple_user_id !== caller.userId) return forbidden()
-      } else if (request.product_id && !(await assertCanManageProduct(supabase, caller, request.product_id))) {
-        return forbidden()
-      }
-      const { error } = await supabase
+      const booking = await loadBooking(supabase, request.booking_id)
+      if (!booking?.time_slot) return json({ error: 'Not found' }, 404)
+      const studentId = booking.buyer_profile_id || booking.simple_user_id
+      const side = await requestSide(supabase, caller, booking.schedule_id, studentId)
+      if (!side) return forbidden()
+      if ((side === 'student') === (request.requested_by === 'student')) return forbidden()
+      const { data: rejected, error } = await supabase
         .from('reschedule_requests')
         .update({
           status: 'rejected',
@@ -586,58 +613,58 @@ Deno.serve(async (req) => {
           responded_at: new Date().toISOString(),
         })
         .eq('id', requestId)
+        .eq('status', 'pending')
+        .select('id')
       if (error) return json({ error: error.message }, 500)
+      if (!rejected?.length) return json({ error: 'Already answered' }, 409)
       return json({ ok: true })
     }
 
     if (action === 'reschedule_slot') {
       const slotId = String(body.slotId || '')
-      const scheduleId = String(body.scheduleId || '')
-      if (!slotId || !scheduleId) return json({ error: 'Bad input' }, 400)
-      const productId = await productIdForSchedule(supabase, scheduleId)
-      if (!productId || !(await assertCanManageProduct(supabase, caller, productId))) return forbidden()
+      const newDate = String(body.newDate || '')
+      const newStart = String(body.newStartTime || '')
+      const newEnd = String(body.newEndTime || '')
+      if (!slotId || !DATE_RE.test(newDate) || !TIME_RE.test(newStart) || !TIME_RE.test(newEnd)) {
+        return json({ error: 'Bad input' }, 400)
+      }
 
       const { data: slot } = await supabase
         .from('time_slots')
-        .select('date, start_time, end_time, schedule_id')
+        .select('date, start_time, schedule_id, schedule:schedules(product_id, product:products(title))')
         .eq('id', slotId)
         .maybeSingle()
       if (!slot) return json({ error: 'Slot not found' }, 404)
+      if (!(await canManageSchedule(supabase, caller, slot.schedule_id))) return forbidden()
 
       const { error: updateError } = await supabase
         .from('time_slots')
-        .update({ date: body.newDate, start_time: body.newStartTime, end_time: body.newEndTime })
+        .update({ date: newDate, start_time: newStart, end_time: newEnd })
         .eq('id', slotId)
       if (updateError) return json({ error: updateError.message }, 500)
 
       const { data: bookings } = await supabase
         .from('simple_bookings')
-        .select('id, simple_user_id, schedule_id')
+        .select('id, simple_user_id, buyer_profile_id')
         .eq('time_slot_id', slotId)
         .eq('status', 'confirmed')
       if (!bookings?.length) return json({ ok: true })
 
-      const { data: schedule } = await supabase
-        .from('schedules')
-        .select('id, product_id, product:products(id, title)')
-        .eq('id', scheduleId)
-        .single()
-      const productTitle = (schedule as { product?: { title?: string } } | null)?.product?.title || ''
-      const rescheduledBy = caller.kind === 'creator' ? 'creator' : 'teacher'
+      const schedule = slot.schedule as unknown as BookingDetails['schedule']
       for (const booking of bookings) {
         await supabase.from('booking_reschedules').insert({
           booking_id: booking.id,
-          simple_user_id: booking.simple_user_id,
-          schedule_id: scheduleId,
-          product_id: productId,
-          product_title: productTitle,
+          simple_user_id: booking.buyer_profile_id || booking.simple_user_id,
+          schedule_id: slot.schedule_id,
+          product_id: schedule?.product_id,
+          product_title: schedule?.product?.title || '',
           old_date: slot.date,
           old_time: slot.start_time,
-          new_date: body.newDate,
-          new_time: body.newStartTime,
-          rescheduled_by: rescheduledBy,
-          reasons: body.reasons || [],
-          comment: body.comment || null,
+          new_date: newDate,
+          new_time: newStart,
+          rescheduled_by: caller.kind === 'creator' ? 'creator' : 'teacher',
+          reasons: Array.isArray(body.reasons) ? body.reasons : [],
+          comment: typeof body.comment === 'string' ? body.comment : null,
         })
       }
       return json({ ok: true })
@@ -795,6 +822,11 @@ Deno.serve(async (req) => {
         .eq('rescheduled_by', 'student')
       const scheduleIds = Array.isArray(body.scheduleIds) ? body.scheduleIds.filter((x: unknown) => typeof x === 'string') : []
       if (scheduleIds.length) q = q.in('schedule_id', scheduleIds)
+      if (caller.kind === 'user') {
+        const { data: rows } = await supabase.from('schedules').select('id').in('product_id', productIds)
+        const own = await manageableScheduleIds(supabase, caller, (rows ?? []).map((r: { id: string }) => r.id))
+        q = q.in('schedule_id', own)
+      }
       const { data } = await q.order('created_at', { ascending: false }).limit(100)
       const userIds = [...new Set((data ?? []).map((r: { simple_user_id: string | null }) => r.simple_user_id).filter(Boolean))] as string[]
       const { data: profiles } = userIds.length

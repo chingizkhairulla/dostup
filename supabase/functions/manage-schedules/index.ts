@@ -3,20 +3,49 @@ import { isAllowedLink } from '../_shared/links.ts'
 import {
   assertCanManageProduct,
   creatorProductIds,
-  productIdForSchedule,
   resolveCaller,
   serviceClient,
   unauthorized,
   forbidden,
 } from '../_shared/session.ts'
+import { canManageSchedule, manageableScheduleIds, pickFields } from '../_shared/scheduleAccess.ts'
 import { buyerScheduleScope, buyerUsableScheduleIds } from '../_shared/subscription.ts'
-import { escapeIlike } from '../_shared/profiles.ts'
 
-async function ownsSchedule(supabase: ReturnType<typeof serviceClient>, caller: Awaited<ReturnType<typeof resolveCaller>>, scheduleId: string) {
-  if (!caller) return false
-  const productId = await productIdForSchedule(supabase, scheduleId)
-  if (!productId) return false
-  return assertCanManageProduct(supabase, caller, productId)
+type Supabase = ReturnType<typeof serviceClient>
+type Student = { id: string; name: string; phone: string | null }
+type StudentRef = { simple_user_id: string | null; buyer_profile_id: string | null }
+
+const SCHEDULE_FIELDS = ['title', 'event_type', 'max_participants'] as const
+const SLOT_FIELDS = [
+  'date',
+  'start_time',
+  'end_time',
+  'is_available',
+  'max_participants',
+  'title',
+  'description',
+  'image_url',
+  'location',
+  'lesson_link',
+] as const
+
+const studentOf = (booking: StudentRef) => booking.buyer_profile_id || booking.simple_user_id
+
+async function loadStudents(supabase: Supabase, bookings: StudentRef[]): Promise<Map<string, Student>> {
+  const legacyIds = [...new Set(bookings.map((b) => b.simple_user_id).filter(Boolean))] as string[]
+  const profileIds = [...new Set(bookings.map((b) => b.buyer_profile_id).filter(Boolean))] as string[]
+  const { data: users } = legacyIds.length
+    ? await supabase.from('simple_users').select('id, name, phone').in('id', legacyIds)
+    : { data: [] as Student[] }
+  const { data: profiles } = profileIds.length
+    ? await supabase.from('profiles').select('id, display_name').in('id', profileIds)
+    : { data: [] as { id: string; display_name: string | null }[] }
+  const students = new Map<string, Student>()
+  for (const user of users ?? []) students.set(user.id, { id: user.id, name: user.name, phone: user.phone })
+  for (const profile of profiles ?? []) {
+    students.set(profile.id, { id: profile.id, name: profile.display_name || '', phone: null })
+  }
+  return students
 }
 
 Deno.serve(async (req) => {
@@ -35,7 +64,7 @@ Deno.serve(async (req) => {
         const { data } = await supabase
           .from('product_teachers')
           .select('product_id')
-          .ilike('teacher_name', escapeIlike(caller.name))
+          .eq('profile_id', caller.userId)
         return (data ?? []).map((r: { product_id: string }) => r.product_id)
       }
       return []
@@ -109,7 +138,7 @@ Deno.serve(async (req) => {
       const scheduleIds = Array.isArray(body.scheduleIds) ? body.scheduleIds.filter((x: unknown) => typeof x === 'string') : []
       if (!scheduleIds.length) return json({ slots: [] })
       for (const sid of scheduleIds) {
-        if (!(await ownsSchedule(supabase, caller, sid))) return forbidden()
+        if (!(await canManageSchedule(supabase, caller, sid))) return forbidden()
       }
       let q = supabase.from('time_slots').select('*').in('schedule_id', scheduleIds)
       if (body.fromDate) q = q.gte('date', body.fromDate)
@@ -122,7 +151,7 @@ Deno.serve(async (req) => {
     if (action === 'list_slot_dates') {
       const scheduleId = String(body.scheduleId || '')
       if (!scheduleId) return json({ dates: [] })
-      if (!(await ownsSchedule(supabase, caller, scheduleId))) return forbidden()
+      if (!(await canManageSchedule(supabase, caller, scheduleId))) return forbidden()
       const { data } = await supabase.from('time_slots').select('date').eq('schedule_id', scheduleId).order('date')
       const dates = [...new Set((data ?? []).map((s: { date: string }) => s.date))]
       return json({ dates })
@@ -131,31 +160,31 @@ Deno.serve(async (req) => {
     if (action === 'list_bookings_for_slots') {
       const slotIds = Array.isArray(body.slotIds) ? body.slotIds.filter((x: unknown) => typeof x === 'string') : []
       if (!slotIds.length) return json({ bookings: [] })
+      const { data: slotRows } = await supabase.from('time_slots').select('id, schedule_id').in('id', slotIds)
+      const slots = (slotRows ?? []) as { id: string; schedule_id: string }[]
+      const scheduleIds = [...new Set(slots.map((slot) => slot.schedule_id))]
+      const managed = new Set(await manageableScheduleIds(supabase, caller, scheduleIds))
+      const usable = new Set(caller.kind === 'user' ? await buyerUsableScheduleIds(supabase, caller.userId, scheduleIds) : [])
+      const visibleSlotIds = slots
+        .filter((slot) => managed.has(slot.schedule_id) || usable.has(slot.schedule_id))
+        .map((slot) => slot.id)
+      if (!visibleSlotIds.length) return json({ bookings: [] })
       const { data, error } = await supabase
         .from('simple_bookings')
-        .select('id, time_slot_id, simple_user_id, buyer_profile_id, schedule_id, status')
-        .in('time_slot_id', slotIds)
+        .select('id, time_slot_id, simple_user_id, buyer_profile_id, schedule_id, status, created_at')
+        .in('time_slot_id', visibleSlotIds)
       if (error) return json({ error: error.message }, 500)
-      type Row = { simple_user_id: string | null; buyer_profile_id: string | null }
-      // Newer bookings keep the student in buyer_profile_id (a profile), older ones in simple_user_id.
-      const studentOf = (b: Row) => b.buyer_profile_id || b.simple_user_id
-      const legacyIds = [...new Set((data ?? []).map((b: Row) => b.simple_user_id).filter(Boolean))] as string[]
-      const profileIds = [...new Set((data ?? []).map((b: Row) => b.buyer_profile_id).filter(Boolean))] as string[]
-      const { data: users } = legacyIds.length
-        ? await supabase.from('simple_users').select('id, name, phone').in('id', legacyIds)
-        : { data: [] as { id: string; name: string; phone: string | null }[] }
-      const { data: profiles } = profileIds.length
-        ? await supabase.from('profiles').select('id, display_name').in('id', profileIds)
-        : { data: [] as { id: string; display_name: string | null }[] }
-      const userMap = new Map<string, { name: string; phone: string | null }>()
-      for (const u of users ?? []) userMap.set(u.id, { name: u.name, phone: u.phone })
-      for (const p of profiles ?? []) userMap.set(p.id, { name: p.display_name || '', phone: null })
+      type Row = StudentRef & { schedule_id: string }
+      const bookings = (data ?? []) as Row[]
+      const canSeeStudent = (b: Row) =>
+        managed.has(b.schedule_id) || (caller.kind === 'user' && studentOf(b) === caller.userId)
+      const students = await loadStudents(supabase, bookings.filter(canSeeStudent))
       return json({
-        bookings: (data ?? []).map((b: Row & Record<string, unknown>) => ({
-          ...b,
-          simple_user_id: studentOf(b),
-          user: (b.buyer_profile_id && userMap.get(b.buyer_profile_id)) || (b.simple_user_id && userMap.get(b.simple_user_id)) || null,
-        })),
+        bookings: bookings.map((b) => {
+          if (!canSeeStudent(b)) return { ...b, simple_user_id: null, buyer_profile_id: null, user: null }
+          const studentId = studentOf(b)
+          return { ...b, simple_user_id: studentId, user: (studentId && students.get(studentId)) || null }
+        }),
       })
     }
 
@@ -167,7 +196,7 @@ Deno.serve(async (req) => {
         .select('id, booking_id, new_date, new_time, status')
         .in('product_id', ids)
         .eq('status', 'pending')
-      if (caller.kind === 'user') q = q.eq('requested_by', 'teacher')
+      if (caller.kind === 'user') q = q.eq('requested_by', 'teacher').eq('teacher_id', caller.userId)
       else q = q.eq('requested_by', 'creator')
       const { data, error } = await q
       if (error) return json({ error: error.message }, 500)
@@ -193,12 +222,10 @@ Deno.serve(async (req) => {
 
     if (action === 'update_schedule') {
       const id = String(body.id || '')
-      const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : {}
+      const updates = pickFields(body.updates ?? {}, SCHEDULE_FIELDS)
       if (!id) return json({ error: 'Missing id' }, 400)
-      if (!(await ownsSchedule(supabase, caller, id))) return forbidden()
-      delete updates.id
-      delete updates.product_id
-      delete updates.teacher_id
+      if (!Object.keys(updates).length) return json({ error: 'Bad input' }, 400)
+      if (!(await canManageSchedule(supabase, caller, id))) return forbidden()
       const { data, error } = await supabase.from('schedules').update(updates).eq('id', id).select().single()
       if (error) return json({ error: error.message }, 500)
       return json({ schedule: data })
@@ -207,7 +234,7 @@ Deno.serve(async (req) => {
     if (action === 'delete_schedule') {
       const id = String(body.id || '')
       if (!id) return json({ error: 'Missing id' }, 400)
-      if (!(await ownsSchedule(supabase, caller, id))) return forbidden()
+      if (!(await canManageSchedule(supabase, caller, id))) return forbidden()
       const { error } = await supabase.from('schedules').delete().eq('id', id)
       if (error) return json({ error: error.message }, 500)
       return json({ ok: true })
@@ -217,7 +244,8 @@ Deno.serve(async (req) => {
       const slots = Array.isArray(body.slots) ? body.slots : []
       if (!slots.length) return json({ error: 'No slots' }, 400)
       const scheduleId = String(slots[0].schedule_id || body.scheduleId || '')
-      if (!(await ownsSchedule(supabase, caller, scheduleId))) return forbidden()
+      if (slots.some((s: any) => s.schedule_id && s.schedule_id !== scheduleId)) return json({ error: 'Bad input' }, 400)
+      if (!(await canManageSchedule(supabase, caller, scheduleId))) return forbidden()
 
       // Deduplicate: avoid creating slots that already exist for this schedule on the same date and start_time
       const dates = Array.from(new Set(slots.map((s: any) => String(s.date))))
@@ -229,7 +257,9 @@ Deno.serve(async (req) => {
 
       const existingSet = new Set((existingSlots || []).map((s: any) => `${s.date}_${String(s.start_time).slice(0, 5)}`))
       if (!slots.every((s: any) => isAllowedLink(s.lesson_link))) return json({ error: 'Invalid link' }, 400)
-      const newSlots = slots.filter((s: any) => !existingSet.has(`${s.date}_${String(s.start_time).slice(0, 5)}`))
+      const newSlots = slots
+        .filter((s: any) => !existingSet.has(`${s.date}_${String(s.start_time).slice(0, 5)}`))
+        .map((s: any) => ({ ...pickFields(s, SLOT_FIELDS), schedule_id: scheduleId }))
 
       if (newSlots.length === 0) {
         return json({ slots: [], count: 0 })
@@ -245,7 +275,7 @@ Deno.serve(async (req) => {
       if (!slotId) return json({ error: 'Missing slotId' }, 400)
       const { data: slot } = await supabase.from('time_slots').select('schedule_id').eq('id', slotId).maybeSingle()
       if (!slot) return json({ error: 'Not found' }, 404)
-      if (!(await ownsSchedule(supabase, caller, slot.schedule_id))) return forbidden()
+      if (!(await canManageSchedule(supabase, caller, slot.schedule_id))) return forbidden()
       const { error } = await supabase.from('time_slots').delete().eq('id', slotId)
       if (error) return json({ error: error.message }, 500)
       return json({ ok: true })
@@ -254,7 +284,7 @@ Deno.serve(async (req) => {
     if (action === 'delete_slots') {
       const scheduleId = String(body.scheduleId || '')
       if (!scheduleId) return json({ error: 'Missing scheduleId' }, 400)
-      if (!(await ownsSchedule(supabase, caller, scheduleId))) return forbidden()
+      if (!(await canManageSchedule(supabase, caller, scheduleId))) return forbidden()
       let q = supabase.from('time_slots').delete().eq('schedule_id', scheduleId)
       if (body.dates !== 'all' && Array.isArray(body.dates)) q = q.in('date', body.dates)
       const { error } = await q
@@ -273,11 +303,11 @@ Deno.serve(async (req) => {
         .eq('id', slotId)
         .maybeSingle()
       if (!slotData) return json({ error: 'Not found' }, 404)
-      if (!(await ownsSchedule(supabase, caller, slotData.schedule_id))) return forbidden()
+      if (!(await canManageSchedule(supabase, caller, slotData.schedule_id))) return forbidden()
 
       const { data: slotBookings } = await supabase
         .from('simple_bookings')
-        .select('id, simple_user_id')
+        .select('id, simple_user_id, buyer_profile_id')
         .eq('time_slot_id', slotId)
 
       if (slotBookings?.length) {
@@ -286,20 +316,20 @@ Deno.serve(async (req) => {
           .select('id, title, product_id, product:products(title)')
           .eq('id', slotData.schedule_id)
           .single()
-        const userIds = slotBookings.map((b: { simple_user_id: string }) => b.simple_user_id)
-        const { data: usersData } = await supabase.from('simple_users').select('id, name, phone').in('id', userIds)
+        const students = await loadStudents(supabase, slotBookings)
         const cancelledBy = caller.kind === 'creator' ? 'creator' : 'teacher'
-        const cancellationRecords = slotBookings.map((b: { id: string; simple_user_id: string }) => {
-          const u = usersData?.find((x: { id: string }) => x.id === b.simple_user_id)
+        const cancellationRecords = slotBookings.map((b: StudentRef & { id: string }) => {
+          const studentId = studentOf(b)
+          const student = studentId ? students.get(studentId) : null
           return {
             booking_id: b.id,
             product_id: scheduleData?.product_id || '',
             product_title: (scheduleData?.product as { title?: string } | null)?.title || '',
             schedule_id: scheduleData?.id || null,
             schedule_title: scheduleData?.title || null,
-            simple_user_id: b.simple_user_id,
-            user_name: u?.name || '—',
-            user_phone: u?.phone || null,
+            simple_user_id: studentId,
+            user_name: student?.name || '—',
+            user_phone: student?.phone || null,
             slot_date: slotData.date,
             slot_time: slotData.start_time,
             cancelled_by: cancelledBy,
@@ -320,11 +350,12 @@ Deno.serve(async (req) => {
 
     if (action === 'update_slot') {
       const slotId = String(body.slotId || '')
-      const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : {}
+      const updates = pickFields(body.updates ?? {}, SLOT_FIELDS)
       if (!slotId) return json({ error: 'Missing slotId' }, 400)
+      if (!Object.keys(updates).length) return json({ error: 'Bad input' }, 400)
       const { data: slot } = await supabase.from('time_slots').select('schedule_id').eq('id', slotId).maybeSingle()
       if (!slot) return json({ error: 'Not found' }, 404)
-      if (!(await ownsSchedule(supabase, caller, slot.schedule_id))) return forbidden()
+      if (!(await canManageSchedule(supabase, caller, slot.schedule_id))) return forbidden()
       if (!isAllowedLink(updates.lesson_link)) return json({ error: 'Invalid link' }, 400)
       const { error } = await supabase.from('time_slots').update(updates).eq('id', slotId)
       if (error) return json({ error: error.message }, 500)
@@ -336,7 +367,7 @@ Deno.serve(async (req) => {
       const link = typeof body.link === 'string' ? body.link : null
       if (!isAllowedLink(link)) return json({ error: 'Invalid link' }, 400)
       if (!scheduleId) return json({ error: 'Missing scheduleId' }, 400)
-      if (!(await ownsSchedule(supabase, caller, scheduleId))) return forbidden()
+      if (!(await canManageSchedule(supabase, caller, scheduleId))) return forbidden()
       let q = supabase.from('time_slots').update({ lesson_link: link }).eq('schedule_id', scheduleId)
       if (body.dates !== 'all' && Array.isArray(body.dates)) q = q.in('date', body.dates)
       const { error } = await q
@@ -441,6 +472,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'create_google_meet_link') {
+      if (caller.kind === 'user' && caller.role !== 'teacher') return forbidden()
       const clientId = Deno.env.get('GOOGLE_CLIENT_ID')
       const clientSecret = Deno.env.get('GOOGLE_CLIENT_SECRET')
       if (!clientId || !clientSecret) {
@@ -518,8 +550,7 @@ Deno.serve(async (req) => {
       const redirectUri = 'https://trydostup.online/auth/google/meet-callback'
       const scope = 'https://www.googleapis.com/auth/calendar.events'
       const callerId = caller.kind === 'creator' ? caller.accountId : caller.userId
-      const tokenVal = String(body.token || body.sessionToken || '')
-      const state = btoa(JSON.stringify({ userId: callerId, token: tokenVal }))
+      const state = btoa(JSON.stringify({ userId: callerId }))
       const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scope)}&access_type=offline&prompt=consent&state=${encodeURIComponent(state)}`
       return json({ url })
     }
@@ -535,7 +566,8 @@ Deno.serve(async (req) => {
       } catch {
         return json({ error: 'Invalid state' }, 400)
       }
-      if (!userId) return json({ error: 'Missing userId in state' }, 400)
+      const callerId = caller.kind === 'creator' ? caller.accountId : caller.userId
+      if (userId !== callerId) return forbidden()
       const clientId = Deno.env.get('GOOGLE_CLIENT_ID')
       const clientSecret = Deno.env.get('GOOGLE_CLIENT_SECRET')
       const redirectUri = 'https://trydostup.online/auth/google/meet-callback'

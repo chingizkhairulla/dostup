@@ -53,6 +53,9 @@ verify_jwt = false
 [functions.send-push-notification]
 verify_jwt = false
 
+[functions.remind-pending-purchases]
+verify_jwt = false
+
 [functions.send-reminders]
 verify_jwt = false
 

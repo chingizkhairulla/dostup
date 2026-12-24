@@ -56,10 +56,8 @@ export function sessionCreatorName(
   return login
 }
 
-export function parseOnboardingAuthUserId(creatorName: string | null | undefined): string | null {
-  if (typeof creatorName !== 'string' || !creatorName.startsWith('onboarding:')) return null
-  const id = creatorName.slice('onboarding:'.length).trim()
-  return id.length > 0 ? id : null
+export function onboardingAuthUserId(session: { profile_id: string | null; auth_user_id: string | null }): string | null {
+  return session.profile_id ? null : session.auth_user_id
 }
 
 export type CreatorSessionRow = {
@@ -71,31 +69,26 @@ export type CreatorSessionRow = {
 export async function resolveSessionProfileId(
   supabase: SupabaseClient,
   session: CreatorSessionRow,
-  hintProfileId?: string | null,
 ): Promise<string | null> {
-  let profileId = session.profile_id || hintProfileId?.trim() || null
+  let profileId = session.profile_id
 
-  if (!profileId) {
-    if (typeof session.creator_name === 'string' && session.creator_name.startsWith('buyer:')) {
-      profileId = session.creator_name.slice(6) || null
-    } else if (session.creator_name) {
-      const { data: acc } = await supabase
-        .from('creator_accounts')
-        .select('profile_id, auth_user_id, display_name, account_type')
-        .ilike('login', escapeIlike(session.creator_name))
-        .maybeSingle()
-      if (acc?.profile_id) {
-        profileId = acc.profile_id
-      } else if (acc?.auth_user_id) {
-        const type = profileTypeForAccount(acc.account_type)
-        const p = await findOrCreateProfile(
-          supabase,
-          acc.auth_user_id,
-          type,
-          acc.display_name || session.creator_name,
-        )
-        if (p) profileId = p.id
-      }
+  if (!profileId && session.creator_name) {
+    const { data: acc } = await supabase
+      .from('creator_accounts')
+      .select('profile_id, auth_user_id, display_name, account_type')
+      .ilike('login', escapeIlike(session.creator_name))
+      .maybeSingle()
+    if (acc?.profile_id) {
+      profileId = acc.profile_id
+    } else if (acc?.auth_user_id) {
+      const type = profileTypeForAccount(acc.account_type)
+      const p = await findOrCreateProfile(
+        supabase,
+        acc.auth_user_id,
+        type,
+        acc.display_name || session.creator_name,
+      )
+      if (p) profileId = p.id
     }
   }
 
@@ -128,6 +121,7 @@ export async function issueOnboardingSession(
     creator_name: creatorName,
     expires_at: expiresAt.toISOString(),
     profile_id: null,
+    auth_user_id: authUserId,
   })
 
   if (insertError) {
@@ -218,18 +212,32 @@ function loginBaseFromEmail(email: string): string {
   return (cleaned || 'creator').slice(0, 80)
 }
 
+const LOGIN_PATTERN = /^[a-z0-9._-]{2,80}$/i
+
+export function parseLogin(raw: unknown): string | null {
+  const login = typeof raw === 'string' ? raw.trim() : ''
+  return LOGIN_PATTERN.test(login) ? login : null
+}
+
+export async function isLoginTaken(supabase: SupabaseClient, login: string): Promise<boolean> {
+  const results = await Promise.all([
+    supabase.from('creator_accounts').select('id').ilike('login', escapeIlike(login)).limit(1),
+    supabase.from('products').select('id').ilike('creator_id', escapeIlike(login)).limit(1),
+    supabase.from('support_threads').select('id').eq('user_type', 'creator').ilike('user_ref', escapeIlike(login)).limit(1),
+  ])
+  return results.some(({ data, error }) => {
+    if (error) throw error
+    return data.length > 0
+  })
+}
+
 export async function uniqueLogin(
   supabase: SupabaseClient,
   base: string,
 ): Promise<string> {
   let candidate = base
   for (let n = 2; n < 1000; n++) {
-    const { data } = await supabase
-      .from('creator_accounts')
-      .select('id')
-      .ilike('login', escapeIlike(candidate))
-      .maybeSingle()
-    if (!data) return candidate
+    if (!(await isLoginTaken(supabase, candidate))) return candidate
     candidate = `${base}${n}`
   }
   return `${base}${Date.now()}`

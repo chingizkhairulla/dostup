@@ -6,7 +6,6 @@ import {
   creatorOwnsProduct,
   creatorProductIds,
   resolveCaller,
-  resolveUser,
   serviceClient,
   unauthorized,
   forbidden,
@@ -16,7 +15,6 @@ import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subsc
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
-import { escapeIlike } from '../_shared/profiles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -44,7 +42,7 @@ Deno.serve(async (req) => {
           .from('product_teachers')
           .select('*, product:products!inner(*)')
           .is('product.archived_at', null)
-          .ilike('teacher_name', escapeIlike(caller.name))
+          .eq('profile_id', caller.userId)
         return json({ products: (rows ?? []).map((r: { product: unknown }) => r.product).filter(Boolean) })
       }
       return forbidden()
@@ -328,7 +326,7 @@ Deno.serve(async (req) => {
       }
       const { data, error } = await supabase
         .from('product_teachers')
-        .select('*')
+        .select('id, product_id, teacher_name, created_at')
         .eq('product_id', productId)
         .order('created_at')
       if (error) return json({ error: error.message }, 500)
@@ -544,6 +542,7 @@ Deno.serve(async (req) => {
             .eq('status', 'pending')
           if (error) return json({ error: error.message }, 500)
         }
+        await supabase.from('simple_purchases').update({ seller_notified_at: null }).eq('id', purchaseId)
         return json({ ok: true })
       }
 
@@ -662,11 +661,16 @@ Deno.serve(async (req) => {
     if (action === 'list_users_by_ids') {
       const ids = Array.isArray(body.ids) ? body.ids.filter((x: unknown) => typeof x === 'string') : []
       if (!ids.length) return json({ users: [] })
-      if (caller.kind === 'user' && caller.role !== 'teacher') {
-        const self = await resolveUser(supabase, String(body.sessionToken || ''))
-        if (!self) return unauthorized()
-      }
-      const { data } = await supabase.from('simple_users').select('id, name, phone').in('id', ids)
+      if (caller.kind !== 'creator') return forbidden()
+      const productIds = await creatorProductIds(supabase, caller.accountId)
+      const { data: schedules } = await supabase
+        .from('schedules')
+        .select('teacher_id')
+        .in('product_id', productIds)
+        .in('teacher_id', ids)
+      const teacherIds = [...new Set((schedules ?? []).map((s: { teacher_id: string }) => s.teacher_id))]
+      if (!teacherIds.length) return json({ users: [] })
+      const { data } = await supabase.from('simple_users').select('id, name, phone').in('id', teacherIds)
       return json({ users: data ?? [] })
     }
 

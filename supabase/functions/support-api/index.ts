@@ -1,8 +1,8 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { resolveUser } from '../_shared/session.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { ATTACHMENT_LABEL, sanitizeChatAttachments, withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { findSupportThread, openSupportThread, resolveSupportUser } from '../_shared/supportThread.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,7 +36,7 @@ async function notifyModerators(title: string, bodyText: string, data?: Record<s
   }
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   try {
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, getServiceKey())
@@ -100,35 +100,29 @@ serve(async (req) => {
 
     // Handle new topic suggestion notification
     if (action === 'notify_new_topic') {
-      const { topic_name, creator_name } = body as any
-      if (!topic_name) return json({ error: 'topic_name required' }, 400)
-      const who = creator_name ? ` от ${creator_name}` : ''
+      const author = await resolveSupportUser(supabase, body)
+      if (author?.userType !== 'creator') return json({ error: 'Unauthorized' }, 401)
+      const topic = typeof body.topic_name === 'string' ? body.topic_name.trim().slice(0, 100) : ''
+      if (!topic) return json({ error: 'topic_name required' }, 400)
       await notifyModerators(
         'Предложена новая тема',
-        `Тема: «${topic_name}»${who}`,
-        { type: 'moderator_topic', title: topic_name }
+        `Тема: «${topic}» от ${author.displayName}`,
+        { type: 'moderator_topic', title: topic }
       )
       return json({ success: true })
     }
 
     // Support chat handling
-    const { user_type, user_ref, display_name } = body as any
-    if (!['creator', 'teacher', 'student'].includes(user_type)) return json({ error: 'Bad user_type' }, 400)
-    if (typeof user_ref !== 'string' || !user_ref.trim()) return json({ error: 'Bad user_ref' }, 400)
-
-    // get or create thread
-    let { data: thread } = await supabase.from('support_threads').select('*').eq('user_type', user_type).eq('user_ref', user_ref).maybeSingle()
+    const user = await resolveSupportUser(supabase, body)
+    if (!user) return json({ error: 'Unauthorized' }, 401)
 
     // Header badge: the tables are closed to the browser, so the count comes from here. No thread yet means nothing unread.
-    if (action === 'unread') return json({ success: true, unread: Number(thread?.unread_for_user ?? 0) })
-
-    if (!thread) {
-      const { data: created, error } = await supabase.from('support_threads').insert({
-        user_type, user_ref, display_name: display_name || user_ref,
-      }).select().single()
-      if (error) return json({ error: error.message }, 500)
-      thread = created
+    if (action === 'unread') {
+      const existing = await findSupportThread(supabase, user)
+      return json({ success: true, unread: Number(existing?.unread_for_user ?? 0) })
     }
+
+    const thread = await openSupportThread(supabase, user)
 
     if (action === 'get_thread') {
       const { data: rows } = await supabase.from('support_messages').select('*').eq('thread_id', thread.id).order('created_at', { ascending: true })
@@ -163,9 +157,8 @@ serve(async (req) => {
         unread_for_moderator: (thread.unread_for_moderator ?? 0) + 1,
       }).eq('id', thread.id)
 
-      const senderName = display_name || thread.display_name || user_ref || 'Пользователь'
       await notifyModerators(
-        `Новое сообщение: ${senderName}`,
+        `Новое сообщение: ${user.displayName}`,
         preview.slice(0, 120),
         {
           type: 'moderator_support',

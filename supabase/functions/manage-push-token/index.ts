@@ -1,4 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { toLanguage } from '../_shared/pushText.ts'
 import { resolveCreator, resolveUser, serviceClient } from '../_shared/session.ts'
 
 type Owner = {
@@ -82,6 +83,7 @@ Deno.serve(async (req) => {
         user_role: owner.role,
         fcm_token: fcmToken,
         device_info: str(body, 'deviceInfo').slice(0, 200) || null,
+        language: toLanguage(body.language),
         updated_at: new Date().toISOString(),
       })
       if (error) {

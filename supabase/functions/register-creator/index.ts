@@ -1,8 +1,7 @@
 import { getServiceKey } from '../_shared/keys.ts'
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { hashPassword } from '../_shared/password.ts'
-import { escapeIlike } from '../_shared/profiles.ts'
+import { isLoginTaken, parseLogin } from '../_shared/profiles.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -18,7 +17,7 @@ function normalizeRecoveryPhone(phone: unknown): string | null {
   return trimmed
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
@@ -26,7 +25,8 @@ serve(async (req) => {
   try {
     const { login, password, accountType, recoveryPhone } = await req.json()
 
-    if (typeof login !== 'string' || login.trim().length < 2 || login.length > 100) {
+    const trimmedLogin = parseLogin(login)
+    if (!trimmedLogin) {
       return new Response(JSON.stringify({ error: 'Invalid login' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       })
@@ -54,15 +54,7 @@ serve(async (req) => {
       getServiceKey()
     )
 
-    const trimmedLogin = login.trim()
-
-    const { data: existing } = await supabase
-      .from('creator_accounts')
-      .select('id')
-      .ilike('login', escapeIlike(trimmedLogin))
-      .maybeSingle()
-
-    if (existing) {
+    if (await isLoginTaken(supabase, trimmedLogin)) {
       return new Response(JSON.stringify({ error: 'login_taken' }), {
         status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       })
