@@ -305,10 +305,10 @@ const CatalogFilterRow = ({
                   width: `${subIndicator.width}px`,
                 }}
                 className={cn(
-                  "pointer-events-none absolute bottom-1.5 top-1.5 left-0 z-0 rounded-full bg-[#FFF0E6]",
+                  "pointer-events-none absolute inset-y-0 left-0 z-0 rounded-full bg-[#FFF0E6] will-change-[transform,width]",
                   subIndicator.animate
-                    ? "transition-[transform,width,opacity] duration-200 ease-out"
-                    : "transition-opacity duration-150 ease-out",
+                    ? "transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    : "transition-opacity duration-200 ease-out",
                   subIndicator.visible ? "opacity-100" : "opacity-0",
                 )}
               />
