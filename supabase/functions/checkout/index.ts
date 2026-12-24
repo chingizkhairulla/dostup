@@ -149,7 +149,7 @@ serve(async (req) => {
       const { data: subCategory } = await supabase
         .from('categories')
         .select('id')
-        .eq('slug', 'subscriptions')
+        .eq('slug', 'memberships')
         .maybeSingle()
       type ProductRow = PeriodProduct & {
         id: string
