@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { escapeIlike } from '../_shared/profiles.ts'
 import { presignPut } from '../_shared/s3.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -15,7 +16,7 @@ function json(data: unknown, status = 200) {
   })
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
@@ -79,11 +80,11 @@ Deno.serve(async (req) => {
       return json({ error: 'Unauthorized - invalid session' }, 401)
     }
 
-    let account: { id: string; login: string } | null = null
+    let account: { id: string; login: string; is_blocked: boolean | null } | null = null
     if (session.profile_id) {
       const { data: acc } = await supabase
         .from('creator_accounts')
-        .select('id, login')
+        .select('id, login, is_blocked')
         .eq('profile_id', session.profile_id)
         .maybeSingle()
       if (acc) account = acc
@@ -91,7 +92,7 @@ Deno.serve(async (req) => {
     if (!account && session.creator_name) {
       const { data: acc } = await supabase
         .from('creator_accounts')
-        .select('id, login')
+        .select('id, login, is_blocked')
         .ilike('login', escapeIlike(session.creator_name))
         .maybeSingle()
       if (acc) account = acc
@@ -100,6 +101,7 @@ Deno.serve(async (req) => {
     if (!account) {
       return json({ error: 'Unauthorized - creator account not found' }, 403)
     }
+    if (account.is_blocked) return json({ error: 'Account blocked' }, 401)
 
     if (productId) {
       const { data: product } = await supabase

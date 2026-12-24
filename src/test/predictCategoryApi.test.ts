@@ -49,6 +49,16 @@ describe("predict-category api", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("passes the session cookie on", async () => {
+    fetchMock.mockResolvedValueOnce(reply({ valid: false }));
+    const signedIn = request({ token: "t", title: "IELTS" });
+    signedIn.headers.set("cookie", "session=1");
+
+    await handler(signedIn);
+
+    expect(fetchMock.mock.calls[0][1].headers.Cookie).toBe("session=1");
+  });
+
   it("returns the prediction for a seller", async () => {
     const prediction = { categorySlug: "materials", subcategorySlug: null, topic: null };
     fetchMock

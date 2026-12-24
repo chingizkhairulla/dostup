@@ -174,7 +174,7 @@ export function paymentDecision(s: BuyerProductState): { ok: true } | { ok: fals
 export function trialDecision(s: BuyerProductState): { ok: true } | { ok: false; code: string; error: string } {
   if (!s.trialMode) return { ok: false, code: 'no_trial', error: 'Пробный доступ недоступен' }
   if (s.salesClosed || shutOut(s)) return { ok: false, code: 'no_seats', error: 'Мест нет' }
-  if (s.trial !== 'none' || s.paidActive || s.paidBefore) {
+  if (s.trial !== 'none' || s.paidActive || s.paidBefore || s.revoked) {
     return { ok: false, code: 'trial_already_used', error: 'Пробный доступ уже был использован' }
   }
   if (s.seatsFull) return { ok: false, code: 'no_seats', error: 'Мест нет' }

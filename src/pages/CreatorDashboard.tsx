@@ -34,6 +34,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { setAppBadge, clearAppBadge } from "@/lib/appBadge";
 import { useAppResume } from "@/hooks/useAppResume";
+import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { readAuthEmail } from "@/lib/creatorAuth";
 import { needsDisplayNamePrompt } from "@/lib/displayName";
 import { cn } from "@/lib/utils";
@@ -170,6 +171,8 @@ const CreatorDashboard = () => {
   useRealtimeBookingNotifications(productIds, productIds.length > 0, newNotificationsCount);
   useNewBuyerAlerts(pendingPurchases, pendingFetched);
 
+  const { profileType: activeProfileType } = useSimpleAuth();
+
   // Register FCM token for push notifications
   useFCMRegistration({
     userId: creatorName || undefined,
@@ -237,7 +240,7 @@ const CreatorDashboard = () => {
     };
 
     validateSession();
-  }, [navigate]);
+  }, [navigate, activeProfileType]);
 
   if (isLoading) {
     return (
@@ -296,10 +299,7 @@ const CreatorDashboard = () => {
           )}
           {isMessages && (
             <div className="h-full animate-fade-in">
-              <CreatorMessagesTab
-                creatorName={creatorName}
-                onMobileChatOpenChange={setMobileChatOpen}
-              />
+              <CreatorMessagesTab onMobileChatOpenChange={setMobileChatOpen} />
             </div>
           )}
           {activeTab === "materials" && (

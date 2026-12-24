@@ -3,7 +3,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
 import { AutoResizeTextarea } from "@/components/ui/AutoResizeTextarea";
 
@@ -12,8 +11,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, DollarSign, Sparkles, Wand2, ArrowRight } from "lucide-react";
-import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction, suggestCustomTopicWithEmoji } from "@/lib/aiCategory";
+import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PlayCircle, DollarSign, Sparkles, ArrowRight } from "lucide-react";
+import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
 import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
 import ShareProductButton from "@/components/share/ShareProductButton";
@@ -26,6 +25,7 @@ import PaymentMethodFields from "./PaymentMethodFields";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -44,7 +44,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { useQuery } from "@tanstack/react-query";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { supabase } from "@/integrations/supabase/client";
 import { Switch } from "@/components/ui/switch";
@@ -63,36 +62,29 @@ import { EDITOR_HEADING_CLASS } from "./editorHeading";
 import EditorCloseButton, { useConfirmClose } from "./EditorCloseButton";
 import ProductVideoPlayer, { videoBlobCache } from "@/components/media/ProductVideoPlayer";
 import ProductEditorLayout from "./ProductEditorLayout";
-import ProductVisibilityMenu, { visibilityState, type VisibilityState } from "./ProductVisibilityMenu";
+import { visibilityState } from "@/lib/productVisibility";
 import { draftToPreviewProduct } from "@/lib/productDraftPreview";
 import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
-import { parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
+import { isWelcomeMessageNotReadyError, parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
+import { productPricePeriod } from "@/lib/productPricePeriod";
+import { marketplaceText } from "@/lib/marketplaceText";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
 
-export function getPricingOptionSummary(opt: PricingOptionFormItem) {
-  const priceNum = Number(opt.price) || 0;
-  const priceStr = formatPriceTenge(priceNum);
-  if (opt.paymentType === "one_time") {
-    return `${priceStr} навсегда`;
-  }
-  let periodStr = "в месяц";
-  if (opt.recurringInterval === "7d") periodStr = "каждые 7 дней";
-  else if (opt.recurringInterval === "14d") periodStr = "каждые 14 дней";
-  else if (opt.recurringInterval === "1m") periodStr = "в месяц";
-  else if (opt.recurringInterval === "3m") periodStr = "каждые 3 месяца";
-  else if (opt.recurringInterval === "1y") periodStr = "в год";
-  else if (opt.recurringInterval === "custom") periodStr = `каждые ${opt.recurringCustomDays || 30} дн.`;
-  return `${priceStr} ${periodStr}`;
+export function getPricingOptionSummary(opt: PricingOptionFormItem, language: "ru" | "kk" | "en" = "ru") {
+  const price = formatPriceTenge(Number(opt.price) || 0);
+  const interval = opt.paymentType === "recurring" ? opt.recurringInterval : null;
+  return `${price} · ${productPricePeriod(language, interval, opt.recurringCustomDays)}`;
 }
 
 interface Product {
   id: string;
   title: string;
+  updated_at?: string;
   headline: string | null;
   description: string | null;
   price: number;
@@ -127,6 +119,8 @@ interface Product {
   capacity?: number | string | null;
   topic?: string | null;
   slug?: string | null;
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export interface ProductMediaItem {
@@ -173,6 +167,15 @@ interface FormData {
   trialPreset: "3" | "7" | "30" | "custom";
   trialCustomDays: number;
   pricingOptions: PricingOptionFormItem[];
+  /** Auto message to every new buyer, sent to their personal chat. */
+  welcomeMessageEnabled: boolean;
+  welcomeMessageText: string;
+  /**
+   * Whether the database already has the auto message columns: products come
+   * back with them. Until then the fields are sent only when the seller turns
+   * the message on, so the rest of the product still saves.
+   */
+  welcomeMessageSupported: boolean;
 }
 
 export type ProductDraftFormData = FormData;
@@ -192,6 +195,8 @@ function trialFromProduct(product: Product): TrialValue {
     },
   };
 }
+/** Marks a required field the seller missed: its own border turns orange for a moment. */
+const MISSING_FIELD_CLASS = "!border-primary";
 
 /** The id tying the pinned Save button to the product form. */
 export const PRODUCT_FORM_ID = "product-editor-form";
@@ -202,7 +207,7 @@ export const PRODUCT_FORM_ID = "product-editor-form";
  * divide between their scroll areas.
  */
 export const EDITOR_DIALOG_CLASS =
-  "left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0";
+  "editor-scroll left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0";
 
 interface ProductFormProps {
   onSubmit: (e: React.FormEvent) => void;
@@ -254,21 +259,10 @@ const FormSection = ({
   onOpenChange: (open: boolean) => void;
   children: React.ReactNode;
 }) => {
-  const headerRef = useRef<HTMLButtonElement>(null);
-
-  const collapseFromBottom = () => {
-    onOpenChange(false);
-    // The header may be far above after a long section; bring it back into view.
-    requestAnimationFrame(() => {
-      headerRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    });
-  };
-
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
       <CollapsibleTrigger asChild>
         <button
-          ref={headerRef}
           type="button"
           className="group flex w-full items-center justify-between gap-3 py-4 text-left rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
@@ -292,17 +286,6 @@ const FormSection = ({
       <CollapsibleContent className="data-[state=open]:animate-section-open data-[state=closed]:animate-collapsible-up data-[state=closed]:overflow-hidden motion-reduce:animate-none">
         <div className="space-y-4 pt-1 pb-3 w-full min-w-0 max-w-full">
           {children}
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={collapseFromBottom}
-              className="h-8 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:text-white"
-            >
-              Свернуть
-            </Button>
-          </div>
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -328,8 +311,7 @@ const ProductForm = ({
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [removeImageOpen, setRemoveImageOpen] = useState(false);
   const [removeVideoOpen, setRemoveVideoOpen] = useState(false);
-  // A new product starts with its first section open, ready to fill in.
-  const [detailsOpen, setDetailsOpen] = useState(!isEdit);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [activeFaqIndex, setActiveFaqIndex] = useState(0);
@@ -458,51 +440,10 @@ const ProductForm = ({
   const [searchTopic, setSearchTopic] = useState("");
   const [newTopicName, setNewTopicName] = useState("");
   const [isAddingTopic, setIsAddingTopic] = useState(false);
-  const [isAutoGeneratingTopic, setIsAutoGeneratingTopic] = useState(false);
   const [customTopics, setCustomTopics] = useState<string[]>([]);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [isImageDragging, setIsImageDragging] = useState(false);
   const [isVideoDragging, setIsVideoDragging] = useState(false);
-
-  // Функция автоматического подбора темы (волшебная палочка)
-  const handleAutoSuggestTopic = async () => {
-    const titleTrimmed = formData.title?.trim() || "";
-    const descText = stripHtml(formData.description || "");
-    const faqList = (formData.faq || []).filter(
-      (f) => stripHtml(f.question || "").trim() || stripHtml(f.answer || "").trim()
-    );
-
-    if (!titleTrimmed && !descText && faqList.length === 0) {
-      toast.info("Заполните название или описание продукта для подбора темы");
-      return;
-    }
-
-    try {
-      setIsAutoGeneratingTopic(true);
-      const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-      const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-
-      const suggested = await suggestCustomTopicWithEmoji({
-        title: titleTrimmed,
-        description: descText,
-        faq: faqList,
-        categorySlug: currentCat?.slug,
-        subcategorySlug: currentSub?.slug,
-      });
-
-      if (suggested) {
-        setNewTopicName(suggested);
-        toast.success(`Подобрана тема: ${suggested}`);
-      } else {
-        toast.info("Не удалось автоматически определить тему. Введите её вручную.");
-      }
-    } catch (err) {
-      console.warn("Failed to auto suggest topic:", err);
-      toast.error("Ошибка при подборе темы");
-    } finally {
-      setIsAutoGeneratingTopic(false);
-    }
-  };
 
   // Функция вызова ИИ для определения категории, подкатегории и темы
   const triggerAiCategory = async (isManual = false) => {
@@ -1131,9 +1072,11 @@ const ProductForm = ({
           target.focus?.();
         }
 
-        target.classList.add("ring-2", "ring-[#FF6B00]", "transition-all");
+        // The field's own border turns orange. A ring would be a second outline around the
+        // border, with corners that do not match it (tester report, Windows).
+        target.classList.add(MISSING_FIELD_CLASS);
         setTimeout(() => {
-          target.classList.remove("ring-2", "ring-[#FF6B00]");
+          target.classList.remove(MISSING_FIELD_CLASS);
         }, 2000);
       }
     }, 200);
@@ -1661,7 +1604,7 @@ const ProductForm = ({
     <FormSection label="Классификация" open={categoryOpen} onOpenChange={handleCategoryOpenChange}>
         {/* Состояние загрузки AI */}
         {aiLoading && (
-          <div className="flex items-center gap-2 text-xs text-primary bg-primary/5 px-3 py-2 rounded-xl border border-primary/20">
+          <div className="flex items-center gap-2 text-xs text-primary bg-primary/5 bg-clip-padding px-3 py-2 rounded-xl border border-primary/20">
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-primary" />
             <span>Подбираем категорию и тему с помощью AI...</span>
           </div>
@@ -1687,7 +1630,7 @@ const ProductForm = ({
                 ) : (
                   <Sparkles className="w-3.5 h-3.5 text-primary" />
                 )}
-                <span>Обновить через ИИ</span>
+                <span>{language === "ru" ? "Определить через ИИ" : language === "kk" ? "ЖИ арқылы анықтау" : "Detect with AI"}</span>
               </Button>
             </div>
             <Select
@@ -1703,7 +1646,7 @@ const ProductForm = ({
                 setTimeout(() => {
                   const el = document.getElementById("field-category");
                   if (el) {
-                    el.classList.remove("ring-2", "ring-[#FF6B00]");
+                    el.classList.remove(MISSING_FIELD_CLASS);
                     el.blur();
                   }
                   if (document.activeElement instanceof HTMLElement) {
@@ -1714,7 +1657,7 @@ const ProductForm = ({
             >
               <SelectTrigger
                 id="field-category"
-                className="h-12 bg-background cursor-pointer transition-colors border-border hover:border-[#FF6B00] hover:ring-1 hover:ring-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
               >
                 <SelectValue placeholder={t("selectCategory")} />
               </SelectTrigger>
@@ -1754,7 +1697,7 @@ const ProductForm = ({
                   setTimeout(() => {
                     const el = document.getElementById("field-subcategory");
                     if (el) {
-                      el.classList.remove("ring-2", "ring-[#FF6B00]");
+                      el.classList.remove(MISSING_FIELD_CLASS);
                       el.blur();
                     }
                     if (document.activeElement instanceof HTMLElement) {
@@ -1765,7 +1708,7 @@ const ProductForm = ({
               >
                 <SelectTrigger
                   id="field-subcategory"
-                  className="h-12 bg-background cursor-pointer transition-colors border-border hover:border-[#FF6B00] hover:ring-1 hover:ring-[#FF6B00] hover:bg-[#FF6B00]/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                  className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
                 >
                   <SelectValue placeholder={t("selectSubcategory")} />
                 </SelectTrigger>
@@ -1799,7 +1742,7 @@ const ProductForm = ({
                     {selectedTopics.map((topicItem) => (
                       <span
                         key={topicItem}
-                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-xl text-sm sm:text-base font-normal bg-primary/10 text-primary border border-primary/20 shadow-2xs transition-all"
+                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-xl text-sm sm:text-base font-normal bg-primary/10 bg-clip-padding text-primary border border-primary/20 transition-colors"
                       >
                         <span>{topicItem}</span>
                         <button
@@ -1832,7 +1775,7 @@ const ProductForm = ({
                 />
 
                 {/* Список тем в виде бейджей */}
-                <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-1 border rounded-xl bg-background/50">
+                <div className="flex flex-wrap gap-1.5 max-h-[5.5rem] overflow-y-auto p-1 pr-1.5 border rounded-xl bg-background/50">
                   {(() => {
                     const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
                     const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
@@ -1874,7 +1817,7 @@ const ProductForm = ({
                             topic: serializeTopicsList(updated),
                           }));
                         }}
-                        className="text-sm sm:text-base px-3.5 py-1.5 rounded-xl border transition-all text-left bg-background hover:bg-muted text-foreground border-border hover:border-primary/40 cursor-pointer font-normal"
+                        className="text-sm sm:text-base px-3.5 py-1.5 rounded-xl border bg-clip-padding transition-colors text-left bg-background hover:bg-muted text-foreground border-border hover:border-primary/40 cursor-pointer font-normal"
                       >
                         {topicItem}
                       </button>
@@ -1894,26 +1837,12 @@ const ProductForm = ({
                     Предложить новую
                   </Button>
                 ) : (
-                  <div className="relative p-3.5 border border-dashed border-primary/40 rounded-2xl bg-card space-y-2.5">
+                  <div className="relative p-3.5 border border-dashed border-primary/40 rounded-2xl bg-card bg-clip-padding space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <Label className="text-sm sm:text-base font-semibold text-foreground">
                           Предложить новую тему
                         </Label>
-                        <button
-                          type="button"
-                          disabled={isAutoGeneratingTopic}
-                          onClick={handleAutoSuggestTopic}
-                          className="p-1 rounded-md text-primary hover:bg-primary/10 transition-colors flex items-center justify-center disabled:opacity-50"
-                          title="Подобрать тему автоматически"
-                          aria-label="Подобрать тему автоматически"
-                        >
-                          {isAutoGeneratingTopic ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                          ) : (
-                            <Wand2 className="w-4 h-4 text-primary" />
-                          )}
-                        </button>
                       </div>
                       <button
                         type="button"
@@ -1975,21 +1904,10 @@ const ProductForm = ({
                           toast.success("Тема отправлена на модерацию");
 
                           // Отправка push-уведомления модераторам
-                          fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/support-api`, {
-                            method: "POST",
-                            headers: {
-                              "Content-Type": "application/json",
-                              apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-                              Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-                            },
-                            body: JSON.stringify({
-                              action: "notify_new_topic",
-                              topic_name: check.formatted,
-                              creator_name:
-                                (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
-                                creatorCreds().creatorName ||
-                                null,
-                            }),
+                          invokeApi("support-api", {
+                            action: "notify_new_topic",
+                            ...creatorCreds(),
+                            topic_name: check.formatted,
                           }).catch((e) => console.warn("Failed to notify moderator:", e));
                         } catch (err) {
                           console.warn("Failed to suggest topic:", err);
@@ -2056,9 +1974,9 @@ const ProductForm = ({
             <div
               onClick={() => setFormData(prev => ({ ...prev, isPaid: false }))}
               className={cn(
-                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all",
+                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border bg-clip-padding cursor-pointer transition-colors",
                 !formData.isPaid
-                  ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-sm"
+                  ? "border-primary bg-primary/5"
                   : "border-border/80 bg-card hover:border-border hover:bg-muted/30"
               )}
             >
@@ -2098,9 +2016,9 @@ const ProductForm = ({
                 }
               }}
               className={cn(
-                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all",
+                "relative flex items-center justify-between p-3 sm:p-4 rounded-2xl border bg-clip-padding cursor-pointer transition-colors",
                 formData.isPaid
-                  ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-sm"
+                  ? "border-primary bg-primary/5"
                   : "border-border/80 bg-card hover:border-border hover:bg-muted/30"
               )}
             >
@@ -2139,15 +2057,15 @@ const ProductForm = ({
               <div className="space-y-2.5">
                 {(formData.pricingOptions || []).map((opt) => {
                   const isExpanded = expandedOptionId === opt.id;
-                  const summaryText = getPricingOptionSummary(opt);
+                  const summaryText = getPricingOptionSummary(opt, language);
 
                   return (
                     <div
                       key={opt.id}
                       className={cn(
-                        "rounded-2xl border transition-all overflow-hidden",
+                        "rounded-2xl border bg-clip-padding transition-colors overflow-hidden",
                         isExpanded
-                          ? "border-primary/50 bg-card shadow-sm"
+                          ? "border-primary bg-card"
                           : "border-border bg-card/80 hover:border-border/80 hover:bg-muted/30"
                       )}
                     >
@@ -2178,7 +2096,7 @@ const ProductForm = ({
                       {/* Настройки внутри варианта */}
                       {isExpanded && (
                         <div className="p-4 pt-2 space-y-4 border-t border-border/60">
-                          {/* Навсегда / Регулярно */}
+                          {/* Разово / Регулярно */}
                           <div className="space-y-2">
                             <div className="grid grid-cols-2 gap-2">
                               <Button
@@ -2187,7 +2105,7 @@ const ProductForm = ({
                                 className="text-sm sm:text-base h-11"
                                 onClick={() => updateOption(opt.id, { paymentType: "one_time" })}
                               >
-                                Навсегда
+                                {t("oneTime")}
                               </Button>
                               <Button
                                 type="button"
@@ -2296,8 +2214,8 @@ const ProductForm = ({
                             linkPlaceholder={t("kaspiLinkPlaceholder")}
                           />
                           {/* Footer внутри карточки варианта */}
-                          <div className="flex items-center justify-between pt-2 border-t border-border/50">
-                            {(formData.pricingOptions || []).length > 1 ? (
+                          {(formData.pricingOptions || []).length > 1 ? (
+                            <div className="flex items-center pt-2 border-t border-border/50">
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -2308,17 +2226,8 @@ const ProductForm = ({
                                 <Trash2 className="w-3.5 h-3.5" />
                                 Удалить этот вариант
                               </Button>
-                            ) : <div />}
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-white hover:bg-accent transition-all"
-                              onClick={() => setExpandedOptionId(null)}
-                            >
-                              Свернуть
-                            </Button>
-                          </div>
+                            </div>
+                          ) : null}
                         </div>
                       )}
                     </div>
@@ -2344,6 +2253,50 @@ const ProductForm = ({
             </div>
           </div>
         )}
+
+        {/* Авто-сообщение каждому новому покупателю в личный чат (и для платных, и для бесплатных) */}
+        <div className="rounded-xl border border-border p-3 sm:p-4 space-y-3 bg-muted/20">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <Label htmlFor="welcome-message-switch" className="text-sm sm:text-base font-medium cursor-pointer">
+                {t("welcomeMessageLabel")}
+              </Label>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                {t("welcomeMessageHint")}
+              </p>
+            </div>
+            <Switch
+              id="welcome-message-switch"
+              checked={formData.welcomeMessageEnabled}
+              onCheckedChange={(checked) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  welcomeMessageEnabled: checked,
+                  // Ready to send at once: an empty field gets the suggested text.
+                  welcomeMessageText:
+                    checked && !prev.welcomeMessageText.trim()
+                      ? t("welcomeMessageDefault")
+                      : prev.welcomeMessageText,
+                }))
+              }
+            />
+          </div>
+
+          {formData.welcomeMessageEnabled && (
+            <AutoResizeTextarea
+              aria-label={t("welcomeMessageLabel")}
+              placeholder={t("welcomeMessagePlaceholder")}
+              rows={2}
+              maxLength={2000}
+              value={formData.welcomeMessageText}
+              onChange={(e) => {
+                const value = e.target.value;
+                setFormData((prev) => ({ ...prev, welcomeMessageText: value }));
+              }}
+              className="text-base font-normal text-foreground placeholder:text-muted-foreground bg-background rounded-xl"
+            />
+          )}
+        </div>
     </FormSection>
           </div>
 
@@ -2393,8 +2346,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   const [savingPaymentDetails, setSavingPaymentDetails] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [materialsProduct, setMaterialsProduct] = useState<{ id: string; title: string } | null>(null);
-  const [pausingProduct, setPausingProduct] = useState<Product | null>(null);
-  const [pauseMessage, setPauseMessage] = useState<string>("");
+  const [visibilityProductId, setVisibilityProductId] = useState<string | null>(null);
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
   const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
   
@@ -2431,6 +2383,9 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     trialPreset: "7",
     trialCustomDays: 7,
     pricingOptions: [createDefaultPricingOption()],
+    welcomeMessageEnabled: false,
+    welcomeMessageText: "",
+    welcomeMessageSupported: false,
   });
 
   const [debouncedForm, setDebouncedForm] = useState(formData);
@@ -2497,6 +2452,9 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trialPreset: defaultOpt.trialPreset,
       trialCustomDays: defaultOpt.trialCustomDays,
       pricingOptions: [defaultOpt],
+      welcomeMessageEnabled: false,
+      welcomeMessageText: "",
+      welcomeMessageSupported: products.some((p) => "welcome_message_enabled" in p),
     });
     setPendingImageFile(null);
     setPendingVideoFile(null);
@@ -2505,6 +2463,13 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   // copyLink function removed - now using ShareLinkDialog for all link copying
 
   // ---- Editor window: nothing is written until «Создать» / «Сохранить» ----------------
+  const [priceConfirmation, setPriceConfirmation] = useState<{
+    kind: "free" | "one_time" | "recurring";
+    count: number;
+    changes: Array<{ id: string; previous: number; next: number; previousPeriod: string; nextPeriod: string }>;
+    applyToExisting: boolean;
+  } | null>(null);
+  const priceCopy = marketplaceText(language);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -2577,6 +2542,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       setSavingPaymentDetails(false);
     }
     sessionRef.current += 1;
+    setPriceConfirmation(null);
     setDialogOpen(false);
     setIsCreating(false);
     setEditingProduct(null);
@@ -2604,19 +2570,72 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
   // Runs after the form's own check, which opens and highlights the first
   // missing field. A failed save keeps the window open with everything typed.
-  const submitEditor = async () => {
+  const submitEditor = async (confirmation?: NonNullable<typeof priceConfirmation>) => {
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     const session = sessionRef.current;
     try {
+      if (editingProduct && !confirmation && formData.isPaid) {
+        const previousPrice = Number(editingProduct.price);
+        const storedOptions = editingProduct.pricing_options ?? [];
+        const recurringChanges = [];
+        let priceChanged = false;
+        for (const [index, option] of formData.pricingOptions.entries()) {
+          const stored = storedOptions.find((item) => item.id === option.id);
+          if (!stored && (storedOptions.length > 0 || index > 0)) continue;
+          const previous = Number(stored?.price ?? previousPrice);
+          const next = Number(option.price);
+          if (!Number.isFinite(next) || next === previous) continue;
+          priceChanged = true;
+          const wasRecurring = stored
+            ? stored.payment_type === "recurring"
+            : editingProduct.payment_type === "recurring" || Boolean(editingProduct.billing_period);
+          if (wasRecurring && option.paymentType === "recurring") {
+            recurringChanges.push({
+              id: stored?.id ?? "",
+              previous,
+              next,
+              previousPeriod: productPricePeriod(language,
+                stored?.recurring_interval ?? editingProduct.recurring_interval ?? editingProduct.billing_period,
+                stored?.access_duration_days ?? editingProduct.access_duration_days ?? 30),
+              nextPeriod: productPricePeriod(language, option.recurringInterval, option.recurringCustomDays),
+            });
+          }
+        }
+        if (priceChanged || previousPrice === 0) {
+          const kind = previousPrice === 0 ? "free" : recurringChanges.length > 0 ? "recurring" : "one_time";
+          const { count, buyerCount } = await invokeApi<{ count: number; buyerCount?: number }>("manage-products", {
+            action: "product_buyer_count",
+            productId: editingProduct.id,
+            activeRenewals: kind === "recurring",
+            recurringOptionIds: recurringChanges.map((change) => change.id),
+            ...creatorCreds(),
+          });
+          if (sessionRef.current !== session) return;
+          if ((buyerCount ?? count) > 0) {
+            setPriceConfirmation({ kind, count, changes: recurringChanges, applyToExisting: false });
+            return;
+          }
+        }
+      }
       const result = await persistProduct(
         {
           form: formData,
           categories: taxonomyCategories,
           productId: editingProduct?.id ?? createdProductRef.current?.id ?? null,
         },
-        persistDeps,
+        {
+          ...persistDeps,
+          updateProduct: (payload) => persistDeps.updateProduct({
+            ...payload,
+            ...(confirmation ? {
+              previousPrice: editingProduct?.price,
+              previousUpdatedAt: editingProduct?.updated_at,
+              ...(confirmation.applyToExisting ? { reprice_renewals: true } : {}),
+            } : {}),
+          }),
+        },
       );
       if (result.status !== "saved" || sessionRef.current !== session) return;
 
@@ -2631,39 +2650,46 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
         }));
       }
       // A media upload failed and was reported; stay open so it can be retried.
-      if (result.failedMediaIds.length > 0) return;
+      if (result.failedMediaIds.length > 0) {
+        if (confirmation) {
+          setPriceConfirmation(null);
+          setEditingProduct((previous) => previous ? {
+            ...previous,
+            updated_at: undefined,
+            price: Number(formData.pricingOptions[0]?.price ?? previous.price),
+            pricing_options: previous.pricing_options?.map((option) => ({
+              ...option,
+              price: Number(formData.pricingOptions.find((item) => item.id === option.id)?.price ?? option.price),
+            })),
+          } : previous);
+        }
+        return;
+      }
 
       if (result.created) toast(t("productCreatedPrivate"));
       else toast.success(t("productSaved"));
       await closeEditor(false);
     } catch (error: any) {
       console.error("Save product error:", error);
-      toast.error(error?.message || t("productSaveError"));
+      toast.error(
+        isWelcomeMessageNotReadyError(error?.message)
+          ? t("welcomeMessageNotReady")
+          : error?.message || t("productSaveError"),
+      );
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
   };
 
-  const handleVisibilityChange = (product: Product, next: VisibilityState) => {
-    if (next === "paused") {
-      setPauseMessage(
-        (product as any).paused_message ||
-          (language === "ru"
-            ? "Автор отключил ссылку. Мы набрали достаточное количество учеников — ждите новый поток."
-            : "Автор сілтемені өшірді. Жаңа ағымды күтіңіз.")
-      );
-      setPausingProduct(product);
-      return;
-    }
-    const payload =
-      next === "private"
-        ? { id: product.id, is_published: false }
-        : { id: product.id, is_active: true, is_published: true, is_paused: false };
-    updateProduct.mutate(payload as any, {
-      onSuccess: () => toast.success(t("visibilityChanged")),
-      onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
-    });
+  const handleResume = (product: Product) => {
+    updateProduct.mutate(
+      { id: product.id, is_paused: false },
+      {
+        onSuccess: () => toast.success(t("productResumed")),
+        onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
+      },
+    );
   };
 
   const handleEdit = (product: Product) => {
@@ -2778,7 +2804,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trial: trialFromProduct(product),
       billingPeriod: (product.billing_period as BillingPeriod) || "",
       title: product.title,
-      headline: "",
+      headline: product.description ? product.headline || "" : "",
       description: product.description || product.headline || "",
       price: String(product.price ?? firstOpt.price),
       kaspiLink: firstOpt.kaspiLink,
@@ -2800,6 +2826,9 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       trialPreset: firstOpt.trialPreset,
       trialCustomDays: firstOpt.trialCustomDays,
       pricingOptions: loadedOptions,
+      welcomeMessageEnabled: Boolean(product.welcome_message_enabled),
+      welcomeMessageText: product.welcome_message_text || "",
+      welcomeMessageSupported: "welcome_message_enabled" in product,
     });
   };
 
@@ -2874,6 +2903,52 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
               editingProductId={editingProduct?.id || null}
             />
           </ProductEditorLayout>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(priceConfirmation)} onOpenChange={(open) => { if (!open && !saving) setPriceConfirmation(null); }}>
+        <DialogContent hideCloseButton
+          overlayClassName="bg-black/25 backdrop-blur-sm"
+          className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>{priceCopy.priceChange}</DialogTitle>
+            <DialogDescription>
+              {priceConfirmation?.kind === "free" ? priceCopy.freeToPaid
+                : priceConfirmation?.kind === "recurring" ? priceCopy.buyerCount(priceConfirmation.count)
+                : priceCopy.oneTimeChange}
+            </DialogDescription>
+          </DialogHeader>
+          {priceConfirmation?.kind === "recurring" && (
+            <>
+              {priceConfirmation.changes.map(({ id, previous, previousPeriod, next, nextPeriod }) => (
+                <p key={id} className="text-sm font-medium tabular-nums">
+                  {priceCopy.previous}: {formatPriceTenge(previous)} / {previousPeriod}
+                  {" → "}
+                  {priceCopy.next}: {formatPriceTenge(next)} / {nextPeriod}
+                </p>
+              ))}
+              <fieldset className="space-y-3">
+                {[false, true].map((apply) => (
+                  <label key={String(apply)} className="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm">
+                    <input type="radio" name="price-change-audience" className="mt-1 accent-primary"
+                      checked={priceConfirmation.applyToExisting === apply}
+                      onChange={() => setPriceConfirmation({ ...priceConfirmation, applyToExisting: apply })} />
+                    <span>
+                      <span className="block font-medium">{apply ? priceCopy.existingBuyers : priceCopy.newBuyers}</span>
+                      <span className="block text-muted-foreground">
+                        {apply ? priceCopy.notifyBuyers(priceConfirmation.count) : priceCopy.keepPrice}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            </>
+          )}
+          <Button type="button" disabled={saving} onClick={() => {
+            if (priceConfirmation) void submitEditor(priceConfirmation);
+          }}>
+            {t("confirm")}
+          </Button>
         </DialogContent>
       </Dialog>
 
@@ -2963,17 +3038,32 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                 <Button
                   variant="outline"
                   size="sm"
+                  onClick={() => setVisibilityProductId(product.id)}
+                  className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span className="ml-1">{t("productPublish")}</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => handleEdit(product)}
                   className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
                 >
                   <Edit className="w-3.5 h-3.5" />
                   <span className="ml-1">{t("edit")}</span>
                 </Button>
-                <ProductVisibilityMenu
-                  state={visibilityState(product)}
-                  isMobile={isMobile}
-                  onSelect={(next) => handleVisibilityChange(product as Product, next)}
-                />
+                {product.is_paused ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleResume(product as Product)}
+                    className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
+                  >
+                    <PlayCircle className="w-3.5 h-3.5" />
+                    <span className="ml-1">{t("productResume")}</span>
+                  </Button>
+                ) : null}
                 <Button
                   variant="outline"
                   size="sm"
@@ -3006,71 +3096,10 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       />
     )}
 
-    {/* Pause Dialog */}
-    <Dialog open={!!pausingProduct} onOpenChange={(open) => { if (!open) setPausingProduct(null); }}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {language === "ru" ? "Приостановить продукт" : "Өнімді тоқтату"}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3 text-sm text-muted-foreground">
-          <p>
-            {language === "ru"
-              ? "По ссылке на продукт можно будет перейти, но вместо кнопки покупки посетители увидят сообщение ниже."
-              : "Сілтеме ашылады, бірақ сатып алу батырмасының орнына төмендегі хабарлама көрсетіледі."}
-          </p>
-          <div className="space-y-2">
-            <Label htmlFor="pause-message">
-              {language === "ru" ? "Сообщение для посетителей" : "Хабарлама"}
-            </Label>
-            <Textarea
-              id="pause-message"
-              rows={4}
-              value={pauseMessage}
-              onChange={(e) => setPauseMessage(e.target.value)}
-              placeholder={language === "ru" ? "Автор отключил ссылку." : "Автор сілтемені өшірді."}
-            />
-            <p className="text-xs text-muted-foreground">
-              {language === "ru"
-                ? "Никто не сможет купить и получить доступ к продукту, пока вы не возобновите его."
-                : "Сіз оны қайта іске қосқанға дейін ешкім сатып ала алмайды және өнімге қол жеткізе алмайды."}
-            </p>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={() => setPausingProduct(null)}>
-            {t("cancel")}
-          </Button>
-          <Button
-            onClick={() => {
-              if (!pausingProduct) return;
-              updateProduct.mutate(
-                {
-                  id: pausingProduct.id,
-                  is_paused: true,
-                  paused_message: pauseMessage.trim() || null,
-                } as any,
-                {
-                  onSuccess: () => {
-                    toast.success(language === "ru" ? "Продукт приостановлен" : "Өнім тоқтатылды");
-                    setPausingProduct(null);
-                  },
-                  onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
-                }
-              );
-            }}
-            disabled={updateProduct.isPending}
-          >
-            {updateProduct.isPending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              language === "ru" ? "Приостановить" : "Тоқтату"
-            )}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <ProductVisibilityDialog
+      product={products.find((product) => product.id === visibilityProductId) ?? null}
+      onOpenChange={(open) => { if (!open) setVisibilityProductId(null); }}
+    />
 
   </div>
   );

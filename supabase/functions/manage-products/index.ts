@@ -6,7 +6,6 @@ import {
   creatorOwnsProduct,
   creatorProductIds,
   resolveCaller,
-  resolveUser,
   serviceClient,
   unauthorized,
   forbidden,
@@ -16,9 +15,20 @@ import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subsc
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
-import { escapeIlike } from '../_shared/profiles.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+const EDITABLE_FIELDS = new Set([
+  'title', 'headline', 'description', 'topic', 'faq', 'slug', 'media', 'image_url', 'video_url',
+  'price', 'pricing_options', 'payment_type', 'recurring_interval', 'billing_period', 'access_duration_days',
+  'reprice_renewals', 'kaspi_link', 'kaspi_phone', 'telegram_link', 'group_link_label',
+  'category_id', 'subcategory_id', 'lesson_format', 'event_starts_at', 'capacity', 'has_schedule',
+  'has_free_trial', 'trial_mode', 'trial_days', 'trial_button_text',
+  'max_buyers', 'sales_closed', 'waitlist_auto_open', 'waitlist_pay_days',
+  'is_active', 'is_published', 'is_paused', 'paused_message', 'materials_sort_mode',
+  'welcome_message_enabled', 'welcome_message_text',
+])
+
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -44,7 +54,7 @@ Deno.serve(async (req) => {
           .from('product_teachers')
           .select('*, product:products!inner(*)')
           .is('product.archived_at', null)
-          .ilike('teacher_name', escapeIlike(caller.name))
+          .eq('profile_id', caller.userId)
         return json({ products: (rows ?? []).map((r: { product: unknown }) => r.product).filter(Boolean) })
       }
       return forbidden()
@@ -105,6 +115,11 @@ Deno.serve(async (req) => {
           max_buyers: typeof product.max_buyers === 'number' && product.max_buyers >= 1 ? Math.floor(product.max_buyers) : null,
           trial_mode: product.trial_mode === 'lesson' || product.trial_mode === 'period' ? product.trial_mode : null,
           trial_button_text: typeof product.trial_button_text === 'string' ? product.trial_button_text.slice(0, 60) : null,
+          welcome_message_enabled: product.welcome_message_enabled === true,
+          welcome_message_text:
+            typeof product.welcome_message_text === 'string' && product.welcome_message_text.trim()
+              ? product.welcome_message_text.trim()
+              : null,
         })
         .select()
         .single()
@@ -115,17 +130,24 @@ Deno.serve(async (req) => {
     if (action === 'update') {
       if (caller.kind !== 'creator') return forbidden()
       const id = String(body.id || '')
-      const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
-      if (!id || !updates) return json({ error: 'Bad input' }, 400)
+      const input = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
+      if (!id || !input) return json({ error: 'Bad input' }, 400)
+      const updates = Object.fromEntries(Object.entries(input).filter(([field]) => EDITABLE_FIELDS.has(field)))
+      if (!Object.keys(updates).length) return json({ error: 'Bad input' }, 400)
       if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
-      delete updates.id
-      delete updates.creator_account_id
-      delete updates.creator_id
-      delete updates.archived_at
+      const expectedPrice = input.previousPrice
+      const expectedUpdatedAt = input.previousUpdatedAt
       const { data: before } = await supabase.from('products').select('max_buyers').eq('id', id).maybeSingle()
-      const { data, error } = await supabase.from('products').update(updates).eq('id', id).is('archived_at', null).select().single()
+      let query = supabase.from('products').update(updates).eq('id', id).is('archived_at', null)
+      if (updates.reprice_renewals === true && typeof expectedPrice !== 'number') {
+        return json({ error: 'Missing current price' }, 400)
+      }
+      if (typeof expectedPrice === 'number') query = query.eq('price', expectedPrice)
+      if (typeof expectedUpdatedAt === 'string') query = query.eq('updated_at', expectedUpdatedAt)
+      const { data, error } = await query.select().maybeSingle()
       if (error) return json({ error: error.message }, 500)
+      if (!data) return json({ error: 'The product price has already changed' }, 409)
       // More seats than before (or no limit any more): offer them to the waiting list.
       if ('max_buyers' in updates && before && before.max_buyers != null &&
         (data.max_buyers == null || data.max_buyers > before.max_buyers)) {
@@ -312,7 +334,7 @@ Deno.serve(async (req) => {
       }
       const { data, error } = await supabase
         .from('product_teachers')
-        .select('*')
+        .select('id, product_id, teacher_name, created_at')
         .eq('product_id', productId)
         .order('created_at')
       if (error) return json({ error: error.message }, 500)
@@ -360,6 +382,23 @@ Deno.serve(async (req) => {
       const { error } = await supabase.from('product_teachers').delete().eq('id', teacherId)
       if (error) return json({ error: error.message }, 500)
       return json({ ok: true })
+    }
+
+    if (action === 'product_buyer_count') {
+      if (caller.kind !== 'creator') return forbidden()
+      const productId = String(body.productId || '')
+      if (!productId) return json({ error: 'Missing productId' }, 400)
+      if (!(await creatorOwnsProduct(supabase, caller.accountId, productId))) return forbidden()
+
+      const optionIds = Array.isArray(body.recurringOptionIds)
+        ? body.recurringOptionIds.filter((id: unknown): id is string => typeof id === 'string')
+        : []
+      const { data, error } = await supabase.rpc('product_price_audience', {
+        p_product: productId, p_option_ids: optionIds,
+      }).single()
+      if (error) return json({ error: error.message }, 500)
+      const { buyer_count: buyerCount, active_count: activeCount } = data as { buyer_count: number; active_count: number }
+      return json({ count: body.activeRenewals === true ? activeCount : buyerCount, buyerCount })
     }
 
     if (action === 'list_purchases') {
@@ -511,6 +550,7 @@ Deno.serve(async (req) => {
             .eq('status', 'pending')
           if (error) return json({ error: error.message }, 500)
         }
+        await supabase.from('simple_purchases').update({ seller_notified_at: null }).eq('id', purchaseId)
         return json({ ok: true })
       }
 
@@ -629,11 +669,16 @@ Deno.serve(async (req) => {
     if (action === 'list_users_by_ids') {
       const ids = Array.isArray(body.ids) ? body.ids.filter((x: unknown) => typeof x === 'string') : []
       if (!ids.length) return json({ users: [] })
-      if (caller.kind === 'user' && caller.role !== 'teacher') {
-        const self = await resolveUser(supabase, String(body.sessionToken || ''))
-        if (!self) return unauthorized()
-      }
-      const { data } = await supabase.from('simple_users').select('id, name, phone').in('id', ids)
+      if (caller.kind !== 'creator') return forbidden()
+      const productIds = await creatorProductIds(supabase, caller.accountId)
+      const { data: schedules } = await supabase
+        .from('schedules')
+        .select('teacher_id')
+        .in('product_id', productIds)
+        .in('teacher_id', ids)
+      const teacherIds = [...new Set((schedules ?? []).map((s: { teacher_id: string }) => s.teacher_id))]
+      if (!teacherIds.length) return json({ users: [] })
+      const { data } = await supabase.from('simple_users').select('id, name, phone').in('id', teacherIds)
       return json({ users: data ?? [] })
     }
 

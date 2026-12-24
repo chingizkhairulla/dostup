@@ -34,7 +34,7 @@ export const PREVIEW_VIEWPORT: Record<
   }
 > = {
   phone: { width: 390, fallbackHeight: 844, stageFraction: 0.5, maxScale: 1.5, atLeastLifeSize: true },
-  desktop: { width: 1024, fallbackHeight: 800, stageFraction: 0.94, maxScale: 1, atLeastLifeSize: false },
+  desktop: { width: 1024, fallbackHeight: 800, stageFraction: 0.98, maxScale: 1, atLeastLifeSize: false },
 };
 
 export type PreviewFrameMetrics = {
@@ -87,7 +87,10 @@ type PreviewDataMessage = {
   product: Product | null;
 };
 
-export type PreviewMessage = PreviewReadyMessage | PreviewDataMessage;
+/** How much the frame is scaled on screen, so the page can size its scrollbar to match. */
+type PreviewScaleMessage = { source: "dostup-preview"; type: "scale"; scale: number };
+
+export type PreviewMessage = PreviewReadyMessage | PreviewDataMessage | PreviewScaleMessage;
 
 export function isPreviewMessage(event: MessageEvent): event is MessageEvent<PreviewMessage> {
   if (event.origin !== window.location.origin) return false;
@@ -101,4 +104,16 @@ export function readyMessage(): PreviewReadyMessage {
 
 export function dataMessage(product: Product | null): PreviewDataMessage {
   return { source: "dostup-preview", type: "data", product };
+}
+
+export function scaleMessage(scale: number): PreviewScaleMessage {
+  return { source: "dostup-preview", type: "scale", scale };
+}
+
+/**
+ * The frame is drawn scaled, and its scrollbar with it. Drawing the scrollbar 1/scale as
+ * thick inside the frame makes it come out as thick on screen as the editor's beside it.
+ */
+export function previewScrollbarZoom(scale: number): number {
+  return Number.isFinite(scale) && scale > 0 ? 1 / scale : 1;
 }

@@ -48,6 +48,7 @@ interface Props {
   footer?: ReactNode;
   loading?: boolean;
   /** Extra ref hook for the scrollable conversation body. */
+  openDirectChat?: boolean;
   bodyRef?: React.RefObject<HTMLDivElement>;
   /** Fires on mobile when switching between the chat list and an open chat. */
   onMobileChatOpenChange?: (open: boolean) => void;
@@ -86,13 +87,21 @@ const MessengerLayout = ({
   footer,
   loading,
   bodyRef,
+  openDirectChat = false,
   onMobileChatOpenChange,
 }: Props) => {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
-  const [activeKey, setActiveKey] = useState(categories[0]?.key ?? "");
+  const [activeKey, setActiveKey] = useState(openDirectChat ? "direct" : categories[0]?.key ?? "");
   // Phones show one pane at a time; picking a chat slides the conversation in.
   const [mobilePane, setMobilePane] = useState<"list" | "chat">("list");
+
+  useEffect(() => {
+    if (openDirectChat && selectedId) {
+      setActiveKey("direct");
+      setMobilePane("chat");
+    }
+  }, [openDirectChat, selectedId]);
 
   const active = categories.find((category) => category.key === activeKey) ?? categories[0];
   const [filterKey, setFilterKey] = useState<string | null>(null);
@@ -270,14 +279,15 @@ const MessengerLayout = ({
                       }}
                       className={cn(
                         "flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors",
-                        isOpen ? "bg-primary/10" : "hover:bg-muted/60",
+                        // The phone shows the list only after leaving a chat, so the open one is marked on wider screens only.
+                        isOpen ? "hover:bg-muted/60 md:bg-primary/10 md:hover:bg-primary/10" : "hover:bg-muted/60",
                       )}
                     >
                       {item.avatar ?? (
                         <span
                           className={cn(
                             "flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold",
-                            isOpen ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground",
+                            isOpen ? "bg-muted text-muted-foreground md:bg-primary/20 md:text-primary" : "bg-muted text-muted-foreground",
                           )}
                         >
                           {item.avatarUrl ? (
@@ -294,7 +304,7 @@ const MessengerLayout = ({
                           <span
                             className={cn(
                               "min-w-0 truncate text-sm font-medium",
-                              isOpen ? "text-primary" : "text-foreground",
+                              isOpen ? "text-foreground md:text-primary" : "text-foreground",
                             )}
                           >
                             {item.title}

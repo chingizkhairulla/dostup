@@ -1,10 +1,6 @@
-import { ReactNode, useEffect, useState } from "react";
-import AppNavigationRail, {
-  RAIL_CHANGE_EVENT,
-  RAIL_COLLAPSED,
-  RAIL_EXPANDED,
-  RAIL_STORAGE_KEY,
-} from "@/components/layout/AppNavigationRail";
+import { ReactNode } from "react";
+import AppNavigationRail from "@/components/layout/AppNavigationRail";
+import { useRailExpanded } from "@/hooks/useRailExpanded";
 import type { RailSectionKey, SellerSectionKey } from "@/lib/navigation";
 
 interface AppShellProps {
@@ -17,28 +13,7 @@ interface AppShellProps {
 
 /** App chrome with navigation rail (desktop) and optional mobile nav. */
 const AppShell = ({ children, activeSection, sellerTab, mobileNav, className }: AppShellProps) => {
-  const [railWidth, setRailWidth] = useState(RAIL_EXPANDED);
-
-  useEffect(() => {
-    const read = () => {
-      try {
-        const expanded = localStorage.getItem(RAIL_STORAGE_KEY) !== "0";
-        setRailWidth(expanded ? RAIL_EXPANDED : RAIL_COLLAPSED);
-      } catch {
-        setRailWidth(RAIL_EXPANDED);
-      }
-    };
-    read();
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === RAIL_STORAGE_KEY) read();
-    };
-    window.addEventListener("storage", onStorage);
-    window.addEventListener(RAIL_CHANGE_EVENT, read);
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener(RAIL_CHANGE_EVENT, read);
-    };
-  }, []);
+  const { width } = useRailExpanded();
 
   return (
     <div className="min-h-screen bg-background">
@@ -46,7 +21,7 @@ const AppShell = ({ children, activeSection, sellerTab, mobileNav, className }: 
       <div className={className}>
         <div
           className="md:pl-[var(--app-rail-width)] motion-safe:transition-[padding] motion-safe:duration-200 motion-safe:ease-out"
-          style={{ ["--app-rail-width" as string]: `${railWidth}px` }}
+          style={{ ["--app-rail-width" as string]: `${width}px` }}
         >
           {children}
         </div>

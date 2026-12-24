@@ -53,6 +53,9 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     trialPreset: "7",
     trialCustomDays: 7,
     pricingOptions: [pricingOption()],
+    welcomeMessageEnabled: false,
+    welcomeMessageText: "",
+    welcomeMessageSupported: true,
     ...overrides,
   };
 }

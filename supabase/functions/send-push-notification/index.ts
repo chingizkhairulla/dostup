@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getServiceKey, isServiceRequest } from "../_shared/keys.ts";
+import { parseLocalizedPush, toLanguage } from "../_shared/pushText.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -212,7 +213,9 @@ serve(async (req) => {
       );
     }
 
-    const { userId, creatorAccountId, title, body, data, targetRole } = await req.json();
+    const { userId, creatorAccountId, data, targetRole, ...payload } = await req.json();
+    const localized = parseLocalizedPush(payload.localized);
+    const { title, body } = localized?.ru ?? payload;
 
     if (!title || !body) {
       return new Response(
@@ -257,7 +260,7 @@ serve(async (req) => {
 
     let query = supabase
       .from("push_tokens")
-      .select("id, fcm_token, user_role");
+      .select("*");
 
     if (creatorAccountId) {
       query = query.eq("creator_account_id", creatorAccountId).eq("user_role", "creator");
@@ -291,10 +294,11 @@ serve(async (req) => {
 
     const results = await Promise.all(
       tokens.map(async (tokenRecord) => {
+        const text = localized?.[toLanguage(tokenRecord.language)] ?? { title, body };
         const result = await sendFCMNotification(
           tokenRecord.fcm_token,
-          title,
-          body,
+          text.title,
+          text.body,
           data
         );
 

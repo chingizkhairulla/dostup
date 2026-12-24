@@ -150,6 +150,7 @@ export function draftToPreviewProduct(
     // The trial is one for the whole product, so the preview shows the same button as the storefront.
     ...trialPayload(form),
     pricing_options: paid ? options.map(toPricingOption) : [],
+    preview_is_paid: form.isPaid,
     preview_placeholders: placeheld,
   };
 }

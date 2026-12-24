@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
+import { useRailExpanded } from "@/hooks/useRailExpanded";
 import { cn } from "@/lib/utils";
 import { type ProfileType } from "@/lib/creatorAuth";
 import {
@@ -19,11 +20,6 @@ import {
   useProfileAccountActions,
 } from "@/components/layout/ProfileAccountRows";
 
-const RAIL_COLLAPSED = 64;
-const RAIL_EXPANDED = 240;
-const RAIL_STORAGE_KEY = "dostup_nav_rail_expanded";
-const RAIL_CHANGE_EVENT = "dostup-nav-rail";
-
 type AppNavigationRailProps = {
   activeSection?: RailSectionKey;
   /** When on /creator, overrides URL-derived seller tab for highlight state. */
@@ -36,17 +32,10 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
   const navigate = useNavigate();
   const { profileType } = useSimpleAuth();
   const { profiles, runSwitch, createSeller } = useProfileAccountActions();
-  const [expanded, setExpanded] = useState(() => {
-    try {
-      return localStorage.getItem(RAIL_STORAGE_KEY) !== "0";
-    } catch {
-      return true;
-    }
-  });
+  const { expanded, width, toggle } = useRailExpanded();
   const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
   const [creatingType, setCreatingType] = useState<ProfileType | null>(null);
 
-  const width = expanded ? RAIL_EXPANDED : RAIL_COLLAPSED;
   const isSellerProfile = profileType === "creator" || profileType === "school";
 
   const buyerSection: BuyerSectionKey | null =
@@ -58,19 +47,6 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
     sellerTab ?? (isSellerProfile ? creatorTabFromPath(location.pathname, location.search) : "products");
 
   const activeProfileId = localStorage.getItem("profile_id") || "";
-
-  const toggleExpanded = () => {
-    setExpanded((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(RAIL_STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        // private mode
-      }
-      window.dispatchEvent(new Event(RAIL_CHANGE_EVENT));
-      return next;
-    });
-  };
 
   const sectionLink = (
     key: RailSectionKey,
@@ -140,7 +116,7 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
               setCreatingType(type);
               return createSeller(type, displayName, navigate, () => setCreatingType(null), avatarFile);
             }}
-            onToggleExpanded={toggleExpanded}
+            onToggleExpanded={toggle}
           />
         </div>
       </div>
@@ -148,5 +124,4 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
   );
 };
 
-export { RAIL_COLLAPSED, RAIL_EXPANDED, RAIL_STORAGE_KEY, RAIL_CHANGE_EVENT };
 export default AppNavigationRail;

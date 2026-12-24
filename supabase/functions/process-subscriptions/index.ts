@@ -3,6 +3,7 @@ import { serviceClient } from '../_shared/session.ts'
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
 import { appBaseUrl, sendTransactionalEmail } from '../_shared/transactional-email.ts'
 import { processTrialsAndWaitlists, releaseSeats } from '../_shared/trial.ts'
+import { isInternalRequest } from '../_shared/internal.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -55,6 +56,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
   }
+
+  if (!(await isInternalRequest(req))) return json({ error: 'Unauthorized' }, 401)
 
   try {
     const supabase = serviceClient()

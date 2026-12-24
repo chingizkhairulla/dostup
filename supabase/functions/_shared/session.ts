@@ -2,7 +2,7 @@ import { getServiceKey } from './keys.ts'
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { json } from './http.ts'
 import { buyerHasProductAccess } from './subscription.ts'
-import { escapeIlike } from './profiles.ts'
+import { escapeIlike, isBlockedSeller } from './profiles.ts'
 
 export function serviceClient(): SupabaseClient {
   const customFetch: typeof fetch = async (input, init) => {
@@ -82,10 +82,10 @@ export async function resolveCreator(
 
   const { data: account } = await supabase
     .from('creator_accounts')
-    .select('id, login')
+    .select('id, login, is_blocked')
     .ilike('login', escapeIlike(creatorName))
     .maybeSingle()
-  if (!account) return null
+  if (!account || account.is_blocked) return null
 
   return { kind: 'creator', accountId: account.id, login: account.login }
 }
@@ -108,7 +108,7 @@ export async function resolveUser(
     .select('id, type, display_name')
     .eq('id', session.profile_id)
     .maybeSingle()
-  if (!profile) return null
+  if (!profile || await isBlockedSeller(supabase, profile)) return null
 
   const name = profile.display_name || 'User'
   let role = profile.type === 'buyer' ? 'student' : profile.type
@@ -116,7 +116,7 @@ export async function resolveUser(
   const { data: teacherRow } = await supabase
     .from('product_teachers')
     .select('id')
-    .ilike('teacher_name', escapeIlike(name))
+    .eq('profile_id', profile.id)
     .limit(1)
     .maybeSingle()
   if (teacherRow) {
@@ -176,7 +176,7 @@ export async function creatorOwnsProduct(
 
 export async function teacherAssignedToProduct(
   supabase: SupabaseClient,
-  teacherName: string,
+  profileId: string,
   productId: string,
 ): Promise<boolean> {
   const { data } = await supabase
@@ -184,7 +184,7 @@ export async function teacherAssignedToProduct(
     .select('id, products!inner(id)')
     .eq('product_id', productId)
     .is('products.archived_at', null)
-    .ilike('teacher_name', escapeIlike(teacherName))
+    .eq('profile_id', profileId)
     .maybeSingle()
   return !!data
 }
@@ -218,7 +218,7 @@ export async function assertCanManageProduct(
     return creatorOwnsProduct(supabase, caller.accountId, productId)
   }
   if (caller.role === 'teacher') {
-    return teacherAssignedToProduct(supabase, caller.name, productId)
+    return teacherAssignedToProduct(supabase, caller.userId, productId)
   }
   return false
 }
@@ -242,5 +242,5 @@ export const CATALOG_COLUMNS =
 
 export const CHECKOUT_COLUMNS = `${CATALOG_COLUMNS}, kaspi_link, kaspi_phone`
 
-// Seller-only view of a product: adds the marketplace visibility flag.
-export const CREATOR_PRODUCT_COLUMNS = `${CHECKOUT_COLUMNS}, is_published, waitlist_auto_open, waitlist_pay_days`
+// Seller-only view: visibility, waitlist settings and the welcome message.
+export const CREATOR_PRODUCT_COLUMNS = `${CHECKOUT_COLUMNS}, is_published, waitlist_auto_open, waitlist_pay_days, welcome_message_enabled, welcome_message_text`

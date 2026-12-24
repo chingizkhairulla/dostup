@@ -493,7 +493,7 @@ const ChatThread = ({
               }}
               placeholder={t("chatPlaceholder")}
               disabled={sending}
-              className="rounded-xl border border-input bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0"
+              className="rounded-xl border border-input bg-background bg-clip-padding focus-visible:outline-none focus-visible:border-primary"
             />
             <Button
               onClick={() => void submit()}

@@ -1,5 +1,7 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { toLanguage } from '../_shared/pushText.ts'
 import { resolveCreator, resolveUser, serviceClient } from '../_shared/session.ts'
+import { serve } from '../_shared/serve.ts'
 
 type Owner = {
   role: 'creator' | 'student' | 'teacher' | 'moderator'
@@ -47,7 +49,7 @@ async function resolveOwner(supabase: ReturnType<typeof serviceClient>, body: Bo
   return data ? { role: role === 'teacher' ? 'teacher' : 'student', userId: legacyId, creatorAccountId: null } : null
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -82,6 +84,7 @@ Deno.serve(async (req) => {
         user_role: owner.role,
         fcm_token: fcmToken,
         device_info: str(body, 'deviceInfo').slice(0, 200) || null,
+        language: toLanguage(body.language),
         updated_at: new Date().toISOString(),
       })
       if (error) {

@@ -2,6 +2,7 @@ import { json, optionsResponse } from '../_shared/http.ts'
 import {
   PROFILE_COLUMNS,
   escapeIlike,
+  isBlockedSeller,
   isDisplayNameTaken,
   issueAppSession,
   listProfiles,
@@ -13,6 +14,7 @@ import {
 import { parseNamePart, saveBuyerName } from '../_shared/buyerName.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { getPublicKey } from '../_shared/keys.ts'
+import { serve } from '../_shared/serve.ts'
 
 const HANDLE_RE = /^[a-z0-9-]{3,30}$/
 
@@ -68,19 +70,6 @@ async function resolveAuthUserId(
         if (sp?.auth_user_id) return sp.auth_user_id
       }
 
-      // 2b. buyer:profile_id
-      if (typeof session.creator_name === 'string' && session.creator_name.startsWith('buyer:')) {
-        const buyerPid = session.creator_name.slice(6).trim()
-        if (buyerPid) {
-          const { data: sp } = await supabase
-            .from('profiles')
-            .select('auth_user_id')
-            .eq('id', buyerPid)
-            .maybeSingle()
-          if (sp?.auth_user_id) return sp.auth_user_id
-        }
-      }
-
       // 2c. creator_accounts login
       if (session.creator_name) {
         const { data: acc } = await supabase
@@ -105,7 +94,7 @@ async function resolveAuthUserId(
   return null
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -153,6 +142,7 @@ Deno.serve(async (req) => {
     }
 
     if (!row) return json({ error: 'Profile not found' }, 404)
+    if (await isBlockedSeller(supabase, row)) return json({ error: 'Account blocked' }, 403)
 
     // ---- ACTIONS ----
 
@@ -445,4 +435,4 @@ Deno.serve(async (req) => {
     console.error('manage-profile error:', err)
     return json({ error: 'Internal error' }, 500)
   }
-})
+}, 'session')

@@ -1,7 +1,8 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { serve } from '../_shared/serve.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { endSellerSessions } from '../_shared/profiles.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -121,6 +122,9 @@ serve(async (req) => {
       const { creator_id, blocked } = body as any
       const { error } = await supabase.from('creator_accounts').update({ is_blocked: !!blocked }).eq('id', creator_id)
       if (error) return json({ error: error.message }, 500)
+      if (blocked && !(await endSellerSessions(supabase, creator_id))) {
+        return json({ error: 'Failed to end sessions' }, 500)
+      }
       return json({ success: true })
     }
 
@@ -315,6 +319,8 @@ serve(async (req) => {
           id,
           product_id,
           user_id,
+          seller_handle,
+          seller_name,
           reporter_name,
           reporter_contact,
           reason,

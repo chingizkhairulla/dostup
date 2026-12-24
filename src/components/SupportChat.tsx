@@ -1,7 +1,9 @@
+import { FUNCTIONS_URL } from "@/lib/functionsApi";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import ChatThread, { type ChatMessage } from "@/components/messages/ChatThread";
 import { supportUnreadKey } from "@/hooks/useSupportUnread";
+import { sessionCreds } from "@/lib/sessionApi";
 import { uploadChatVideo, type ChatAttachment, type ChatAttachmentKind } from "@/lib/chatUpload";
 
 interface Message {
@@ -49,13 +51,12 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
   }, []);
 
   const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
-  const baseUrl = import.meta.env.VITE_SUPABASE_URL as string;
   const headers = useMemo(() => ({ apikey: anonKey, Authorization: `Bearer ${anonKey}` }), [anonKey]);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     if (asModerator && initialThreadId) {
-      const resp = await fetch(`${baseUrl}/functions/v1/moderator-api`, {
+      const resp = await fetch(`${FUNCTIONS_URL}/moderator-api`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ action: "support_get_messages", token: moderatorToken, thread_id: initialThreadId, mark_read: true }),
@@ -63,10 +64,10 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       const data = await resp.json();
       if (data?.success) setMessages(withStableLinks(data.messages));
     } else {
-      const resp = await fetch(`${baseUrl}/functions/v1/support-api`, {
+      const resp = await fetch(`${FUNCTIONS_URL}/support-api`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
-        body: JSON.stringify({ action: "get_thread", user_type: userType, user_ref: userRef, display_name: displayName }),
+        body: JSON.stringify({ action: "get_thread", ...sessionCreds(), user_type: userType, user_ref: userRef, display_name: displayName }),
       });
       const data = await resp.json();
       if (data?.success) {
@@ -77,7 +78,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       }
     }
     if (!quiet) setLoading(false);
-  }, [asModerator, initialThreadId, moderatorToken, userType, userRef, displayName, baseUrl, headers, withStableLinks, queryClient]);
+  }, [asModerator, initialThreadId, moderatorToken, userType, userRef, displayName, headers, withStableLinks, queryClient]);
 
   // The support tables send no realtime events to the browser, so new replies are picked up every few seconds.
   useEffect(() => {
@@ -89,14 +90,14 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const who = { user_type: userType, user_ref: userRef, display_name: displayName };
+  const who: Record<string, string> = { ...sessionCreds(), user_type: userType, user_ref: userRef, display_name: displayName };
 
   const uploadFile = async (file: File, kind: ChatAttachmentKind, signal: AbortSignal): Promise<ChatAttachment> => {
     if (kind === "video") {
       return uploadChatVideo(
         file,
         async (meta) => {
-          const resp = await fetch(`${baseUrl}/functions/v1/support-upload`, {
+          const resp = await fetch(`${FUNCTIONS_URL}/support-upload`, {
             method: "POST",
             headers: { "Content-Type": "application/json", ...headers },
             body: JSON.stringify({ action: "presign_video", ...who, ...meta }),
@@ -111,10 +112,8 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
     }
     const form = new FormData();
     form.append("file", file);
-    form.append("user_type", userType);
-    form.append("user_ref", userRef);
-    form.append("display_name", displayName);
-    const resp = await fetch(`${baseUrl}/functions/v1/support-upload`, {
+    Object.entries(who).forEach(([key, value]) => form.append(key, value));
+    const resp = await fetch(`${FUNCTIONS_URL}/support-upload`, {
       method: "POST",
       headers,
       body: form,
@@ -127,14 +126,14 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
 
   const send = async (text: string, attachments: ChatAttachment[]) => {
     if (asModerator) {
-      await fetch(`${baseUrl}/functions/v1/moderator-api`, {
+      await fetch(`${FUNCTIONS_URL}/moderator-api`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ action: "support_send_message", token: moderatorToken, thread_id: threadId, text }),
       });
       return;
     }
-    const resp = await fetch(`${baseUrl}/functions/v1/support-api`, {
+    const resp = await fetch(`${FUNCTIONS_URL}/support-api`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({ action: "send_message", ...who, text, attachments }),

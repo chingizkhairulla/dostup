@@ -19,6 +19,17 @@ async function consumeAccessToken(token: string): Promise<string | null> {
   return data.file_path as string
 }
 
+const ACTIVE_TYPES = /^(text\/(html|xml|javascript)|application\/(xhtml\+xml|xml|javascript)|image\/svg)/i
+
+function inlineHeaders(type: string): Record<string, string> {
+  const safe = !ACTIVE_TYPES.test(type)
+  return {
+    'Content-Type': safe ? type : 'application/octet-stream',
+    'Content-Disposition': safe ? 'inline' : 'attachment',
+    'X-Content-Type-Options': 'nosniff',
+  }
+}
+
 async function proxyPath(path: string, asAttachment = false, req?: Request): Promise<Response> {
   if (path.startsWith('s3://')) {
     const parsed = parseS3Path(path)
@@ -35,11 +46,11 @@ async function proxyPath(path: string, asAttachment = false, req?: Request): Pro
     
     const responseHeaders: Record<string, string> = {
       ...corsHeaders,
-      'Content-Type': s3Response.headers.get('content-type') || mimeForKey(parsed.key),
+      ...inlineHeaders(s3Response.headers.get('content-type') || mimeForKey(parsed.key)),
       'Accept-Ranges': 'bytes',
-      'Content-Disposition': asAttachment
-        ? `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
-        : 'inline',
+    }
+    if (asAttachment) {
+      responseHeaders['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
     }
     const contentRange = s3Response.headers.get('content-range')
     if (contentRange) {
@@ -60,7 +71,7 @@ async function proxyPath(path: string, asAttachment = false, req?: Request): Pro
   const { data, error } = await supabase.storage.from('materials').download(path)
   if (error || !data) return json({ error: 'File not found' }, 404)
   return new Response(data, {
-    headers: { ...corsHeaders, 'Content-Type': mimeForKey(path), 'Content-Disposition': 'inline' },
+    headers: { ...corsHeaders, ...inlineHeaders(mimeForKey(path)) },
   })
 }
 

@@ -36,6 +36,9 @@ export default defineConfig(({ mode }) => {
     strictPort: true,
     // Allows demoing the dev server through a Cloudflare quick tunnel.
     allowedHosts: [".trycloudflare.com"],
+    proxy: {
+      "/functions/v1": { target: process.env.VITE_SUPABASE_URL, changeOrigin: true },
+    },
   },
   plugins: [
     react(),

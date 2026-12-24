@@ -190,7 +190,7 @@ Deno.serve(async (req) => {
       if (!product) return json({ teachers: [] })
       const { data } = await supabase
         .from('product_teachers')
-        .select('*')
+        .select('id, product_id, teacher_name, created_at')
         .eq('product_id', productId)
         .order('created_at')
       return json({ teachers: data ?? [] })

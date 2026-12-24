@@ -7,7 +7,6 @@ import {
   isDisplayNameTaken,
   listProfiles,
   normalizeEmail,
-  parseOnboardingAuthUserId,
   parseProfileType,
   PROFILE_COLUMNS,
   publicProfiles,
@@ -16,8 +15,9 @@ import {
   type ProfileRow,
 } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -28,14 +28,14 @@ Deno.serve(async (req) => {
     const supabase = serviceClient()
     const { data: session } = await supabase
       .from('creator_sessions')
-      .select('token, creator_name, profile_id, expires_at')
+      .select('profile_id, auth_user_id')
       .eq('token', token)
       .gt('expires_at', new Date().toISOString())
       .maybeSingle()
 
     if (!session) return json({ success: false, error: 'Invalid session' }, 401)
 
-    const authUserId = parseOnboardingAuthUserId(session.creator_name)
+    const authUserId = session.auth_user_id
     if (!authUserId) {
       return json({ success: false, error: 'onboarding_required' }, 403)
     }
@@ -149,4 +149,4 @@ Deno.serve(async (req) => {
     console.error('create-profile error:', error)
     return json({ error: 'Internal server error' }, 500)
   }
-})
+}, 'session')

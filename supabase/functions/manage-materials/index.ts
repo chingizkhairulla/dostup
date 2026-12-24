@@ -10,9 +10,11 @@ import {
   forbidden,
 } from '../_shared/session.ts'
 import { buyerHasProductAccess, buyerProductAccess } from '../_shared/subscription.ts'
+import { isProductFile } from '../_shared/s3.ts'
 import { filterBuyerMaterials, type MaterialAccessRow } from '../_shared/material-access.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -141,8 +143,8 @@ Deno.serve(async (req) => {
       if (material.type === 'text' ? typeof material.content !== 'string' || !material.content.trim() : !title) {
         return json({ error: 'Bad input' }, 400)
       }
-      if (!isAllowedLink(material.file_url)) return json({ error: 'Invalid link' }, 400)
       const productId = String(material.product_id)
+      if (!isAllowedLink(material.file_url) || !isProductFile(material.file_url, productId)) return json({ error: 'Invalid link' }, 400)
       if (!(await assertCanManageProduct(supabase, caller, productId))) return forbidden()
       const row: Record<string, unknown> = {
         product_id: productId,
@@ -176,7 +178,8 @@ Deno.serve(async (req) => {
       delete updates.id
       delete updates.product_id
       delete updates.teacher_id
-      if (!isAllowedLink(updates.file_url)) return json({ error: 'Invalid link' }, 400)
+      const files = [updates.file_url, updates.cover_url]
+      if (!isAllowedLink(updates.file_url) || !files.every((file) => isProductFile(file, existing.product_id))) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase.from('materials').update(updates).eq('id', id).select().single()
       if (error) return json({ error: error.message }, 500)
       return json({ material: data })
@@ -315,13 +318,13 @@ Deno.serve(async (req) => {
           ? [String(body.productId)]
           : []
       if (!productIds.length) return json({ announcements: [] })
-      for (const pid of productIds) {
-        if (!(await canReadProduct(pid))) return forbidden()
-      }
+      const canRead = await Promise.all(productIds.map(canReadProduct))
+      const readableIds = productIds.filter((_: string, index: number) => canRead[index])
+      if (!readableIds.length) return json({ announcements: [] })
       const { data, error } = await supabase
         .from('announcements')
         .select('*')
-        .in('product_id', productIds)
+        .in('product_id', readableIds)
         .order('order_index', { ascending: true })
       if (error) return json({ error: error.message }, 500)
       return json({ announcements: data ?? [] })

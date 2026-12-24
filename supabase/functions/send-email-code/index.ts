@@ -1,6 +1,6 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import {
-  alreadyRegisteredMessage,
+  ensureEmailUser,
   loginCodeEmailHtml,
   parseAdminUsers,
   pickEmailOtp,
@@ -30,45 +30,6 @@ async function findUserByEmail(email: string, serviceKey: string): Promise<AuthU
     if (user) return user
   }
   return null
-}
-
-function fromAdminUser(user: {
-  id: string
-  email?: string | null
-  email_confirmed_at?: string | null
-} | null | undefined): AuthUser | null {
-  if (!user?.id) return null
-  return {
-    id: user.id,
-    email: user.email,
-    email_confirmed_at: user.email_confirmed_at ?? null,
-  }
-}
-
-async function ensureConfirmedUser(
-  supabase: ReturnType<typeof serviceClient>,
-  email: string,
-  serviceKey: string,
-): Promise<AuthUser | null> {
-  let user = await findUserByEmail(email, serviceKey)
-  if (!user) {
-    const { data, error } = await supabase.auth.admin.createUser({
-      email,
-      email_confirm: true,
-    })
-    if (error && !alreadyRegisteredMessage(error.message)) {
-      throw new Error(error.message)
-    }
-    user = fromAdminUser(data.user) ?? await findUserByEmail(email, serviceKey)
-  }
-
-  if (user?.id && !user.email_confirmed_at) {
-    const { data, error } = await supabase.auth.admin.updateUserById(user.id, { email_confirm: true })
-    if (error) throw new Error(error.message)
-    user = fromAdminUser(data.user) ?? { ...user, email_confirmed_at: new Date().toISOString() }
-  }
-
-  return user
 }
 
 async function sendCodeViaResend(
@@ -130,7 +91,7 @@ Deno.serve(async (req) => {
     const supabase = serviceClient()
 
     try {
-      await ensureConfirmedUser(supabase, email, serviceKey)
+      await ensureEmailUser(supabase.auth.admin, email, () => findUserByEmail(email, serviceKey))
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : 'Failed to prepare user' }, 400)
     }

@@ -1,7 +1,9 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { resolveUser } from '../_shared/session.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { ATTACHMENT_LABEL, sanitizeChatAttachments, withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { findSupportThread, openSupportThread, resolveSupportUser } from '../_shared/supportThread.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -42,66 +44,86 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     const { action } = body as any
 
-    // Handle product reporting
-    if (action === 'report_product') {
-      const { product_id, reason, description, reporter_name, reporter_contact, user_id } = body as any
-      if (!product_id || !reason) return json({ error: 'product_id and reason required' }, 400)
+    if (action === 'report_product' || action === 'report_seller') {
+      const { product_id, seller_handle, reason, description, reporter_contact, token } = body
+      const reporter = await resolveUser(supabase, typeof token === 'string' ? token : '')
+      if (!reporter) return json({ error: 'Unauthorized' }, 401)
+      if (typeof reason !== 'string' || !reason.trim()) return json({ error: 'Reason required' }, 400)
 
-      const { data: prod } = await supabase.from('products').select('id, title').eq('id', product_id).maybeSingle()
+      const isSellerReport = action === 'report_seller'
+      let title: string
+      let creatorAccountId: string | null
+      if (isSellerReport) {
+        if (typeof seller_handle !== 'string' || !seller_handle) return json({ error: 'Seller required' }, 400)
+        const { data, error } = await supabase.rpc('get_seller_storefront', { p_handle: seller_handle })
+        if (error) throw error
+        const seller = data?.[0]
+        if (!seller) return json({ error: 'Storefront not found' }, 404)
+        title = seller.display_name || seller.handle
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles').select('id').eq('handle', seller.handle).single()
+        if (profileError) throw profileError
+        const { data: account, error: accountError } = await supabase
+          .from('creator_accounts').select('id').eq('profile_id', profile.id).maybeSingle()
+        if (accountError) throw accountError
+        creatorAccountId = account?.id ?? null
+      } else {
+        if (typeof product_id !== 'string' || !product_id) return json({ error: 'Product required' }, 400)
+        const { data: product } = await supabase.from('products').select('title,creator_account_id').eq('id', product_id).maybeSingle()
+        if (!product) return json({ error: 'Product not found' }, 404)
+        title = product.title
+        creatorAccountId = product.creator_account_id
+      }
 
       const { data: report, error } = await supabase.from('product_reports').insert({
-        product_id,
-        user_id: user_id || null,
-        reason: String(reason).trim(),
+        product_id: isSellerReport ? null : product_id,
+        seller_handle: isSellerReport ? seller_handle : null,
+        seller_name: isSellerReport ? title : null,
+        creator_account_id: creatorAccountId,
+        target_type: isSellerReport ? 'account' : 'product',
+        reporter_profile_id: reporter.userId,
+        user_id: reporter.userId,
+        reason: reason.trim(),
         description: description ? String(description).trim() : null,
-        reporter_name: reporter_name ? String(reporter_name).trim() : null,
+        reporter_name: reporter.name,
         reporter_contact: reporter_contact ? String(reporter_contact).trim() : null,
         status: 'pending',
-      }).select().single()
+      }).select('id').single()
 
       if (error) return json({ error: error.message }, 500)
-
-      const prodTitle = prod?.title ? ` «${prod.title}»` : ''
       await notifyModerators(
-        'Новая жалоба на продукт',
-        `Причина: ${reason}${prodTitle}`,
-        { type: 'moderator_report', reportId: report.id, productId: product_id }
+        isSellerReport ? 'Новая жалоба на продавца' : 'Новая жалоба на продукт',
+        `«${title}» · ${reason}`,
+        { type: 'moderator_report', reportId: report.id, ...(isSellerReport ? { sellerHandle: seller_handle } : { productId: product_id }) },
       )
-
       return json({ success: true, report_id: report.id })
     }
 
     // Handle new topic suggestion notification
     if (action === 'notify_new_topic') {
-      const { topic_name, creator_name } = body as any
-      if (!topic_name) return json({ error: 'topic_name required' }, 400)
-      const who = creator_name ? ` от ${creator_name}` : ''
+      const author = await resolveSupportUser(supabase, body)
+      if (author?.userType !== 'creator') return json({ error: 'Unauthorized' }, 401)
+      const topic = typeof body.topic_name === 'string' ? body.topic_name.trim().slice(0, 100) : ''
+      if (!topic) return json({ error: 'topic_name required' }, 400)
       await notifyModerators(
         'Предложена новая тема',
-        `Тема: «${topic_name}»${who}`,
-        { type: 'moderator_topic', title: topic_name }
+        `Тема: «${topic}» от ${author.displayName}`,
+        { type: 'moderator_topic', title: topic }
       )
       return json({ success: true })
     }
 
     // Support chat handling
-    const { user_type, user_ref, display_name } = body as any
-    if (!['creator', 'teacher', 'student'].includes(user_type)) return json({ error: 'Bad user_type' }, 400)
-    if (typeof user_ref !== 'string' || !user_ref.trim()) return json({ error: 'Bad user_ref' }, 400)
-
-    // get or create thread
-    let { data: thread } = await supabase.from('support_threads').select('*').eq('user_type', user_type).eq('user_ref', user_ref).maybeSingle()
+    const user = await resolveSupportUser(supabase, body)
+    if (!user) return json({ error: 'Unauthorized' }, 401)
 
     // Header badge: the tables are closed to the browser, so the count comes from here. No thread yet means nothing unread.
-    if (action === 'unread') return json({ success: true, unread: Number(thread?.unread_for_user ?? 0) })
-
-    if (!thread) {
-      const { data: created, error } = await supabase.from('support_threads').insert({
-        user_type, user_ref, display_name: display_name || user_ref,
-      }).select().single()
-      if (error) return json({ error: error.message }, 500)
-      thread = created
+    if (action === 'unread') {
+      const existing = await findSupportThread(supabase, user)
+      return json({ success: true, unread: Number(existing?.unread_for_user ?? 0) })
     }
+
+    const thread = await openSupportThread(supabase, user)
 
     if (action === 'get_thread') {
       const { data: rows } = await supabase.from('support_messages').select('*').eq('thread_id', thread.id).order('created_at', { ascending: true })
@@ -136,9 +158,8 @@ serve(async (req) => {
         unread_for_moderator: (thread.unread_for_moderator ?? 0) + 1,
       }).eq('id', thread.id)
 
-      const senderName = display_name || thread.display_name || user_ref || 'Пользователь'
       await notifyModerators(
-        `Новое сообщение: ${senderName}`,
+        `Новое сообщение: ${user.displayName}`,
         preview.slice(0, 120),
         {
           type: 'moderator_support',

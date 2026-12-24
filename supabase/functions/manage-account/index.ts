@@ -1,7 +1,8 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveUser, serviceClient, unauthorized } from '../_shared/session.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

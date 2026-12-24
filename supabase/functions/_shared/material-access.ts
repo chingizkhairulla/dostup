@@ -79,7 +79,7 @@ export async function buyerCanOpenMaterial(
   return !!visibility && (!visibility.availableAt || Date.parse(visibility.availableAt) <= Date.now())
 }
 
-export async function materialForStoragePath(supabase: SupabaseClient, path: string) {
+export async function materialForStoragePath(supabase: SupabaseClient, path: string, productId: string) {
   const legacy = !path.startsWith('s3://')
   const base = Deno.env.get('SUPABASE_URL') || ''
   const paths = legacy ? [
@@ -89,6 +89,7 @@ export async function materialForStoragePath(supabase: SupabaseClient, path: str
   const { data } = await supabase.from('materials').select(
     'id, product_id, parent_id, available_at, deleted_at, show_on_trial, allow_view, allow_download',
   ).or(paths.map(file => `file_url.eq."${file.replace(/["\\]/g, '\\$&')}",cover_url.eq."${file.replace(/["\\]/g, '\\$&')}"`).join(','))
+    .eq('product_id', productId)
     .is('deleted_at', null)
     .limit(1)
     .maybeSingle()

@@ -1,6 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { presignChatVideo } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { openSupportThread, resolveSupportUser } from '../_shared/supportThread.ts'
+import { serve } from '../_shared/serve.ts'
 
 // Multipart sibling of support-api: takes one file for a support thread and puts it in the
 // private support-attachments bucket. It returns a storage path, never a public URL — the
@@ -36,7 +38,7 @@ const ALLOWED = new Set([
 const kindOf = (mime: string): 'image' | 'video' | 'file' =>
   mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
@@ -47,13 +49,14 @@ Deno.serve(async (req) => {
     const form = isJson ? null : await req.formData()
     const field = (key: string) => String((body ? body[key] : form!.get(key)) || '')
     const file = form ? form.get('file') as File | null : null
-    const userType = field('user_type')
-    const userRef = field('user_ref').trim()
-    const displayName = field('display_name')
     const presignVideo = body?.action === 'presign_video'
 
-    if (!['creator', 'teacher', 'student'].includes(userType)) return json({ error: 'Bad user_type' }, 400)
-    if (!userRef) return json({ error: 'Bad user_ref' }, 400)
+    const user = await resolveSupportUser(supabase, {
+      creatorToken: field('creatorToken'),
+      creatorName: field('creatorName'),
+      sessionToken: field('sessionToken'),
+    })
+    if (!user) return json({ error: 'Unauthorized' }, 401)
     if (!presignVideo) {
       if (!file) return json({ error: 'No file' }, 400)
       if (file.size > MAX_BYTES) return json({ error: 'File too large' }, 413)
@@ -62,21 +65,7 @@ Deno.serve(async (req) => {
     }
 
     // Same thread resolution as support-api, so the first file can open a thread.
-    let { data: thread } = await supabase
-      .from('support_threads')
-      .select('id')
-      .eq('user_type', userType)
-      .eq('user_ref', userRef)
-      .maybeSingle()
-    if (!thread) {
-      const { data: created, error } = await supabase
-        .from('support_threads')
-        .insert({ user_type: userType, user_ref: userRef, display_name: displayName || userRef })
-        .select('id')
-        .single()
-      if (error) return json({ error: error.message }, 500)
-      thread = created
-    }
+    const thread = await openSupportThread(supabase, user)
 
     if (presignVideo) {
       const result = await presignChatVideo('support', thread.id, field('file_name'), field('file_type'), Number(body?.file_size) || 0)
