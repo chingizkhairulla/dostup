@@ -16,6 +16,17 @@ import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
 
+const EDITABLE_FIELDS = new Set([
+  'title', 'headline', 'description', 'topic', 'faq', 'slug', 'media', 'image_url', 'video_url',
+  'price', 'pricing_options', 'payment_type', 'recurring_interval', 'billing_period', 'access_duration_days',
+  'reprice_renewals', 'kaspi_link', 'kaspi_phone', 'telegram_link', 'group_link_label',
+  'category_id', 'subcategory_id', 'lesson_format', 'event_starts_at', 'capacity', 'has_schedule',
+  'has_free_trial', 'trial_mode', 'trial_days', 'trial_button_text',
+  'max_buyers', 'sales_closed', 'waitlist_auto_open', 'waitlist_pay_days',
+  'is_active', 'is_published', 'is_paused', 'paused_message', 'materials_sort_mode',
+  'welcome_message_enabled', 'welcome_message_text',
+])
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
@@ -118,18 +129,14 @@ Deno.serve(async (req) => {
     if (action === 'update') {
       if (caller.kind !== 'creator') return forbidden()
       const id = String(body.id || '')
-      const updates = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
-      if (!id || !updates) return json({ error: 'Bad input' }, 400)
+      const input = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
+      if (!id || !input) return json({ error: 'Bad input' }, 400)
+      const updates = Object.fromEntries(Object.entries(input).filter(([field]) => EDITABLE_FIELDS.has(field)))
+      if (!Object.keys(updates).length) return json({ error: 'Bad input' }, 400)
       if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
-      delete updates.id
-      delete updates.creator_account_id
-      delete updates.creator_id
-      const expectedPrice = updates.previousPrice
-      const expectedUpdatedAt = updates.previousUpdatedAt
-      delete updates.previousPrice
-      delete updates.previousUpdatedAt
-      delete updates.archived_at
+      const expectedPrice = input.previousPrice
+      const expectedUpdatedAt = input.previousUpdatedAt
       const { data: before } = await supabase.from('products').select('max_buyers').eq('id', id).maybeSingle()
       let query = supabase.from('products').update(updates).eq('id', id).is('archived_at', null)
       if (updates.reprice_renewals === true && typeof expectedPrice !== 'number') {
