@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import FormatSelector from "@/components/marketplace/FormatSelector";
+import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
 import CatalogFiltersPanel, { countActiveCatalogFilters } from "@/components/marketplace/CatalogFiltersPanel";
 import TopicModal from "@/components/marketplace/TopicModal";
 import CategoryMenu from "@/components/marketplace/CategoryMenu";
@@ -142,5 +143,78 @@ describe("catalog redesign UI", () => {
       </LanguageProvider>,
     );
     expect(screen.queryByTestId("filters-count-badge")).toBeNull();
+  });
+
+  it("keeps subcategory button clickable and fixes word order with sliding selector", () => {
+    localStorage.setItem("language", "ru");
+    const onSubcategoryChange = vi.fn();
+    const materialsCat: CatalogCategory = {
+      id: "m1",
+      slug: "materials",
+      name_ru: "Материалы",
+      name_kk: "Материалдар",
+      emoji: "📁",
+      sort_order: 1,
+      product_count: 5,
+      purchase_count: 10,
+      subcategories: [
+        { id: "v", slug: "video-courses", emoji: "🎥", name_ru: "Видеокурсы", name_kk: "Бейнекурстар", sort_order: 1, product_count: 2 },
+        { id: "e", slug: "ebooks", emoji: "📚", name_ru: "Электронные книги", name_kk: "Электронды кітаптар", sort_order: 2, product_count: 2 },
+        { id: "f", slug: "files", emoji: "📁", name_ru: "Файлы", name_kk: "Файлдар", sort_order: 3, product_count: 1 },
+      ],
+      topics: [],
+    };
+    const { rerender } = render(
+      <LanguageProvider>
+        <CatalogFilterRow
+          categories={[materialsCat]}
+          categorySlug="materials"
+          subcategorySlug="video-courses"
+          topic=""
+          sort="best"
+          minBound={0}
+          maxBound={10000}
+          hasPriceProducts
+          minPrice={null}
+          maxPrice={null}
+          onSubcategoryChange={onSubcategoryChange}
+          onTopicChange={vi.fn()}
+          onSortChange={vi.fn()}
+          onPriceChange={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    const group = screen.getByRole("group");
+    const initialOrder = Array.from(group.querySelectorAll("button")).map((el) => el.textContent);
+    expect(initialOrder).toEqual(["🎥Видеокурсы", "📚Электронные книги", "📁Файлы"]);
+
+    rerender(
+      <LanguageProvider>
+        <CatalogFilterRow
+          categories={[materialsCat]}
+          categorySlug="materials"
+          subcategorySlug="ebooks"
+          topic=""
+          sort="best"
+          minBound={0}
+          maxBound={10000}
+          hasPriceProducts
+          minPrice={null}
+          maxPrice={null}
+          onSubcategoryChange={onSubcategoryChange}
+          onTopicChange={vi.fn()}
+          onSortChange={vi.fn()}
+          onPriceChange={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    const nextOrder = Array.from(group.querySelectorAll("button")).map((el) => el.textContent);
+    expect(nextOrder).toEqual(["🎥Видеокурсы", "📚Электронные книги", "📁Файлы"]);
+    expect(screen.getByTestId("subcategory-selector")).toHaveClass("opacity-100");
+
+    fireEvent.click(screen.getByRole("button", { name: "Подкатегория" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });

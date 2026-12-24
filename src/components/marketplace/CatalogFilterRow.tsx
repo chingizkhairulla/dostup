@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import CatalogFiltersPanel from "@/components/marketplace/CatalogFiltersPanel";
 import SubcategoryModal from "@/components/marketplace/SubcategoryModal";
@@ -84,14 +84,22 @@ const CatalogFilterRow = ({
   const [hideFilterLabel, setHideFilterLabel] = useState(false);
 
   const subScrollRef = useRef<HTMLDivElement | null>(null);
+  const subButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const topicScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileRowRef = useRef<HTMLDivElement | null>(null);
+  const wasSubVisibleRef = useRef(false);
+  const [subIndicator, setSubIndicator] = useState<{ left: number; width: number; visible: boolean; animate: boolean }>({
+    left: 0,
+    width: 0,
+    visible: false,
+    animate: false,
+  });
 
   const category = categories.find((item) => item.slug === categorySlug);
 
-  const orderedSubcategories = useMemo(
-    () => reorderWithSelectedFirst(category?.subcategories ?? [], subcategorySlug, (sub) => sub.slug),
-    [category?.subcategories, subcategorySlug],
+  const subcategories = useMemo(
+    () => category?.subcategories ?? [],
+    [category?.subcategories],
   );
 
   const activeTopics = useMemo(
@@ -104,13 +112,43 @@ const CatalogFilterRow = ({
     [activeTopics, topic],
   );
 
-  const hasSubcategories = orderedSubcategories.length > 0;
+  const hasSubcategories = subcategories.length > 0;
   const hasTopics = orderedTopics.length > 0;
-  const subOverflow = useIsOverflowing(subScrollRef, `${orderedSubcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
+  const subOverflow = useIsOverflowing(subScrollRef, `${subcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
   const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}`);
   const selectedSub = hasSubcategories
-    ? orderedSubcategories.find((sub) => sub.slug === subcategorySlug)
+    ? subcategories.find((sub) => sub.slug === subcategorySlug)
     : undefined;
+
+  useLayoutEffect(() => {
+    if (isMobile || !hasSubcategories) {
+      wasSubVisibleRef.current = false;
+      return;
+    }
+    const update = () => {
+      const btn = subcategorySlug ? subButtonRefs.current[subcategorySlug] : null;
+      if (!btn) {
+        wasSubVisibleRef.current = false;
+        setSubIndicator((prev) => ({ ...prev, visible: false }));
+        return;
+      }
+      const nextLeft = btn.offsetLeft;
+      const nextWidth = btn.offsetWidth;
+      const shouldAnimate = wasSubVisibleRef.current;
+      wasSubVisibleRef.current = true;
+      setSubIndicator({ left: nextLeft, width: nextWidth, visible: true, animate: shouldAnimate });
+    };
+    update();
+    const container = subScrollRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [isMobile, hasSubcategories, subcategorySlug, subcategories, language]);
   const selectedTopicItem = hasTopics
     ? orderedTopics.find((item) => normalizeTopicKey(item.name) === normalizeTopicKey(topic) && normalizeTopicKey(topic) !== "")
     : undefined;
@@ -210,7 +248,7 @@ const CatalogFilterRow = ({
             open={subModalOpen}
             onOpenChange={setSubModalOpen}
             categorySlug={category.slug}
-            subcategories={orderedSubcategories}
+            subcategories={subcategories}
             selectedSubcategorySlug={subcategorySlug}
             onSelect={onSubcategoryChange}
           />
@@ -240,41 +278,57 @@ const CatalogFilterRow = ({
               hasTopics ? "w-auto max-w-[min(520px,46%)] shrink-0" : "w-auto max-w-full",
             )}
           >
-            {subOverflow ? (
-              <button
-                type="button"
-                onClick={() => setSubModalOpen(true)}
-                className="inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#1F2328] hover:text-[#FF6B00] focus-ring"
-              >
-                <span>{t("catalogSubcategoryLabel")}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden />
-              </button>
-            ) : (
-              <span className="inline-flex h-full shrink-0 select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
-                <span>{t("catalogSubcategoryLabel")}</span>
-                <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={() => setSubModalOpen(true)}
+              aria-expanded={subModalOpen}
+              aria-haspopup="dialog"
+              className="inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#1F2328] transition-colors hover:text-[#FF6B00] focus-ring"
+            >
+              <span>{t("catalogSubcategoryLabel")}</span>
+              <ChevronDown
+                className={cn("h-3.5 w-3.5 text-[#6B7280] transition-transform", subOverflow && "text-[#1F2328]")}
+                aria-hidden
+              />
+            </button>
             <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
             <div
               ref={subScrollRef}
               role="group"
-              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2.5 no-scrollbar"
+              className="relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2.5 no-scrollbar"
             >
-              {orderedSubcategories.map((sub) => {
+              <span
+                aria-hidden
+                data-testid="subcategory-selector"
+                style={{
+                  transform: `translateX(${subIndicator.left}px)`,
+                  width: `${subIndicator.width}px`,
+                }}
+                className={cn(
+                  "pointer-events-none absolute bottom-1.5 top-1.5 left-0 z-0 rounded-full bg-[#FFF0E6]",
+                  subIndicator.animate
+                    ? "transition-[transform,width,opacity] duration-200 ease-out"
+                    : "transition-opacity duration-150 ease-out",
+                  subIndicator.visible ? "opacity-100" : "opacity-0",
+                )}
+              />
+              {subcategories.map((sub) => {
                 const active = subcategorySlug === sub.slug;
                 const emoji = subcategoryEmoji(sub, category.slug);
                 return (
                   <button
                     key={sub.slug}
+                    ref={(el) => {
+                      subButtonRefs.current[sub.slug] = el;
+                    }}
                     type="button"
                     aria-pressed={active}
                     onClick={() => onSubcategoryChange(active ? "" : sub.slug)}
                     className={cn(
-                      "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-ring",
+                      "relative z-10 inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-transparent px-3 text-sm font-medium transition-colors focus-ring",
                       active
-                        ? "bg-[#FFF0E6] text-[#FF6B00]"
-                        : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                        ? "text-[#FF6B00]"
+                        : "text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
                     )}
                   >
                     {emoji && <span aria-hidden>{emoji}</span>}
@@ -343,7 +397,7 @@ const CatalogFilterRow = ({
           open={subModalOpen}
           onOpenChange={setSubModalOpen}
           categorySlug={category.slug}
-          subcategories={orderedSubcategories}
+          subcategories={subcategories}
           selectedSubcategorySlug={subcategorySlug}
           onSelect={onSubcategoryChange}
         />
