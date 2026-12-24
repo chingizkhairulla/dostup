@@ -285,9 +285,9 @@ FROM dedup_keep dk
 WHERE t.id = dk.id;
 
 DELETE FROM public.topics t
-USING _old_topic_taxonomy ot
-WHERE t.id = ot.topic_id
-  AND ot.old_cat_slug IN ('online-lessons', 'materials', 'subscriptions');
+USING public.categories c
+WHERE t.category_id = c.id
+  AND c.slug IN ('online-lessons', 'materials', 'subscriptions');
 
 DELETE FROM public.subcategories
 WHERE slug LIKE 'old_%';
@@ -369,8 +369,7 @@ WHERE p.is_active = true
   AND coalesce(ca.is_blocked, false) = false
   AND (
     c.slug <> 'events'
-    OR p.event_starts_at IS NULL
-    OR p.event_starts_at > now()
+    OR (p.event_starts_at IS NOT NULL AND p.event_starts_at > now())
   );
 
 REVOKE ALL ON public.public_products FROM PUBLIC, anon, authenticated;
