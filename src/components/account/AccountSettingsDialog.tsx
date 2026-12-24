@@ -21,8 +21,8 @@ interface AccountSettingsDialogProps {
   createdAt?: Date | string | null;
   userId?: string;
   initialSection?: SettingsSectionKey;
-  /** Section bar pinned to the bottom on phones; tapping an item closes the dialog. */
-  mobileNav?: ReactNode;
+  /** Keeps the persistent bottom nav visible above the dialog on phones instead of cloning it. */
+  mobileNav?: ReactNode | boolean;
 }
 
 export const AccountSettingsDialog = ({
@@ -61,8 +61,15 @@ export const AccountSettingsDialog = ({
 
   if (!open || typeof document === "undefined") return null;
 
+  const hasMobileNav = Boolean(mobileNav);
+
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-stretch justify-center sm:items-center sm:p-4 md:p-6">
+    <div
+      className={cn(
+        "fixed inset-0 flex items-stretch justify-center sm:items-center sm:p-4 md:p-6",
+        hasMobileNav ? "z-[38] md:z-[80]" : "z-[80]",
+      )}
+    >
       {/* Blurred Backdrop — same frosted glass as registration and mode selection */}
       <div
         className="login-modal-backdrop absolute inset-0"
@@ -80,7 +87,7 @@ export const AccountSettingsDialog = ({
         <div
           className={cn(
             "flex min-h-0 flex-1 flex-col",
-            mobileNav && "pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0",
+            hasMobileNav && "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0",
           )}
         >
           <AccountSettingsView
@@ -94,7 +101,6 @@ export const AccountSettingsDialog = ({
             initialSection={initialSection}
           />
         </div>
-        {mobileNav && <div className="sm:hidden">{mobileNav}</div>}
       </div>
     </div>,
     document.body,

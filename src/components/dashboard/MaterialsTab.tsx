@@ -5,6 +5,7 @@ import {
 import { toast } from "sonner";
 import ProductSwitcher from "@/components/creator/ProductSwitcher";
 import BookmarkStars from "@/components/materials/BookmarkStars";
+import SectionHeader from "@/components/layout/SectionHeader";
 import MaterialsSearchBar from "@/components/materials/MaterialsSearchBar";
 import MaterialsSectionsNav, { type MaterialsSection } from "@/components/materials/MaterialsSectionsNav";
 import TextMaterialDialog from "@/components/materials/TextMaterialDialog";
@@ -153,8 +154,9 @@ function MaterialsTab() {
 
   return (
     <div className="space-y-3">
+      <SectionHeader title={t("myMaterials")} />
       <div className="flex items-center gap-2">
-        {product ? (
+        {product && (
           <ProductSwitcher
             products={products}
             selectedId={product.id}
@@ -162,7 +164,7 @@ function MaterialsTab() {
             className="min-w-0 flex-1 sm:flex-initial"
             fullTitleOnDesktop
           />
-        ) : <h2 className="text-lg font-semibold">{t("myMaterials")}</h2>}
+        )}
         <MaterialsSectionsNav value={section} onChange={setSection} showAdd={false} fitContent />
       </div>
 

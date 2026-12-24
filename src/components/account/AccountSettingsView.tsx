@@ -424,7 +424,7 @@ export const AccountSettingsView = ({
                   ✓ {{ en: "The app is already installed", kk: "Қолданба орнатылған", ru: "Приложение уже установлено" }[language]}
                 </p>
               ) : (
-                <Link to="/install" className="block">
+                <Link to="/install" state={{ returnToSettings: "app" }} className="block">
                   <Button variant="outline" className="w-full">
                     {t("viewInstallInstructions")}
                   </Button>
@@ -603,7 +603,7 @@ export const AccountSettingsView = ({
       {showLogoutConfirm &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-[95] flex items-start sm:items-center justify-center p-4 pt-24 sm:pt-4 motion-safe:animate-fade-in">
+          <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 motion-safe:animate-fade-in">
             <div
               className="login-modal-backdrop absolute inset-0"
               onClick={() => setShowLogoutConfirm(false)}

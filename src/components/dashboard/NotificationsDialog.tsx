@@ -8,8 +8,8 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
-  /** Section bar pinned to the bottom on phones; tapping an item closes the dialog. */
-  mobileNav?: ReactNode;
+  /** Keeps the persistent bottom nav visible above the dialog on phones instead of cloning it. */
+  mobileNav?: ReactNode | boolean;
   /** Bar title; "Notifications" by default. */
   title?: ReactNode;
   /** Accessible name when the title is not plain text. */
@@ -27,12 +27,43 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
 
   useEffect(() => {
     if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const isPhone = typeof window !== "undefined" && window.innerWidth < 640;
+    const body = document.body;
+    const html = document.documentElement;
+    const prevOverflow = body.style.overflow;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevPosition = body.style.position;
+    const prevTop = body.style.top;
+    const prevLeft = body.style.left;
+    const prevRight = body.style.right;
+    const prevWidth = body.style.width;
+    const scrollY = window.scrollY;
+
+    body.style.overflow = "hidden";
+    if (isPhone && fill) {
+      // iOS Safari/PWA ignores body overflow:hidden when the on-screen keyboard is open.
+      // Pinning body with a negative top prevents dragging the page/viewport behind the chat.
+      html.style.overflow = "hidden";
+      body.style.position = "fixed";
+      body.style.top = `-${scrollY}px`;
+      body.style.left = "0";
+      body.style.right = "0";
+      body.style.width = "100%";
+    }
+
     return () => {
-      document.body.style.overflow = previousOverflow;
+      body.style.overflow = prevOverflow;
+      if (isPhone && fill) {
+        html.style.overflow = prevHtmlOverflow;
+        body.style.position = prevPosition;
+        body.style.top = prevTop;
+        body.style.left = prevLeft;
+        body.style.right = prevRight;
+        body.style.width = prevWidth;
+        window.scrollTo(0, scrollY);
+      }
     };
-  }, [open]);
+  }, [open, fill]);
 
   useEffect(() => {
     if (!open) return;
@@ -59,7 +90,13 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
         setViewportStyle(undefined);
         return;
       }
-      setViewportStyle({ height: vv.height, transform: `translateY(${vv.offsetTop}px)` });
+      setViewportStyle({
+        position: "fixed",
+        top: vv.offsetTop,
+        left: 0,
+        right: 0,
+        height: vv.height,
+      });
     };
     update();
     vv.addEventListener("resize", update);
@@ -72,10 +109,17 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
 
   if (!open || typeof document === "undefined") return null;
 
+  const hasMobileNav = Boolean(mobileNav);
+
   return createPortal(
-    <div className="fixed inset-0 z-[45] flex items-start justify-center sm:items-center sm:p-4 md:p-6">
+    <div
+      className={cn(
+        "fixed inset-0 flex items-start justify-center overscroll-none sm:items-center sm:p-4 md:p-6",
+        hasMobileNav ? "z-[38] md:z-[45]" : "z-[45]",
+      )}
+    >
       <div
-        className="login-modal-backdrop absolute inset-0"
+        className="login-modal-backdrop absolute inset-0 touch-none"
         onClick={() => onOpenChange(false)}
         aria-hidden="true"
       />
@@ -85,11 +129,11 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
         aria-modal="true"
         aria-label={label ?? (typeof title === "string" ? title : t("notifications"))}
         style={viewportStyle}
-        className="relative z-10 flex h-[100dvh] w-full flex-col overflow-hidden border-border/80 bg-background shadow-2xl motion-safe:animate-fade-in sm:h-[85vh] sm:max-h-[720px] sm:max-w-2xl sm:rounded-2xl sm:border"
+        className="relative z-10 flex h-[100dvh] w-full flex-col overflow-hidden overscroll-none border-border/80 bg-background shadow-2xl motion-safe:animate-fade-in sm:h-[85vh] sm:max-h-[720px] sm:max-w-2xl sm:rounded-2xl sm:border"
       >
         {/* Back arrow on the left on phones, matching the settings window; on a computer the
             window floats over the page and closes with a click beside it or Esc. */}
-        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-2 pt-[env(safe-area-inset-top)] sm:px-4">
+        <div className="flex h-14 shrink-0 touch-none items-center gap-2 border-b border-border px-2 pt-[env(safe-area-inset-top)] sm:px-4">
           <button
             type="button"
             onClick={() => onOpenChange(false)}
@@ -106,15 +150,14 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
         </div>
         <div
           className={cn(
-            "min-h-0 flex-1",
-            fill ? "flex flex-col" : "app-scroll overflow-y-auto px-4 py-4",
-            mobileNav &&
-              (fill ? "pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0" : "pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-4"),
+            "min-h-0 flex-1 overscroll-contain",
+            fill ? "flex flex-col" : "app-scroll overflow-y-auto px-4 py-4 touch-pan-y",
+            hasMobileNav &&
+              (fill ? "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0" : "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4"),
           )}
         >
           {children}
         </div>
-        {mobileNav && <div className="sm:hidden">{mobileNav}</div>}
       </div>
     </div>,
     document.body,

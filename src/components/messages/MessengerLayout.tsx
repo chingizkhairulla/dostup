@@ -165,7 +165,7 @@ const MessengerLayout = ({
           mobilePane === "chat" && "hidden md:flex",
         )}
       >
-        <div className="shrink-0 px-4 pb-3 pt-1">
+        <div className="shrink-0 px-4 pb-3 pt-0">
           <SectionHeader title={t("messages")} className="mb-3" />
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

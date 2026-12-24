@@ -21,7 +21,7 @@ const WelcomePage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useLanguage();
-  const { status, needsOnboarding, profileType, createProfile, setProfileAvatar, logout } = useSimpleAuth();
+  const { status, needsOnboarding, profileType, createProfile, setProfileAvatar, isLoggingOut, logout } = useSimpleAuth();
   // Every new account starts with a buyer profile: the buyer setup (nickname) opens at once.
   const setupType: ProfileType = "buyer";
   const [saving, setSaving] = useState(false);
@@ -45,13 +45,13 @@ const WelcomePage = () => {
   useEffect(() => {
     if (status === "loading" || saving) return;
     if (status === "guest") {
-      navigate("/login", { replace: true });
+      navigate(isLoggingOut() ? "/" : "/login", { replace: true });
       return;
     }
     if (!needsOnboarding && profileType) {
       navigate(profileHomePath(profileType, localStorage.getItem("creator_account_type")), { replace: true });
     }
-  }, [navigate, needsOnboarding, profileType, saving, status]);
+  }, [isLoggingOut, navigate, needsOnboarding, profileType, saving, status]);
 
   const handleSetup = async (displayName: string, avatarFile: File | null, nickname: string) => {
     setSaving(true);

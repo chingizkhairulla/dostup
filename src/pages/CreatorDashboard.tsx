@@ -268,7 +268,7 @@ const CreatorDashboard = () => {
       className={cn(
         "bg-background",
         isMessages ? "flex h-[100dvh] flex-col overflow-hidden" : "min-h-screen",
-        isMobile && (isMessages ? (mobileChatOpen ? "pb-0" : "pb-[calc(4rem+env(safe-area-inset-bottom))]") : "pb-20"),
+        isMobile && (isMessages ? (mobileChatOpen ? "pb-0" : "pb-[calc(4rem+env(safe-area-inset-bottom))]") : "pb-[calc(4rem+env(safe-area-inset-bottom))]"),
       )}
     >
       {/* "Пробный урок прошёл?" pops up wherever the seller is once a trial lesson is over. */}
@@ -280,17 +280,13 @@ const CreatorDashboard = () => {
           count={newNotificationsCount}
           onClick={openNotifications}
         />
-        <HeaderAccountControl
-          mobileNav={(close) => (
-            <CreatorMobileNav activeTab={activeTab} onTabChange={handleTabChange} onNavigate={close} />
-          )}
-        />
+        <HeaderAccountControl mobileNav />
       </AppHeader>
 
       {/* The messenger runs edge to edge and owns its own scrolling. */}
       <main
         className={
-          isMessages ? "min-h-0 flex-1" : isMobile ? "px-4 pt-1 pb-6" : "mx-auto w-full max-w-5xl px-6 pt-1 pb-6"
+          isMessages ? "min-h-0 flex-1" : isMobile ? "px-4 pt-0 pb-6" : "mx-auto w-full max-w-5xl px-6 pt-0 pb-6"
         }
       >
           {activeTab === "products" && (
@@ -331,13 +327,7 @@ const CreatorDashboard = () => {
       <NotificationsDialog
         open={notificationsOpen}
         onOpenChange={setNotificationsOpen}
-        mobileNav={
-          <CreatorMobileNav
-            activeTab={activeTab}
-            onTabChange={handleTabChange}
-            onNavigate={() => setNotificationsOpen(false)}
-          />
-        }
+        mobileNav
       >
         <PushPermissionCard userId={creatorName || undefined} role="creator" />
         <CreatorNotificationsTab
@@ -350,9 +340,16 @@ const CreatorDashboard = () => {
         />
       </NotificationsDialog>
 
-      {/* Bottom Navigation - Mobile Only */}
-      {isMobile && !notificationsOpen && !(isMessages && mobileChatOpen) && (
-        <CreatorMobileNav activeTab={activeTab} onTabChange={handleTabChange} />
+      {/* Bottom Navigation - Mobile Only (stays mounted above Notifications & Settings to prevent blinking) */}
+      {isMobile && !(isMessages && mobileChatOpen) && (
+        <CreatorMobileNav
+          activeTab={activeTab}
+          onTabChange={(tab) => {
+            setNotificationsOpen(false);
+            window.dispatchEvent(new Event("close-account-settings"));
+            handleTabChange(tab);
+          }}
+        />
       )}
     </div>
     </AppShell>

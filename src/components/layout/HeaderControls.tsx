@@ -233,7 +233,7 @@ export function ActiveProfileAvatar({ className }: { className?: string }) {
 export function HeaderAccountControl({
   mobileNav,
 }: {
-  mobileNav?: ReactNode | ((close: () => void) => ReactNode);
+  mobileNav?: boolean | ReactNode | ((close: () => void) => ReactNode);
 } = {}) {
   const { t } = useLanguage();
   const { user, profileType, profiles } = useSimpleAuth();
@@ -241,13 +241,26 @@ export function HeaderAccountControl({
   const [initialSection, setInitialSection] = useState<SettingsSectionKey | undefined>(undefined);
 
   useEffect(() => {
+    const reopen = sessionStorage.getItem("dostup_reopen_settings") as SettingsSectionKey | null;
+    if (reopen) {
+      sessionStorage.removeItem("dostup_reopen_settings");
+      setInitialSection(reopen);
+      setSettingsOpen(true);
+    }
     const handleOpenSettings = (e: Event) => {
       const customEvent = e as CustomEvent<{ section?: SettingsSectionKey }>;
       setInitialSection(customEvent.detail?.section);
       setSettingsOpen(true);
     };
+    const handleCloseSettings = () => {
+      setSettingsOpen(false);
+    };
     window.addEventListener("open-account-settings", handleOpenSettings);
-    return () => window.removeEventListener("open-account-settings", handleOpenSettings);
+    window.addEventListener("close-account-settings", handleCloseSettings);
+    return () => {
+      window.removeEventListener("open-account-settings", handleOpenSettings);
+      window.removeEventListener("close-account-settings", handleCloseSettings);
+    };
   }, []);
 
   const activeProfileId = typeof window !== "undefined" ? localStorage.getItem("profile_id") : null;
@@ -278,7 +291,7 @@ export function HeaderAccountControl({
         </span>
       </button>
       <AccountSettingsDialog
-        mobileNav={typeof mobileNav === "function" ? mobileNav(() => setSettingsOpen(false)) : mobileNav}
+        mobileNav={Boolean(mobileNav)}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         role={profileType || "buyer"}

@@ -277,7 +277,7 @@ const MarketplacePage = () => {
           ) : undefined
         }
       >
-        <div className="pb-20 md:pb-0">{page}</div>
+        <div className="pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">{page}</div>
       </BuyerAppShell>
     );
   }

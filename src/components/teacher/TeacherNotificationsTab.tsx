@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useLanguage } from "@/contexts/LanguageContext";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { Bell, Calendar, Clock, User, X, Loader2, Timer, Check } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -242,10 +243,14 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold flex items-center gap-2">
-        <Bell className="w-5 h-5" />
-        {language === "ru" ? "Уведомления" : "Хабарландырулар"}
-      </h2>
+      <SectionHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Bell className="w-5 h-5" />
+            {language === "ru" ? "Уведомления" : language === "kk" ? "Хабарландырулар" : "Notifications"}
+          </span>
+        }
+      />
 
       <StudentMovedLessons
         creds={studentCreds()}

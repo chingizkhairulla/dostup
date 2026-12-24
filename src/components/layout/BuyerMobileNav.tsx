@@ -37,6 +37,7 @@ const BuyerMobileNav = ({ activeTab, onTabChange, onNavigate }: BuyerMobileNavPr
                 key={key}
                 to={to}
                 onClick={() => {
+                  window.dispatchEvent(new Event("close-account-settings"));
                   onTabChange?.(key);
                   onNavigate?.();
                 }}

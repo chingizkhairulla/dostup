@@ -32,7 +32,7 @@ const Dashboard = () => {
   const [lastViewedAt, setLastViewedAt] = useState<Date | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
-  const { user, status, profileType } = useSimpleAuth();
+  const { user, status, profileType, isLoggingOut } = useSimpleAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isAccountView = location.pathname === "/dashboard/account";
@@ -223,9 +223,9 @@ const Dashboard = () => {
       return;
     }
     if (!user) {
-      navigate("/login?next=/dashboard", { replace: true });
+      navigate(isLoggingOut() ? "/" : "/login?next=/dashboard", { replace: true });
     }
-  }, [user, status, profileType, navigate]);
+  }, [isLoggingOut, user, status, profileType, navigate]);
 
   if (status === "loading") {
     return <AuthSplash />;
@@ -244,6 +244,7 @@ const Dashboard = () => {
         isMessages && mobileChatOpen ? undefined : (
           <BuyerMobileNav
             activeTab={isAccountView ? "account" : notificationsOpen ? "notifications" : buyerSection}
+            onNavigate={closeOverlays}
           />
         )
       }
@@ -255,7 +256,7 @@ const Dashboard = () => {
                 "flex h-[100dvh] flex-col overflow-hidden md:pb-0",
                 mobileChatOpen ? "pb-0" : "pb-[calc(4rem+env(safe-area-inset-bottom))]",
               )
-            : "min-h-screen pb-20 md:pb-6",
+            : "min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-6",
         )}
       >
         <AppHeader>
@@ -265,20 +266,11 @@ const Dashboard = () => {
             count={newNotificationsCount}
             onClick={() => setNotificationsOpen(true)}
           />
-          <HeaderAccountControl
-            mobileNav={(close) => (
-              <BuyerMobileNav
-                onNavigate={() => {
-                  close();
-                  closeOverlays();
-                }}
-              />
-            )}
-          />
+          <HeaderAccountControl mobileNav />
         </AppHeader>
 
         {/* The messenger runs edge to edge and owns its own scrolling. */}
-        <main className={isMessages ? "min-h-0 flex-1" : "px-4 pt-1 pb-6 md:px-6"}>
+        <main className={isMessages ? "min-h-0 flex-1" : "px-4 pt-0 pb-6 md:px-6"}>
           {isAccountView ? (
             <div className="mx-auto max-w-5xl">
               <AccountTab />
@@ -298,7 +290,7 @@ const Dashboard = () => {
       <NotificationsDialog
         open={notificationsOpen}
         onOpenChange={setNotificationsOpen}
-        mobileNav={<BuyerMobileNav onNavigate={closeOverlays} />}
+        mobileNav
       >
         <PushPermissionCard userId={user.id || undefined} role="student" />
         <NotificationsTab
