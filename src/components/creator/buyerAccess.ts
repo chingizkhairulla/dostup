@@ -26,7 +26,7 @@ export interface AccessSource {
   is_trial?: boolean | null;
   trial_ends_at?: string | null;
   access_expires_at?: string | null;
-  subscription?: { current_period_end: string; status: string } | null;
+  subscription?: { current_period_end: string; status: string; billing_period?: string } | null;
 }
 
 /** When access (or the paid period of a subscription) ends; null means it never does. */
@@ -106,7 +106,8 @@ export function getGrantedAccessPeriod(
   }
 
   const prod = (purchase as any).product;
-  const billingPeriod = prod?.billing_period;
+  // What this buyer paid for; the product may sell other periods too.
+  const billingPeriod = purchase.subscription?.billing_period ?? prod?.billing_period;
   if (billingPeriod === "month") return language === "ru" ? "1 месяц" : "1 ай";
   if (billingPeriod === "quarter") return language === "ru" ? "3 месяца" : "3 ай";
   if (billingPeriod === "year") return language === "ru" ? "1 год" : "1 жыл";

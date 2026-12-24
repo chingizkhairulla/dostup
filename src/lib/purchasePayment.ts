@@ -58,6 +58,8 @@ const SUBSCRIPTION_PERIODS: Record<string, { interval: string; days: number }> =
   month: { interval: "1m", days: 30 },
   quarter: { interval: "3m", days: 90 },
   year: { interval: "1y", days: 365 },
+  "7d": { interval: "7d", days: 7 },
+  "14d": { interval: "14d", days: 14 },
 };
 
 export function renewPayment(end: Date, hasAccess: boolean, now = new Date()): PaymentState {
@@ -98,7 +100,9 @@ export function buildPurchaseRows(
     );
 
     if (sub) {
-      const period = SUBSCRIPTION_PERIODS[sub.billing_period];
+      const period = sub.billing_period === "custom"
+        ? { interval: "custom", days: differenceInCalendarDays(new Date(sub.current_period_end), new Date(sub.current_period_start)) }
+        : SUBSCRIPTION_PERIODS[sub.billing_period];
       return {
         productId,
         purchasedAt,

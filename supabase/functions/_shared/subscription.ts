@@ -1,7 +1,12 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { accessPeriodFor, PERIOD_PRODUCT_COLUMNS, type PeriodProduct } from './accessPeriod.ts'
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'cancelled'
-export type BillingPeriod = 'month' | 'quarter' | 'year'
+export type BillingPeriod = 'month' | 'quarter' | 'year' | '7d' | '14d' | 'custom'
+
+const PERIOD_BY_INTERVAL: Record<string, BillingPeriod> = {
+  '1m': 'month', '3m': 'quarter', '1y': 'year', '7d': '7d', '14d': '14d',
+}
 
 export type SubscriptionRow = {
   id: string
@@ -19,8 +24,12 @@ export type SubscriptionRow = {
   created_at: string
 }
 
-export function addBillingPeriod(from: Date, period: BillingPeriod): Date {
+export function addBillingPeriod(from: Date, period: BillingPeriod, days = 0): Date {
   const d = new Date(from)
+  if (period === '7d' || period === '14d' || period === 'custom') {
+    d.setDate(d.getDate() + days)
+    return d
+  }
   if (period === 'month') {
     d.setMonth(d.getMonth() + 1)
     return d
@@ -141,7 +150,7 @@ export async function buyerProductAccess(
   const now = new Date()
 
   const purchasesQuery = supabase.from('simple_purchases')
-    .select('product_id, is_trial, trial_ends_at, access_expires_at')
+    .select('product_id, is_trial, trial_ends_at, access_expires_at, pricing_payment_type')
     .eq('buyer_profile_id', buyerProfileId)
     .eq('status', 'completed')
   const subsQuery = supabase.from('subscriptions')
@@ -157,7 +166,9 @@ export async function buyerProductAccess(
     if (row.is_trial) {
       if (trialOpen(row, now)) access.set(row.product_id, 'trial')
     } else if (purchaseAccessOpen(row, now)) {
-      openPurchases.add(row.product_id)
+      // Paid once or free: open for good, even in «Подписки».
+      if (row.pricing_payment_type === 'one_time') access.set(row.product_id, 'full')
+      else openPurchases.add(row.product_id)
     }
   }
   await Promise.all([...openPurchases].map(async id => {
@@ -179,25 +190,27 @@ export async function activateOrExtendSubscription(
     productId: string
     buyerProfileId: string
     price: number
+    optionId?: string | null
+    paymentType?: string | null
   },
 ): Promise<{ ok: true; subscription: SubscriptionRow } | { ok: false; error: string }> {
   const { data: product } = await supabase
     .from('products')
-    .select('id, price, billing_period')
+    .select(`id, price, billing_period, ${PERIOD_PRODUCT_COLUMNS}`)
     .eq('id', input.productId)
     .maybeSingle()
 
-  if (!product?.billing_period) {
-    return { ok: false, error: 'Product billing_period missing' }
-  }
+  // The period of the option that was paid for: a product can sell a month and a year side by side.
+  const paid = product && accessPeriodFor(product as PeriodProduct, input.price, input.optionId, input.paymentType)
+  const period = paid ? PERIOD_BY_INTERVAL[paid.interval] ?? 'custom' : product?.billing_period as BillingPeriod | null
+  if (!product || !period) return { ok: false, error: 'Product payment period missing' }
 
-  const period = product.billing_period as BillingPeriod
   const price = Number(input.price) || Number(product.price) || 0
   const now = new Date()
   const existing = await getSubscription(supabase, input.buyerProfileId, input.productId)
 
   if (!existing) {
-    const periodEnd = addBillingPeriod(now, period)
+    const periodEnd = addBillingPeriod(now, period, paid?.days)
     const { data, error } = await supabase
       .from('subscriptions')
       .insert({
@@ -219,7 +232,7 @@ export async function activateOrExtendSubscription(
 
   const base = new Date(existing.current_period_end)
   const extendFrom = base > now ? base : now
-  const periodEnd = addBillingPeriod(extendFrom, period)
+  const periodEnd = addBillingPeriod(extendFrom, period, paid?.days)
 
   const { data, error } = await supabase
     .from('subscriptions')
@@ -246,16 +259,20 @@ export async function onPurchaseCompleted(
     buyer_profile_id?: string | null
     simple_user_id?: string | null
     amount: number
+    pricing_option_id?: string | null
+    pricing_payment_type?: string | null
   },
 ): Promise<void> {
   const buyerProfileId = purchase.buyer_profile_id
-  if (!buyerProfileId) return
+  if (!buyerProfileId || purchase.pricing_payment_type === 'one_time') return
   if (!(await isSubscriptionProduct(supabase, purchase.product_id))) return
 
   const result = await activateOrExtendSubscription(supabase, {
     productId: purchase.product_id,
     buyerProfileId,
     price: purchase.amount,
+    optionId: purchase.pricing_option_id,
+    paymentType: purchase.pricing_payment_type,
   })
   if (!result.ok) {
     console.error('subscription activation failed', result.error)

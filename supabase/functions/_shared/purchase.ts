@@ -24,7 +24,7 @@ export async function completePurchase(
   if (data) {
     const { data: purchase } = await supabase
       .from('simple_purchases')
-      .select('product_id, buyer_profile_id, simple_user_id, amount, is_trial')
+      .select('product_id, buyer_profile_id, simple_user_id, amount, is_trial, pricing_option_id, pricing_payment_type')
       .eq('id', purchaseId)
       .maybeSingle()
     if (purchase) {
@@ -37,7 +37,7 @@ export async function completePurchase(
 
   const { data: existing } = await supabase
     .from('simple_purchases')
-    .select('status, product_id, buyer_profile_id, simple_user_id, amount')
+    .select('status, product_id, buyer_profile_id, simple_user_id, amount, pricing_option_id, pricing_payment_type')
     .eq('id', purchaseId)
     .maybeSingle()
 
