@@ -33,8 +33,9 @@ import { formatPriceTenge } from "@/lib/catalog";
 import { touchRecentProduct } from "@/lib/buyerActivity";
 import { sellerInitial } from "@/lib/productCover";
 import { PRODUCT_TITLE_CLASS, productTitleSize } from "@/lib/productTitle";
-import StorefrontChatButton from "@/components/share/StorefrontChatButton";
-import StorefrontActions from "@/components/product/StorefrontActions";
+import ContactSellerButton from "@/components/marketplace/ContactSellerButton";
+import ProfileCover from "@/components/marketplace/ProfileCover";
+import StorefrontActions, { storefrontButton } from "@/components/product/StorefrontActions";
 import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -266,7 +267,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   if (!product) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
-        {!isPreview && <MarketplaceHeader below={<div className="-ml-2 flex"><BackButton compactOnMobile /></div>} />}
+        {!isPreview && <MarketplaceHeader below={<div className="-ml-3.5 flex"><BackButton /></div>} />}
         <PublicContainer className="flex-1 py-6">
           <p className="public-body text-[#6B7280]">
             {isPreview ? t("previewEmpty") : t("productNotFound")}
@@ -342,22 +343,25 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
     <div className="flex min-w-0 items-center gap-2">{sellerIdentity}</div>
   );
 
+  // The preview shows the button a guest would see on the storefront.
+  const previewButton = storefrontButton(product, undefined, true, t);
   const hasMultipleOptions = (product.pricing_options?.length ?? 0) > 1;
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* The back button rides in the sticky header bar, so it stays in view. */}
       {!isPreview && (
         <MarketplaceHeader below={
-          <div data-testid="product-navigation" className="flex min-w-0 items-center gap-2">
-            <div className="-ml-2 shrink-0"><BackButton compactOnMobile /></div>
+          <div data-testid="product-navigation" className="flex min-w-0 items-center">
+            <div className="-ml-3.5 shrink-0"><BackButton /></div>
             {sellerBlock}
           </div>
         } />
       )}
-      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-8 pt-3" : "flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6"}>
+      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-28 pt-3" : "flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6"}>
 
         <div className={cn("grid grid-cols-1 items-start gap-8", !isPreview && "lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10")}>
           <div>
+            {isPreview && <div className="mb-3">{sellerBlock}</div>}
             <div className="space-y-3">
               <div
                 className="relative aspect-[16/9] max-h-[360px] w-full overflow-hidden rounded-2xl bg-black/5"
@@ -453,9 +457,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
               >
                 {renderSafeFormattedContent(product.title)}
               </h1>
-              {isPreview && isFree && product.preview_is_paid !== true && (
-                <p className="mt-3 font-semibold text-foreground">{freeLabel}</p>
-              )}
             </div>
             {product.headline && (
               <div className={cn("public-body mt-3 whitespace-pre-wrap break-words", placeholderClass("headline", "text-foreground"))}>
@@ -549,7 +550,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-max p-1">
                     <ReportProductDialog productId={product.id} productTitle={product.title} className="w-full justify-start" />
-                    <StorefrontChatButton productId={product.id} variant="ghost" className="w-full justify-start gap-2" />
+                    {product.seller_handle && <ContactSellerButton handle={product.seller_handle} productId={product.id} inMenu />}
                   </PopoverContent>
                 </Popover>
               </div>
@@ -560,6 +561,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
             data-testid="purchase-aside"
             className="hidden lg:sticky lg:top-[var(--public-sticky-offset,6rem)] lg:block"
           >
+            {product.seller_cover_url && <ProfileCover url={product.seller_cover_url} className="mb-4" />}
             <div className={cn("rounded-2xl border border-border bg-card p-6 shadow-sm",
               !isPaused && "flex aspect-square flex-col justify-center")}>
               {!isFree && !isPaused && (
@@ -594,6 +596,25 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
 
       </PublicContainer>
 
+
+      {isPreview && (
+        <div data-testid="preview-purchase" className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/90 p-3 backdrop-blur-lg">
+          <div className="mx-auto flex max-w-xl items-center gap-4">
+            {effectivePrice > 0 && <p className="shrink-0 text-lg font-bold tabular-nums text-foreground">{priceLabel}</p>}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button type="button" className="h-12 min-w-0 flex-1 truncate rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]">
+                  {previewButton.type === "trial" ? previewButton.text
+                    : isFree && product.preview_is_paid !== true ? freeLabel : t("buy")}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" sideOffset={8} className="w-max max-w-[min(20rem,calc(100vw-2rem))] rounded-xl p-3 text-center text-sm">
+                {actions.previewBuy}
+              </PopoverContent>
+            </Popover>
+          </div>
+        </div>
+      )}
 
       {!isPreview && <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
         <PublicContainer className="flex flex-col gap-2">

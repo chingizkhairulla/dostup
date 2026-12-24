@@ -27,6 +27,24 @@ export async function uploadProfileAvatar(file: File, profileId?: string | null)
   return signed.publicUrl;
 }
 
+/** Saves the seller's cover; null removes it. Returns the public link. */
+export async function saveProfileCover(file: File | null, profileId: string | null): Promise<string | null> {
+  const token = localStorage.getItem("creator_token") || "";
+  let storagePath: string | null = null;
+  if (file) {
+    const signed = await invokeApi<{ uploadUrl: string; storagePath: string }>("presigned-upload", {
+      purpose: "profile_cover", fileName: file.name, fileType: file.type, creatorToken: token, sessionToken: token, profileId,
+    });
+    const put = await fetch(signed.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+    if (!put.ok) throw new Error("upload");
+    storagePath = signed.storagePath;
+  }
+  const { coverUrl } = await invokeApi<{ coverUrl: string | null }>("manage-profile", {
+    action: "set_cover", token, profileId, storagePath,
+  });
+  return coverUrl;
+}
+
 export function invalidateAvatarQueries(queryClient: {
   invalidateQueries: (opts: { queryKey: string[] }) => unknown;
 }) {

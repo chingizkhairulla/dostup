@@ -64,6 +64,7 @@ export type SellerStorefront = {
   handle: string;
   display_name: string | null;
   avatar_url: string | null;
+  cover_url?: string | null;
   type: string;
   bio: string | null;
   created_at: string | null;

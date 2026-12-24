@@ -15,6 +15,7 @@ import { parseNamePart, saveBuyerName } from '../_shared/buyerName.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { getPublicKey } from '../_shared/keys.ts'
 import { serve } from '../_shared/serve.ts'
+import { parseS3Path, profileCoverPrefix } from '../_shared/s3.ts'
 
 const HANDLE_RE = /^[a-z0-9-]{3,30}$/
 
@@ -147,6 +148,7 @@ serve(async (req) => {
     // ---- ACTIONS ----
 
     if (action === 'get_handle') {
+      const { data: cover } = await supabase.from('profiles').select('cover_url').eq('id', row.id).maybeSingle()
       const { data: nick } = await supabase
         .from('nicknames')
         .select('nickname')
@@ -162,6 +164,7 @@ serve(async (req) => {
         lastName: (names?.last_name as string | null) ?? null,
         handle: row.handle ?? null,
         avatarUrl: row.avatar_url ?? null,
+        coverUrl: cover?.cover_url ?? null,
         bio: row.bio ?? null,
         createdAt: row.created_at ?? null,
         type: row.type,
@@ -257,6 +260,25 @@ serve(async (req) => {
         return json({ error: 'Failed to remove avatar' }, 500)
       }
       return json({ ok: true, avatarUrl: null })
+    }
+
+    // storagePath: null removes the cover. Only a file uploaded for this very profile is accepted.
+    if (action === 'set_cover') {
+      if (row.type !== 'creator' && row.type !== 'school') return json({ error: 'Forbidden' }, 403)
+      let coverUrl: string | null = null
+      if (body.storagePath !== null) {
+        const storagePath = String(body.storagePath || '')
+        if (!parseS3Path(storagePath)?.key.startsWith(profileCoverPrefix(row.id))) {
+          return json({ error: 'Invalid cover' }, 400)
+        }
+        coverUrl = `${Deno.env.get('SUPABASE_URL')}/functions/v1/s3-redirect?path=${encodeURIComponent(storagePath)}`
+      }
+      const { error } = await supabase.from('profiles').update({ cover_url: coverUrl }).eq('id', row.id)
+      if (error) {
+        console.error('set_cover error:', error)
+        return json({ error: 'Failed to save cover' }, 500)
+      }
+      return json({ ok: true, coverUrl })
     }
 
     if (action === 'set_bio') {

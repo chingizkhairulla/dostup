@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Loader2, PackageSearch, Search } from "lucide-react";
+import { ChevronRight, Loader2, PackageSearch, Search } from "lucide-react";
 import ShowMoreButton from "@/components/marketplace/ShowMoreButton";
 import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
 import CategoryMenu from "@/components/marketplace/CategoryMenu";
@@ -110,9 +110,15 @@ const MarketplacePage = () => {
   const railTitle = (to: string, label: string) => (
     <Link
       to={to}
-      className="inline-block origin-left whitespace-nowrap rounded-md transition-transform hover:scale-[1.03] focus-ring"
+      className="flex max-w-full origin-left items-center gap-1 rounded-md transition-transform hover:scale-[1.03] focus-ring"
     >
-      {label}
+      <span className="truncate">{label}</span>
+      <ChevronRight className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden />
+    </Link>
+  );
+  const seeAll = (to: string) => (
+    <Link to={to} className="whitespace-nowrap rounded-md text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-ring sm:text-base">
+      {t("reviewsSeeAll")}
     </Link>
   );
 
@@ -197,6 +203,8 @@ const MarketplacePage = () => {
                   <div>
                     <CatalogSectionHeader
                       title={railTitle("/new", `🆕 ${t("newProductsHeading")}`)}
+                      action={seeAll("/new")}
+                      titleClassName="text-[clamp(18px,5.4vw,26px)]"
                     />
                     <CatalogGrid products={visibleNewProducts} />
                   </div>
@@ -206,6 +214,8 @@ const MarketplacePage = () => {
                   <div>
                     <CatalogSectionHeader
                       title={railTitle("/top-rated", `⭐ ${t("topRatedHeading")}`)}
+                      action={seeAll("/top-rated")}
+                      titleClassName="text-[clamp(18px,5.4vw,26px)]"
                     />
                     <CatalogGrid products={visibleTopRatedProducts} />
                   </div>
@@ -215,6 +225,8 @@ const MarketplacePage = () => {
                   <div>
                     <CatalogSectionHeader
                       title={railTitle("/all", t("allCatalogProducts"))}
+                      action={seeAll("/all")}
+                      titleClassName="text-[clamp(18px,5.4vw,26px)]"
                     />
                     <CatalogGrid products={allProductsList} />
                   </div>

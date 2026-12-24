@@ -271,7 +271,22 @@ serve(async (req) => {
         p_handle: handle, p_buyer: me.buyerProfileId, p_request: requestId,
       })
       if (contactError) throw contactError
-      if (!peer) return forbidden()
+      if (!peer) {
+        // Writing to your own storefront is the usual reason; say so instead of a vague error.
+        const { data: sides } = await supabase.from('profiles').select('auth_user_id')
+          .or(`id.eq.${me.buyerProfileId},handle.eq.${seller[0].handle}`)
+        const own = sides?.length === 2 && sides[0].auth_user_id && sides[0].auth_user_id === sides[1].auth_user_id
+        return own ? json({ error: 'own_storefront' }, 409) : forbidden()
+      }
+      // Opened from a product: the seller finds the chat under that product.
+      const productId = String(body.productId || '')
+      if (productId) {
+        const origin = await sellerForStorefront(supabase, productId, '')
+        if (origin?.creatorAccountId === peer) {
+          await supabase.from('direct_threads').update({ origin_product_id: origin.productId })
+            .eq('creator_account_id', peer).eq('buyer_profile_id', me.buyerProfileId)
+        }
+      }
       return json({ peerId: peer })
     }
 

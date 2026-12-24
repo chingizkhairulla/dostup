@@ -41,6 +41,7 @@ export interface Product {
   author_name?: string | null;
   seller_handle?: string | null;
   seller_avatar_url?: string | null;
+  seller_cover_url?: string | null;
   /** Editor preview only: fields showing a placeholder label instead of real text. Never stored. */
   preview_is_paid?: boolean;
   preview_placeholders?: Array<"title" | "headline" | "description">;

@@ -19,12 +19,13 @@ async function withAuthors(
     display_name: string | null
     handle: string | null
     avatar_url: string | null
+    cover_url: string | null
     type: string | null
   }>()
   if (ids.length) {
     const { data: accounts } = await supabase
       .from('creator_accounts')
-      .select('id, display_name, profiles(handle, display_name, avatar_url, type)')
+      .select('id, display_name, profiles(handle, display_name, avatar_url, cover_url, type)')
       .in('id', ids)
     for (const account of accounts ?? []) {
       const profile = Array.isArray(account.profiles) ? account.profiles[0] : account.profiles
@@ -32,6 +33,7 @@ async function withAuthors(
         display_name: (profile?.display_name || account.display_name) ?? null,
         handle: profile?.handle ?? null,
         avatar_url: profile?.avatar_url ?? null,
+        cover_url: profile?.cover_url ?? null,
         type: profile?.type ?? null,
       })
     }
@@ -43,6 +45,7 @@ async function withAuthors(
       author_name: seller?.display_name ?? null,
       seller_handle: seller?.handle ?? null,
       seller_avatar_url: seller?.avatar_url ?? null,
+      seller_cover_url: seller?.cover_url ?? null,
       seller_type: seller?.type ?? null,
     }
   })

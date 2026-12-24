@@ -10,6 +10,7 @@ import {
   productHref,
   type CatalogProduct,
 } from "@/lib/catalog";
+import { marketplaceText } from "@/lib/marketplaceText";
 import { sellerInitial } from "@/lib/productCover";
 import { ChevronLeft, ChevronRight, Play, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -191,7 +192,7 @@ const ProductCard = ({ product }: { product: CatalogProduct }) => {
         )}
         <div className="mt-2 flex items-center justify-between gap-2">
           <p className="text-left text-base font-bold tabular-nums leading-snug text-foreground">
-            {formatCatalogPrice(product, language)}
+            {Number(product.price) > 0 ? formatCatalogPrice(product, language) : marketplaceText(language).free}
           </p>
           {product.has_free_trial && (
             <span className="text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full shrink-0">

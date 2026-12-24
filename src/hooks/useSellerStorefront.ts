@@ -17,6 +17,7 @@ export function useSellerStorefront(handle: string | undefined) {
         handle?: string;
         display_name?: string | null;
         avatar_url?: string | null;
+        cover_url?: string | null;
         type?: string;
         bio?: string | null;
         created_at?: string | null;
@@ -33,6 +34,7 @@ export function useSellerStorefront(handle: string | undefined) {
         handle: raw.handle,
         display_name: raw.display_name ?? null,
         avatar_url: raw.avatar_url ?? null,
+        cover_url: raw.cover_url ?? null,
         type: raw.type || "creator",
         bio: raw.bio ?? null,
         created_at: raw.created_at ?? null,

@@ -13,6 +13,7 @@ export default function ContactSellerPage() {
   const { handle } = useParams();
   const [params] = useSearchParams();
   const requestId = params.get("request");
+  const productId = params.get("product") ?? "";
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -43,20 +44,21 @@ export default function ContactSellerPage() {
       }
       if (!active) return;
       const { peerId } = await invokeApi<{ peerId: string }>("direct-messages", {
-        action: "contact_seller", handle, requestId, sessionToken: token,
+        action: "contact_seller", handle, requestId, productId, sessionToken: token,
       });
       if (!active) return;
       void queryClient.invalidateQueries({ queryKey: ["direct-contacts"] });
       void queryClient.invalidateQueries({ queryKey: ["direct-thread"] });
       navigate(`/dashboard/announcements?chat=${encodeURIComponent(peerId)}`, { replace: true });
     };
-    openChat().catch(() => {
+    openChat().catch((error: unknown) => {
       if (!active) return;
-      toast.error(marketplaceText(language).contactError);
+      const own = error instanceof Error && error.message === "own_storefront";
+      toast.error(own ? marketplaceText(language).ownStorefront : marketplaceText(language).contactError);
       navigate(background ?? storefront, { replace: true });
     });
     return () => { active = false; };
-  }, [handle, requestId, status, needsOnboarding, profileType, profiles, switchProfile, sessionToken, location, navigate, queryClient, language]);
+  }, [handle, requestId, productId, status, needsOnboarding, profileType, profiles, switchProfile, sessionToken, location, navigate, queryClient, language]);
 
   return <AuthSplash />;
 }
