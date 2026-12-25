@@ -535,7 +535,7 @@ const MarketplacePage = () => {
             )}
           </section>
         ) : (
-          <section className={cn("mx-auto w-full max-w-[1600px] px-4 sm:px-6 pb-16", categorySlug ? "mt-5" : "mt-12")}>
+          <section className="mx-auto mt-[140px] w-full max-w-[1600px] px-4 sm:px-6 pb-16">
             {categorySlug ? (
               <CatalogFilterRow
                 categories={categories}
@@ -552,7 +552,7 @@ const MarketplacePage = () => {
                 onTopicChange={handleTopicChange}
                 onSortChange={setSort}
                 onPriceChange={handlePriceChange}
-                className="mb-8"
+                className="mb-6"
               />
             ) : (
               <h2 className="mb-6 text-center text-[26px] font-bold tracking-tight text-[#1F2328]">
