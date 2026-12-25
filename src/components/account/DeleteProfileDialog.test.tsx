@@ -8,6 +8,7 @@ const invokeApiMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/sessionApi", () => ({
   invokeApi: invokeApiMock,
+  creatorCreds: () => ({ token: "tok-1", creatorName: "seller" }),
 }));
 
 function renderDialog(props: { onConfirmDelete?: () => Promise<boolean> } = {}) {
@@ -114,5 +115,48 @@ describe("DeleteProfileDialog", () => {
     expect(
       await screen.findByText("You can't delete the profile while it has active buyers"),
     ).toBeInTheDocument();
+  });
+
+  it("falls back to manage-products when deployed manage-profile returns invalid_handle", async () => {
+    invokeApiMock.mockImplementation(async (fn: string, body: Record<string, unknown>) => {
+      if (fn === "manage-profile") {
+        throw new Error("invalid_handle");
+      }
+      if (fn === "manage-products" && body.action === "list") {
+        return { products: [{ id: "p-1" }, { id: "p-2" }] };
+      }
+      if (fn === "manage-products" && body.action === "delete_status") {
+        return { activeBuyers: 1, salesClosed: false };
+      }
+      if (fn === "manage-products" && body.action === "set_sales_closed") {
+        return { ok: true, salesClosed: body.closed };
+      }
+      return {};
+    });
+
+    renderDialog();
+
+    expect(
+      await screen.findByText("Удалить профиль нельзя, пока есть активные покупатели"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("switch"));
+
+    await waitFor(() => {
+      expect(invokeApiMock).toHaveBeenCalledWith("manage-products", {
+        action: "set_sales_closed",
+        token: "tok-1",
+        creatorName: "seller",
+        id: "p-1",
+        closed: true,
+      });
+      expect(invokeApiMock).toHaveBeenCalledWith("manage-products", {
+        action: "set_sales_closed",
+        token: "tok-1",
+        creatorName: "seller",
+        id: "p-2",
+        closed: true,
+      });
+    });
   });
 });

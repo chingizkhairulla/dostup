@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { localizeServerMessage } from "@/lib/serverMessages";
-import { invokeApi } from "@/lib/sessionApi";
+import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -19,6 +19,52 @@ interface Props {
 }
 
 type DeleteProfileStatus = { activeBuyers: number; salesClosed: boolean };
+
+function isLegacyProfileActionError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return msg.includes("invalid_handle") || msg.includes("unknown_action");
+}
+
+async function fetchStatusViaProducts(): Promise<DeleteProfileStatus> {
+  const res = await invokeApi<{ products?: Array<{ id: string }> }>("manage-products", {
+    action: "list",
+    ...creatorCreds(),
+  });
+  const products = res.products ?? [];
+  if (!products.length) return { activeBuyers: 0, salesClosed: false };
+  const statuses = await Promise.all(
+    products.map((product) =>
+      invokeApi<DeleteProfileStatus>("manage-products", {
+        action: "delete_status",
+        ...creatorCreds(),
+        id: product.id,
+      }),
+    ),
+  );
+  return {
+    activeBuyers: statuses.reduce((sum, item) => sum + item.activeBuyers, 0),
+    salesClosed: statuses.every((item) => item.salesClosed),
+  };
+}
+
+async function setSalesClosedViaProducts(closed: boolean): Promise<void> {
+  const res = await invokeApi<{ products?: Array<{ id: string }> }>("manage-products", {
+    action: "list",
+    ...creatorCreds(),
+  });
+  const products = res.products ?? [];
+  await Promise.all(
+    products.map((product) =>
+      invokeApi("manage-products", {
+        action: "set_sales_closed",
+        ...creatorCreds(),
+        id: product.id,
+        closed,
+      }),
+    ),
+  );
+}
 
 const DeleteProfileDialog = ({
   open,
@@ -34,12 +80,20 @@ const DeleteProfileDialog = ({
 
   const status = useQuery({
     queryKey: ["profile-delete-status", profileId],
-    queryFn: () =>
-      invokeApi<DeleteProfileStatus>("manage-profile", {
-        action: "delete_profile_status",
-        token: localStorage.getItem("creator_token") || "",
-        profileId,
-      }),
+    queryFn: async () => {
+      try {
+        return await invokeApi<DeleteProfileStatus>("manage-profile", {
+          action: "delete_profile_status",
+          token: localStorage.getItem("creator_token") || "",
+          profileId,
+        });
+      } catch (err) {
+        if (isLegacyProfileActionError(err)) {
+          return fetchStatusViaProducts();
+        }
+        throw err;
+      }
+    },
     enabled: open && Boolean(profileId),
     staleTime: 0,
     gcTime: 0,
@@ -60,12 +114,20 @@ const DeleteProfileDialog = ({
     setSalesClosed(closed);
     setSavingSales(true);
     try {
-      await invokeApi("manage-profile", {
-        action: "set_profile_sales_closed",
-        token: localStorage.getItem("creator_token") || "",
-        profileId,
-        closed,
-      });
+      try {
+        await invokeApi("manage-profile", {
+          action: "set_profile_sales_closed",
+          token: localStorage.getItem("creator_token") || "",
+          profileId,
+          closed,
+        });
+      } catch (err) {
+        if (isLegacyProfileActionError(err)) {
+          await setSalesClosedViaProducts(closed);
+        } else {
+          throw err;
+        }
+      }
       void queryClient.invalidateQueries({ queryKey: ["profile-delete-status", profileId] });
       queryClient.invalidateQueries({ queryKey: ["creator-products"] });
       queryClient.invalidateQueries({ queryKey: ["product"] });
