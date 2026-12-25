@@ -153,8 +153,8 @@ const DeleteProfileDialog = ({
         hideCloseButton
         overlayClassName="z-[95] bg-black/50"
         className={cn(
-          "z-[95] rounded-2xl border border-[#E3E5E8] bg-white p-6 shadow-xl",
-          canDelete ? "max-w-[340px]" : "max-w-md",
+          "z-[95] rounded-2xl border border-[#E3E5E8] bg-white shadow-xl",
+          canDelete ? "max-w-[340px] gap-0 px-5 py-4" : "max-w-md p-6",
         )}
         onInteractOutside={(e) => deleting && e.preventDefault()}
       >
@@ -186,30 +186,22 @@ const DeleteProfileDialog = ({
             </div>
           </div>
         ) : canDelete ? (
-          <div className="space-y-5">
-            <DialogTitle className="text-center text-lg font-semibold tracking-tight text-[#1F2328]">
-              {t("deleteProfileSure")}
-            </DialogTitle>
+          <>
             <DialogDescription className="sr-only">{t("deleteProfileSure")}</DialogDescription>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={deleting}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E3E5E8] bg-white px-4 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring disabled:opacity-60"
-              >
-                {t("no")}
-              </button>
+            <div className="flex items-center justify-between gap-4">
+              <DialogTitle className="text-base font-semibold tracking-tight text-[#1F2328]">
+                {t("deleteProfileSure")}
+              </DialogTitle>
               <button
                 type="button"
                 onClick={() => void handleDelete()}
                 disabled={deleting}
-                className="inline-flex h-10 items-center justify-center rounded-xl bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-ring disabled:opacity-60"
+                className="inline-flex h-10 min-w-[76px] shrink-0 items-center justify-center rounded-xl bg-destructive px-5 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-ring disabled:opacity-60"
               >
                 {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("yes")}
               </button>
             </div>
-          </div>
+          </>
         ) : (
           <div className="space-y-4">
             <DialogTitle className="text-center text-lg font-semibold leading-snug tracking-tight text-[#1F2328]">
