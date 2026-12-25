@@ -190,7 +190,7 @@ const MarketplacePage = () => {
       allProducts.isLoading ||
       taxonomy.isLoading
     : isCategory
-      ? categoryProducts.isLoading || taxonomy.isLoading
+      ? (categoryProducts.isLoading && !categoryProducts.isPlaceholderData) || taxonomy.isLoading
       : search.isLoading || taxonomy.isLoading;
 
   const setScope = (category: string, subcategory: string, nextTopic = "") => {
@@ -442,14 +442,22 @@ const MarketplacePage = () => {
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
               </div>
             ) : isCategory ? (
-              categoryProductsList.length === 0 ? (
-                <p className="py-16 text-center text-lg font-medium text-[#6B7280]">{t("catalogNothingFound")}</p>
-              ) : (
-                <>
-                  <CatalogGrid products={categoryProductsList} />
-                  <ShowMoreButton list={categoryProducts} />
-                </>
-              )
+              <div
+                key={`${categorySlug}:${subcategorySlug}:${topic}:${categoryProductsList.length === 0 ? "empty" : "list"}`}
+                className={cn(
+                  "transition-opacity duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200",
+                  categoryProducts.isFetching && categoryProducts.isPlaceholderData && "opacity-50",
+                )}
+              >
+                {categoryProductsList.length === 0 ? (
+                  <p className="py-16 text-center text-lg font-medium text-[#6B7280]">{t("catalogNothingFound")}</p>
+                ) : (
+                  <>
+                    <CatalogGrid products={categoryProductsList} />
+                    <ShowMoreButton list={categoryProducts} />
+                  </>
+                )}
+              </div>
             ) : products.length === 0 ? (
               emptySearchState
             ) : (

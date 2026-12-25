@@ -114,6 +114,23 @@ const CatalogFilterRow = ({
 
   const hasSubcategories = subcategories.length > 0;
   const hasTopics = orderedTopics.length > 0;
+  const [renderTopics, setRenderTopics] = useState(hasTopics);
+  const [topicsExpanded, setTopicsExpanded] = useState(hasTopics);
+  const [lastTopics, setLastTopics] = useState(orderedTopics);
+
+  useEffect(() => {
+    if (hasTopics) {
+      setLastTopics(orderedTopics);
+      setRenderTopics(true);
+      const id = window.requestAnimationFrame(() => setTopicsExpanded(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+    setTopicsExpanded(false);
+    const timer = window.setTimeout(() => setRenderTopics(false), 250);
+    return () => window.clearTimeout(timer);
+  }, [hasTopics, orderedTopics]);
+
+  const displayedTopics = hasTopics ? orderedTopics : lastTopics;
   const subOverflow = useIsOverflowing(subScrollRef, `${subcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
   const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}`);
   const selectedSub = hasSubcategories
@@ -270,11 +287,11 @@ const CatalogFilterRow = ({
 
   return (
     <div className={className}>
-      <div className="flex w-full items-center justify-center gap-3">
+      <div className="flex w-full items-center justify-center">
         {hasSubcategories && (
           <div
             className={cn(
-              "flex h-11 min-w-0 items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5",
+              "mr-3 flex h-11 min-w-0 items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5 transition-[max-width] duration-200 ease-out",
               hasTopics ? "w-auto max-w-[min(520px,46%)] shrink-0" : "w-auto max-w-full",
             )}
           >
@@ -307,12 +324,13 @@ const CatalogFilterRow = ({
                 style={{
                   transform: `translateX(${subIndicator.left}px)`,
                   width: `${subIndicator.width}px`,
+                  transitionTimingFunction: subIndicator.animate ? "cubic-bezier(0.22, 1, 0.36, 1)" : "ease-out",
                 }}
                 className={cn(
                   "pointer-events-none absolute inset-y-0 left-0 z-0 rounded-full bg-[#FFF0E6] will-change-[transform,width]",
                   subIndicator.animate
-                    ? "transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                    : "transition-opacity duration-200 ease-out",
+                    ? "transition-[transform,width,opacity] duration-300"
+                    : "transition-opacity duration-200",
                   subIndicator.visible ? "opacity-100" : "opacity-0",
                 )}
               />
@@ -344,53 +362,61 @@ const CatalogFilterRow = ({
           </div>
         )}
 
-        {hasTopics && (
-          <div className="flex h-11 min-w-0 flex-initial items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5">
-            {topicOverflow ? (
-              <button
-                type="button"
-                onClick={() => setTopicModalOpen(true)}
-                aria-expanded={topicModalOpen}
-                aria-haspopup="dialog"
-                className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
-              >
-                <span>{t("catalogTopicLabel")}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
-              </button>
-            ) : (
-              <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
-                <span>{t("catalogTopicLabel")}</span>
-                <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
-              </span>
+        {renderTopics && (
+          <div
+            aria-hidden={!topicsExpanded}
+            className={cn(
+              "min-w-0 overflow-hidden transition-[max-width,opacity,margin] duration-200 ease-out",
+              topicsExpanded ? "mr-3 max-w-[600px] opacity-100" : "pointer-events-none mr-0 max-w-0 opacity-0",
             )}
-            <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
-            <div
-              ref={topicScrollRef}
-              role="group"
-              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 no-scrollbar"
-            >
-              {orderedTopics.map((item) => {
-                const localized = localizeTopicLabel(item.name, language);
-                const active =
-                  normalizeTopicKey(topic) !== "" &&
-                  normalizeTopicKey(item.name) === normalizeTopicKey(topic);
-                return (
-                  <button
-                    key={item.normalized_name}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onTopicChange(active ? "" : item.name)}
-                    className={cn(
-                      "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-ring",
-                      active
-                        ? "bg-[#FFF0E6] text-[#FF6B00]"
-                        : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
-                    )}
-                  >
-                    <span>{localized.full}</span>
-                  </button>
-                );
-              })}
+          >
+            <div className="flex h-11 min-w-0 flex-initial items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5">
+              {topicOverflow ? (
+                <button
+                  type="button"
+                  onClick={() => setTopicModalOpen(true)}
+                  aria-expanded={topicModalOpen}
+                  aria-haspopup="dialog"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
+                >
+                  <span>{t("catalogTopicLabel")}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
+                </button>
+              ) : (
+                <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+                  <span>{t("catalogTopicLabel")}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
+                </span>
+              )}
+              <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
+              <div
+                ref={topicScrollRef}
+                role="group"
+                className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 no-scrollbar"
+              >
+                {displayedTopics.map((item) => {
+                  const localized = localizeTopicLabel(item.name, language);
+                  const active =
+                    normalizeTopicKey(topic) !== "" &&
+                    normalizeTopicKey(item.name) === normalizeTopicKey(topic);
+                  return (
+                    <button
+                      key={item.normalized_name}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onTopicChange(active ? "" : item.name)}
+                      className={cn(
+                        "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-ring",
+                        active
+                          ? "bg-[#FFF0E6] text-[#FF6B00]"
+                          : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                      )}
+                    >
+                      <span>{localized.full}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

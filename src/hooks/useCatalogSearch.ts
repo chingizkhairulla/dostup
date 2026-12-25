@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   CATALOG_FILTER_THRESHOLD,
@@ -208,6 +208,7 @@ export function usePagedCatalog(
     getNextPageParam: (lastPage, _pages, lastParam) =>
       lastPage.hasMore ? { offset: lastParam.offset + lastParam.limit, limit: nextPage } : undefined,
     select: (data) => data.pages.flatMap((page) => page.rows),
+    placeholderData: keepPreviousData,
     enabled,
   });
 }
