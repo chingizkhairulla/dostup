@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import FormatSelector from "@/components/marketplace/FormatSelector";
 import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
@@ -222,5 +222,63 @@ describe("catalog redesign UI", () => {
     expect(screen.getByText("Подкатегории")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Подкатегории" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("aligns subcategories and topics to the left and pins filters to the right", async () => {
+    localStorage.setItem("language", "ru");
+    const renderRow = (category: CatalogCategory) => (
+      <LanguageProvider>
+        <CatalogFilterRow
+          categories={[category]}
+          categorySlug={category.slug}
+          subcategorySlug=""
+          topic=""
+          sort="best"
+          minBound={0}
+          maxBound={10000}
+          hasPriceProducts
+          minPrice={null}
+          maxPrice={null}
+          onSubcategoryChange={vi.fn()}
+          onTopicChange={vi.fn()}
+          onSortChange={vi.fn()}
+          onPriceChange={vi.fn()}
+        />
+      </LanguageProvider>
+    );
+
+    const { rerender } = render(renderRow(sampleCategories[0]));
+    const left = screen.getByTestId("catalog-filter-left");
+    const right = screen.getByTestId("catalog-filter-right");
+    expect(left).toHaveClass("flex-1");
+    expect(right).toHaveClass("shrink-0");
+    expect(left.children).toHaveLength(2);
+    expect(left).toHaveTextContent("Подкатегории");
+    expect(left).toHaveTextContent("Темы");
+    expect(right).toHaveTextContent("Фильтры");
+
+    const topicsOnly: CatalogCategory = {
+      ...sampleCategories[0],
+      id: "2",
+      slug: "courses",
+      subcategories: [],
+    };
+    rerender(renderRow(topicsOnly));
+    expect(left.children).toHaveLength(1);
+    expect(left.firstElementChild).toHaveTextContent("Темы");
+    expect(right).toHaveTextContent("Фильтры");
+
+    const emptyFilters: CatalogCategory = {
+      ...sampleCategories[0],
+      id: "3",
+      slug: "guides",
+      subcategories: [],
+      topics: [],
+    };
+    rerender(renderRow(emptyFilters));
+    await waitFor(() => {
+      expect(left.children).toHaveLength(0);
+    });
+    expect(right).toHaveTextContent("Фильтры");
   });
 });
