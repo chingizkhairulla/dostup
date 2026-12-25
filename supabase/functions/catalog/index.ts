@@ -1,5 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
-import { CATALOG_COLUMNS, serviceClient } from '../_shared/session.ts'
+import { PUBLIC_COLUMNS as CATALOG_COLUMNS, serviceClient } from '../_shared/session.ts'
 import { seatsFull } from '../_shared/productBuyers.ts'
 
 type CatalogRow = Record<string, unknown> & {

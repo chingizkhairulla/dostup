@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useTimezone } from "@/contexts/TimezoneContext";
 import { Bell, Calendar, Clock, User, X, Loader2, Timer, Check } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +13,7 @@ import { toast } from "sonner";
 import { useEffect } from "react";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
 import { StudentMovedLessons } from "@/components/schedule/LessonMovedNotice";
+import { useTimezone } from "@/contexts/TimezoneContext";
 
 interface RescheduleRequest {
   id: string;

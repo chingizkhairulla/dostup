@@ -77,8 +77,9 @@ serve(async (req) => {
       if (!product.category_id || !product.subcategory_id) {
         return json({ error: 'Missing category' }, 400)
       }
+      if (!hasAllowedProductLinks(product)) return json({ error: 'Invalid link' }, 400)
       const joinLink = groupLink(product.telegram_link)
-      if (!hasAllowedProductLinks(product) || !joinLink.ok) return json({ error: 'Invalid link' }, 400)
+      if (!joinLink.ok) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase
         .from('products')
         .insert({

@@ -4,7 +4,7 @@ const products = await loadFunction(() => import('../manage-products/index.ts'))
 const checkout = await loadFunction(() => import('../checkout/index.ts'))
 const schedules = await loadFunction(() => import('../manage-schedules/index.ts'))
 const bookings = await loadFunction(() => import('../manage-bookings/index.ts'))
-const catalogColumns = (await import('./session.ts')).CATALOG_COLUMNS
+const { PUBLIC_COLUMNS, CHECKOUT_COLUMNS } = await import('./session.ts')
 
 const DAY = 24 * 60 * 60 * 1000
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString()
@@ -49,7 +49,7 @@ Deno.test('the group link is a web address and is not in the public columns', as
   for (const bad of ['группа', 't.me/abc', 'javascript:alert(1)', 5]) expectEqual((await save(bad)).status, 400, String(bad))
   expectEqual((await save(null)).status, 200, 'off')
   expectEqual(db.products[0].telegram_link, null, 'removed')
-  expectEqual(/telegram_link|group_link/.test(catalogColumns), false, 'public columns')
+  for (const columns of [PUBLIC_COLUMNS, CHECKOUT_COLUMNS]) expectEqual(/telegram_link|group_link/.test(columns), false, 'public columns')
 })
 
 Deno.test('a buyer sees only the schedules of products they have', async () => {

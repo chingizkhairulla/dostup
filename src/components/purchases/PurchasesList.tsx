@@ -9,9 +9,9 @@ import { Stars } from "@/components/reviews/ReviewItem";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useProductReviews } from "@/hooks/useProductReviews";
 import { formatPriceTenge, productHref, type CatalogProduct } from "@/lib/catalog";
-import { marketplaceText } from "@/lib/marketplaceText";
 import type { AccessTerm, PurchaseRowData } from "@/lib/purchasePayment";
 import type { TranslationKey } from "@/lib/translations";
+import { marketplaceText } from "@/lib/marketplaceText";
 import { cn } from "@/lib/utils";
 
 // Desktop: one grid for the whole table. The header and every row span all six columns and
