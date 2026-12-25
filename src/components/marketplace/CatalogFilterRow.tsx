@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import CatalogFiltersPanel from "@/components/marketplace/CatalogFiltersPanel";
 import SubcategoryModal from "@/components/marketplace/SubcategoryModal";
 import TopicModal from "@/components/marketplace/TopicModal";
@@ -132,7 +132,8 @@ const CatalogFilterRow = ({
 
   const displayedTopics = hasTopics ? orderedTopics : lastTopics;
   const subOverflow = useIsOverflowing(subScrollRef, `${subcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
-  const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}`);
+  const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}:${topicsExpanded}`);
+  const showTopicDropdown = topicsExpanded && topicOverflow;
   const selectedSub = hasSubcategories
     ? subcategories.find((sub) => sub.slug === subcategorySlug)
     : undefined;
@@ -307,9 +308,8 @@ const CatalogFilterRow = ({
                 <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
               </button>
             ) : (
-              <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
-                <span>{t("catalogSubcategoryLabel")}</span>
-                <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
+              <span className="inline-flex h-full shrink-0 cursor-default select-none items-center whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+                {t("catalogSubcategoryLabel")}
               </span>
             )}
             <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
@@ -371,7 +371,7 @@ const CatalogFilterRow = ({
             )}
           >
             <div className="flex h-11 min-w-0 flex-initial items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5">
-              {topicOverflow ? (
+              {showTopicDropdown ? (
                 <button
                   type="button"
                   onClick={() => setTopicModalOpen(true)}
@@ -383,9 +383,8 @@ const CatalogFilterRow = ({
                   <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
                 </button>
               ) : (
-                <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
-                  <span>{t("catalogTopicLabel")}</span>
-                  <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
+                <span className="inline-flex h-full shrink-0 cursor-default select-none items-center whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+                  {t("catalogTopicLabel")}
                 </span>
               )}
               <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
