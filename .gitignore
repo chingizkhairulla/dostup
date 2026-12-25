@@ -31,3 +31,12 @@ dist-ssr
 # Agent skills (installed via `npx skills add`)
 .agents/
 .claude/skills/
+
+# Local Docker environment
+/Dockerfile.dev
+/compose.local.yaml
+/.dockerignore
+
+# Local development scripts
+/start.ps1
+/stop.ps1
