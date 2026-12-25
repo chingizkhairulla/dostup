@@ -1,4 +1,5 @@
 import type { Location } from "react-router-dom";
+import { ONBOARDING_PATH } from "@/lib/creatorAuth";
 
 export type LoginLocationState = {
   background?: Location;
@@ -19,7 +20,7 @@ export function readLoginBackground(state: unknown): Location | null {
   if (!state || typeof state !== "object") return null;
   const background = (state as LoginLocationState).background;
   if (!background || typeof background.pathname !== "string") return null;
-  if (background.pathname === "/login") return null;
+  if (background.pathname === "/login" || background.pathname === ONBOARDING_PATH) return null;
   return background;
 }
 

@@ -69,9 +69,11 @@ function AppRoutes() {
 	const navigate = useNavigate()
 	const { status, needsOnboarding } = useSimpleAuth()
 	const isLogin = location.pathname === '/login'
+	const isWelcome = location.pathname === ONBOARDING_PATH
+	const isAuthModal = isLogin || isWelcome
 	const isAuthCallback = location.pathname === '/auth/callback'
 	const background = readLoginBackground(location.state)
-	const underlayLocation = isLogin
+	const underlayLocation = isAuthModal
 		? (background ?? MARKETPLACE_LOCATION)
 		: location
 
@@ -96,15 +98,13 @@ function AppRoutes() {
 		})
 	}, [location.pathname, navigate])
 
-	// Signed in without any profile: the role picker comes first.
 	useEffect(() => {
 		if (!needsOnboarding || status !== 'authenticated') return
 		if (ONBOARDING_ALLOWED_PATHS.has(location.pathname)) return
-		// Opened a product or its checkout: the welcome page makes a buyer profile and comes back here.
 		const here = `${location.pathname}${location.search}`
 		if (isPurchaseIntentPath(here)) rememberAuthNext(here)
-		navigate(ONBOARDING_PATH, { replace: true })
-	}, [location.pathname, location.search, navigate, needsOnboarding, status])
+		navigate(ONBOARDING_PATH, { replace: true, state: { background: location } })
+	}, [location, navigate, needsOnboarding, status])
 
 	useEffect(() => {
 		const isPreview =
@@ -132,11 +132,11 @@ function AppRoutes() {
 	return (
 		<>
 			<div
-				className={isLogin ? 'pointer-events-none' : undefined}
-				aria-hidden={isLogin || undefined}
+				className={isAuthModal ? 'pointer-events-none' : undefined}
+				aria-hidden={isAuthModal || undefined}
 				ref={node => {
 					if (!node) return
-					if (isLogin) node.setAttribute('inert', '')
+					if (isAuthModal) node.setAttribute('inert', '')
 					else node.removeAttribute('inert')
 				}}
 			>
@@ -155,7 +155,6 @@ function AppRoutes() {
 					<Route path='/preview/product' element={<ProductPreviewRoute />} />
 					<Route path='/auth/callback' element={<AuthCallback />} />
 					<Route path='/auth/google/meet-callback' element={<GoogleMeetCallback />} />
-					<Route path={ONBOARDING_PATH} element={<WelcomePage />} />
 					<Route path='/product/:productId' element={<ProductRedirect />} />
 					<Route
 						path='/checkout/:productId'
@@ -234,6 +233,11 @@ function AppRoutes() {
 			{isLogin && (
 				<Routes>
 					<Route path='/login' element={<LoginPage />} />
+				</Routes>
+			)}
+			{isWelcome && (
+				<Routes>
+					<Route path={ONBOARDING_PATH} element={<WelcomePage />} />
 				</Routes>
 			)}
 		</>
