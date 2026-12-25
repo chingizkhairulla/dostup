@@ -33,10 +33,13 @@ import {
   computeVisibleCategories,
   promoteCategoryToFirst,
   VISIBLE_CATEGORY_COUNT,
+  type CatalogProduct,
 } from "@/lib/catalog";
 import { profileHomePath } from "@/lib/creatorAuth";
 import { matchInterestFromSearch } from "@/lib/taxonomyData";
 import { cn } from "@/lib/utils";
+
+const EMPTY_PRODUCTS: CatalogProduct[] = [];
 
 const MarketplacePage = () => {
   const { t, language } = useLanguage();
@@ -180,8 +183,128 @@ const MarketplacePage = () => {
   const visibleNewProducts = (newProducts.data ?? []).slice(0, railSize);
   const visibleTopRatedProducts = (topRatedProducts.data ?? []).slice(0, railSize);
   const allProductsList = allProducts.data ?? [];
-  const categoryProductsList = categoryProducts.data ?? [];
+  const categoryProductsList = categoryProducts.data ?? EMPTY_PRODUCTS;
   const products = search.data ?? [];
+  const categoryFilterKey = `${categorySlug}:${subcategorySlug}:${topic}`;
+  const categoryViewKey = `${categoryFilterKey}:${categoryProductsList.length === 0 ? "empty" : "list"}`;
+  const [displayedCategoryView, setDisplayedCategoryView] = useState<{
+    key: string;
+    filterKey: string;
+    products: CatalogProduct[];
+  } | null>(null);
+  const [viewPhase, setViewPhase] = useState<"visible" | "exiting">("visible");
+  const exitTimerRef = useRef<number | null>(null);
+  const exitStartedAtRef = useRef<number | null>(null);
+  const enterRafRef = useRef<number | null>(null);
+  const enterRafInnerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const clearTimers = () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      if (enterRafRef.current !== null) {
+        window.cancelAnimationFrame(enterRafRef.current);
+        enterRafRef.current = null;
+      }
+      if (enterRafInnerRef.current !== null) {
+        window.cancelAnimationFrame(enterRafInnerRef.current);
+        enterRafInnerRef.current = null;
+      }
+    };
+
+    const scheduleEnter = () => {
+      enterRafRef.current = window.requestAnimationFrame(() => {
+        enterRafRef.current = null;
+        enterRafInnerRef.current = window.requestAnimationFrame(() => {
+          enterRafInnerRef.current = null;
+          setViewPhase("visible");
+        });
+      });
+    };
+
+    clearTimers();
+
+    if (!isCategory) {
+      exitStartedAtRef.current = null;
+      setDisplayedCategoryView(null);
+      setViewPhase("visible");
+      return clearTimers;
+    }
+
+    if (categoryProducts.isLoading && !categoryProducts.isPlaceholderData) {
+      return clearTimers;
+    }
+
+    if (!displayedCategoryView) {
+      if (!categoryProducts.isPlaceholderData) {
+        exitStartedAtRef.current = null;
+        setDisplayedCategoryView({
+          key: categoryViewKey,
+          filterKey: categoryFilterKey,
+          products: categoryProductsList,
+        });
+        setViewPhase("visible");
+      }
+      return clearTimers;
+    }
+
+    if (categoryProducts.isPlaceholderData) {
+      if (displayedCategoryView.filterKey !== categoryFilterKey) {
+        if (exitStartedAtRef.current === null) {
+          exitStartedAtRef.current = Date.now();
+        }
+        setViewPhase("exiting");
+      }
+      return clearTimers;
+    }
+
+    if (displayedCategoryView.key === categoryViewKey) {
+      exitStartedAtRef.current = null;
+      if (displayedCategoryView.products !== categoryProductsList) {
+        setDisplayedCategoryView({
+          key: categoryViewKey,
+          filterKey: categoryFilterKey,
+          products: categoryProductsList,
+        });
+      }
+      if (viewPhase !== "visible") {
+        scheduleEnter();
+      }
+      return clearTimers;
+    }
+
+    if (exitStartedAtRef.current === null) {
+      exitStartedAtRef.current = Date.now();
+    }
+    setViewPhase("exiting");
+    const elapsed = Date.now() - exitStartedAtRef.current;
+    const remaining = Math.max(0, 180 - elapsed);
+
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      exitStartedAtRef.current = null;
+      setDisplayedCategoryView({
+        key: categoryViewKey,
+        filterKey: categoryFilterKey,
+        products: categoryProductsList,
+      });
+    }, remaining);
+
+    return clearTimers;
+  }, [
+    isCategory,
+    categoryProducts.isLoading,
+    categoryProducts.isPlaceholderData,
+    categoryProductsList,
+    categoryFilterKey,
+    categoryViewKey,
+    displayedCategoryView,
+    viewPhase,
+  ]);
+
+  const activeCategoryProducts = displayedCategoryView?.products ?? categoryProductsList;
 
   const loading = showRails
     ? bestsellersProducts.isLoading ||
@@ -412,7 +535,7 @@ const MarketplacePage = () => {
             )}
           </section>
         ) : (
-          <section className="mx-auto mt-[140px] w-full max-w-[1600px] px-4 sm:px-6 pb-16">
+          <section className={cn("mx-auto w-full max-w-[1600px] px-4 sm:px-6 pb-16", categorySlug ? "mt-5" : "mt-12")}>
             {categorySlug ? (
               <CatalogFilterRow
                 categories={categories}
@@ -429,7 +552,7 @@ const MarketplacePage = () => {
                 onTopicChange={handleTopicChange}
                 onSortChange={setSort}
                 onPriceChange={handlePriceChange}
-                className="mb-6"
+                className="mb-8"
               />
             ) : (
               <h2 className="mb-6 text-center text-[26px] font-bold tracking-tight text-[#1F2328]">
@@ -443,17 +566,20 @@ const MarketplacePage = () => {
               </div>
             ) : isCategory ? (
               <div
-                key={`${categorySlug}:${subcategorySlug}:${topic}:${categoryProductsList.length === 0 ? "empty" : "list"}`}
                 className={cn(
-                  "transition-opacity duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200",
-                  categoryProducts.isFetching && categoryProducts.isPlaceholderData && "opacity-50",
+                  "transform-gpu transition-[opacity,transform] duration-200 ease-out will-change-[opacity,transform] motion-reduce:transition-none",
+                  viewPhase === "exiting"
+                    ? "pointer-events-none translate-y-2 opacity-0"
+                    : categoryProducts.isFetching && categoryProducts.isPlaceholderData
+                      ? "translate-y-0 opacity-60"
+                      : "translate-y-0 opacity-100",
                 )}
               >
-                {categoryProductsList.length === 0 ? (
+                {activeCategoryProducts.length === 0 ? (
                   <p className="py-16 text-center text-lg font-medium text-[#6B7280]">{t("catalogNothingFound")}</p>
                 ) : (
                   <>
-                    <CatalogGrid products={categoryProductsList} />
+                    <CatalogGrid products={activeCategoryProducts} />
                     <ShowMoreButton list={categoryProducts} />
                   </>
                 )}
