@@ -639,7 +639,6 @@ export const AccountSettingsView = ({
         open={showDeleteProfileConfirm}
         profileId={activeProfileId}
         deleting={deletingProfile}
-        warningText={isSeller ? t("deleteProfileConfirmDesc") : deleteWarningText}
         onClose={() => setShowDeleteProfileConfirm(false)}
         onConfirmDelete={handleDeleteProfile}
       />

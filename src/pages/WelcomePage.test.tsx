@@ -53,6 +53,7 @@ describe("WelcomePage role selection modal", () => {
 
     expect(screen.getByRole("dialog", { name: "Выберите свою роль" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Назад" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Онлайн-школа/i })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Покупатель/i }));
 

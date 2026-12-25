@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LanguageProvider } from "@/contexts/LanguageContext";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import DeleteProfileDialog from "@/components/account/DeleteProfileDialog";
 
 const invokeApiMock = vi.hoisted(() => vi.fn());
@@ -18,16 +17,13 @@ function renderDialog(props: { onConfirmDelete?: () => Promise<boolean> } = {}) 
   render(
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <TooltipProvider>
-          <DeleteProfileDialog
-            open
-            profileId="seller-1"
-            deleting={false}
-            warningText="Это действие навсегда удалит этот профиль, продукты и пользователей."
-            onClose={onClose}
-            onConfirmDelete={onConfirmDelete}
-          />
-        </TooltipProvider>
+        <DeleteProfileDialog
+          open
+          profileId="seller-1"
+          deleting={false}
+          onClose={onClose}
+          onConfirmDelete={onConfirmDelete}
+        />
       </LanguageProvider>
     </QueryClientProvider>,
   );
@@ -78,12 +74,13 @@ describe("DeleteProfileDialog", () => {
     });
   });
 
-  it("allows deleting when no active buyers remain", async () => {
+  it("shows minimal confirmation with yes button and no close cross when no active buyers remain", async () => {
     invokeApiMock.mockResolvedValue({ activeBuyers: 0, salesClosed: true });
     const { onConfirmDelete } = renderDialog();
 
-    expect(await screen.findByText("Удалить профиль?")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Удалить" }));
+    expect(await screen.findByRole("heading", { name: "Точно удалить?" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Закрыть" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Да" }));
 
     await waitFor(() => {
       expect(onConfirmDelete).toHaveBeenCalledTimes(1);
@@ -97,16 +94,13 @@ describe("DeleteProfileDialog", () => {
     const { unmount } = render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <LanguageProvider>
-          <TooltipProvider>
-            <DeleteProfileDialog
-              open
-              profileId="seller-1"
-              deleting={false}
-              warningText="warning"
-              onClose={vi.fn()}
-              onConfirmDelete={vi.fn().mockResolvedValue(true)}
-            />
-          </TooltipProvider>
+          <DeleteProfileDialog
+            open
+            profileId="seller-1"
+            deleting={false}
+            onClose={vi.fn()}
+            onConfirmDelete={vi.fn().mockResolvedValue(true)}
+          />
         </LanguageProvider>
       </QueryClientProvider>,
     );

@@ -178,7 +178,7 @@ const WelcomePage = () => {
             onContinue={(displayName, avatarFile, nickname) => void handleSetup(displayName, avatarFile, nickname)}
           />
         ) : (
-          <RoleSelectionScreen compact onSelect={handleRole} />
+          <RoleSelectionScreen compact types={["buyer", "creator"]} onSelect={handleRole} />
         )}
       </div>
     </div>

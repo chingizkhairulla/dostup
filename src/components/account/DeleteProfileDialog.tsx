@@ -1,20 +1,19 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { localizeServerMessage } from "@/lib/serverMessages";
 import { invokeApi } from "@/lib/sessionApi";
+import { cn } from "@/lib/utils";
 
 interface Props {
   open: boolean;
   profileId: string | null;
   deleting: boolean;
-  warningText: string;
   onClose: () => void;
   onConfirmDelete: () => Promise<boolean>;
 }
@@ -25,7 +24,6 @@ const DeleteProfileDialog = ({
   open,
   profileId,
   deleting,
-  warningText,
   onClose,
   onConfirmDelete,
 }: Props) => {
@@ -92,8 +90,8 @@ const DeleteProfileDialog = ({
       <DialogContent
         hideCloseButton
         overlayClassName="z-[95] bg-black/50"
-        className="z-[95] max-w-md rounded-2xl"
-        onInteractOutside={(e) => (canDelete || deleting) && e.preventDefault()}
+        className={cn("z-[95] rounded-2xl", canDelete ? "max-w-sm" : "max-w-md")}
+        onInteractOutside={(e) => deleting && e.preventDefault()}
       >
         {status.isLoading ? (
           <>
@@ -121,36 +119,19 @@ const DeleteProfileDialog = ({
             </div>
           </>
         ) : canDelete ? (
-          <>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DialogClose
-                  disabled={deleting}
-                  className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring disabled:opacity-50"
-                  aria-label={t("close")}
-                >
-                  <X className="h-4 w-4" />
-                </DialogClose>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="border-destructive bg-white text-destructive">
-                {t("changesNotSaved")}
-              </TooltipContent>
-            </Tooltip>
-            <div className="space-y-2 pr-8">
-              <DialogTitle className="text-lg">{t("deleteProfileConfirmTitle")}</DialogTitle>
-              <DialogDescription>{warningText}</DialogDescription>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                disabled={deleting}
-                className="flex h-10 min-w-24 items-center justify-center rounded-xl border border-border bg-white px-5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-ring disabled:opacity-60"
-              >
-                {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("delete")}
-              </button>
-            </div>
-          </>
+          <div className="flex items-center justify-between gap-4">
+            <DialogTitle className="text-lg font-semibold">{t("deleteProfileSure")}</DialogTitle>
+            <DialogDescription className="sr-only">{t("deleteProfileSure")}</DialogDescription>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleDelete()}
+              disabled={deleting}
+              className="min-w-20 shrink-0 rounded-xl px-5"
+            >
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("yes")}
+            </Button>
+          </div>
         ) : (
           <>
             <DialogTitle className="text-lg">{t("deleteProfileBlocked")}</DialogTitle>
