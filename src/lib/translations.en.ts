@@ -822,6 +822,8 @@ export const englishTranslations = {
   trialDaysCount: "Number of days",
   trialDaysChoose: "Choose",
   trialButtonText: "Button text on the storefront",
+  deleteProfileBlocked: "You can't delete the profile while it has active buyers",
+  endProfileSalesNote: "No one will be able to purchase or pay for your products again. After that no active buyers will remain and you'll be able to delete the profile",
   deleteProductBlocked: "You can't delete the product while it has active users",
   endSales: "End sales",
   endSalesNote: "No one will be able to buy or pay for the product again. After that no active users will remain and you'll be able to delete the product",

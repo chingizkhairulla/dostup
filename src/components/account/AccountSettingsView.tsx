@@ -31,6 +31,8 @@ import TimezoneSelector from "@/components/account/TimezoneSelector";
 import NotificationPreferences from "@/components/NotificationPreferences";
 import BioSettingsCard from "@/components/account/BioSettingsCard";
 import BuyerNameSettings from "@/components/account/BuyerNameSettings";
+import DeleteProfileDialog from "@/components/account/DeleteProfileDialog";
+import { localizeServerMessage } from "@/lib/serverMessages";
 import { invokeApi } from "@/lib/sessionApi";
 import { profileHomePath, type AppProfile, type SessionPayload } from "@/lib/creatorAuth";
 import { format, parseISO } from "date-fns";
@@ -194,17 +196,16 @@ export const AccountSettingsView = ({
     }
   };
 
-  const handleDeleteProfile = async () => {
+  const handleDeleteProfile = async (): Promise<boolean> => {
     const failText = { en: "Could not delete the profile", kk: "Профильді жою мүмкін болмады", ru: "Не удалось удалить профиль" }[language];
     setDeletingProfile(true);
     try {
       const token = localStorage.getItem("creator_token") || "";
-      // Always the profile these settings belong to (the active one), never "first of this type".
       const currentProfileId = localStorage.getItem("profile_id") || "";
 
       if (!token || !currentProfileId || !canDeleteProfile) {
         toast.error(failText);
-        return;
+        return false;
       }
 
       const res = await invokeApi<{
@@ -220,7 +221,7 @@ export const AccountSettingsView = ({
 
       if (!res.ok) {
         toast.error(failText);
-        return;
+        return false;
       }
 
       removeProfile(res.deletedProfileId || currentProfileId, res.session ?? null, res.profiles);
@@ -229,12 +230,16 @@ export const AccountSettingsView = ({
       setShowDeleteProfileConfirm(false);
       onClose?.();
       navigate(res.session ? profileHomePath(res.session.profileType, res.session.accountType) : "/");
+      return true;
     } catch (err) {
       console.error("Delete profile error:", err);
       const message = err instanceof Error && err.message === "last_profile"
         ? lastProfileText
-        : failText;
+        : err instanceof Error
+          ? localizeServerMessage(err.message, t)
+          : failText;
       toast.error(message);
+      return false;
     } finally {
       setDeletingProfile(false);
     }
@@ -630,51 +635,14 @@ export const AccountSettingsView = ({
           document.body,
         )}
 
-      {/* Delete Seller Profile Confirmation Modal Portal (High z-index) */}
-      {showDeleteProfileConfirm &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 motion-safe:animate-fade-in">
-            <div
-              className="login-modal-backdrop absolute inset-0"
-              onClick={() => !deletingProfile && setShowDeleteProfileConfirm(false)}
-              aria-hidden="true"
-            />
-            <div className="relative z-10 w-full max-w-md bg-background border border-border rounded-2xl p-6 shadow-2xl space-y-4">
-              <div className="space-y-2">
-                <h3 className="text-lg font-semibold text-destructive flex items-center gap-2">
-                  <Trash2 className="w-5 h-5" />
-                  {t("deleteProfileConfirmTitle")}
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  {isSeller ? t("deleteProfileConfirmDesc") : deleteWarningText}
-                </p>
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowDeleteProfileConfirm(false)}
-                  disabled={deletingProfile}
-                  className="rounded-xl"
-                >
-                  {t("cancel")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={handleDeleteProfile}
-                  disabled={deletingProfile}
-                  className="rounded-xl"
-                >
-                  {deletingProfile ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  {t("delete")}
-                </Button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      <DeleteProfileDialog
+        open={showDeleteProfileConfirm}
+        profileId={activeProfileId}
+        deleting={deletingProfile}
+        warningText={isSeller ? t("deleteProfileConfirmDesc") : deleteWarningText}
+        onClose={() => setShowDeleteProfileConfirm(false)}
+        onConfirmDelete={handleDeleteProfile}
+      />
     </div>
   );
 };
