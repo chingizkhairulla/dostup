@@ -25,8 +25,9 @@ import SectionHeader from "@/components/layout/SectionHeader";
 import NoProductsEmptyState from "./NoProductsEmptyState";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTimezone } from "@/contexts/TimezoneContext";
-import { convertUserTimeToSlotTime } from "@/lib/timezones";
+import { convertUserTimeToSlotTime, nowInTimezone } from "@/lib/timezones";
 import { getLessonCycleMinutes, sendSlotsDroppingMissingColumns } from "@/lib/timeSlots";
+import { localizeServerMessage } from "@/lib/serverMessages";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { safeHref } from "@/lib/safeLink";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +43,6 @@ import {
   addMonths, 
   isSameMonth, 
   isSameDay, 
-  isToday, 
   parse, 
   parseISO 
 } from "date-fns";
@@ -118,14 +118,16 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
     language === "kk" ? kkText : language === "en" ? enText : ruText;
   const dateLocale = { en: enUS, kk, ru }[language];
   const { timezone, convertSlotToUser, formatSlotTime } = useTimezone();
+  // "Now" on the clock of the chosen zone: slots are shown on that clock, so today and "in the past" use it too.
+  const zonedNow = () => nowInTimezone(timezone.offset);
   const scheduleNow = useScheduleNow();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
 
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
-  const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => startOfWeek(new Date(), { weekStartsOn: 1 }));
-  const [currentMonth, setCurrentMonth] = useState<Date>(() => startOfMonth(new Date()));
-  const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
+  const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => startOfWeek(zonedNow(), { weekStartsOn: 1 }));
+  const [currentMonth, setCurrentMonth] = useState<Date>(() => startOfMonth(zonedNow()));
+  const [selectedDate, setSelectedDate] = useState<Date | null>(zonedNow);
   const dayBookingsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -204,8 +206,8 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
   });
 
   const [slotsForm, setSlotsForm] = useState({
-    startDate: format(new Date(), "yyyy-MM-dd"),
-    endDate: format(addDays(new Date(), 7), "yyyy-MM-dd"),
+    startDate: format(zonedNow(), "yyyy-MM-dd"),
+    endDate: format(addDays(zonedNow(), 7), "yyyy-MM-dd"),
     startTime: "09:00",
     endTime: "10:00",
     slotDuration: "60",
@@ -378,7 +380,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
     },
     onError: (error: any) => {
       console.error("Schedule creation error:", error);
-      toast.error(error?.message || (tr("Ошибка при создании", "Жасау кезінде қате", "Failed to create")));
+      toast.error(error?.message ? localizeServerMessage(error.message, t) : tr("Ошибка при создании", "Жасау кезінде қате", "Failed to create"));
     },
   });
 
@@ -520,7 +522,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
     },
     onError: (error: any) => {
       console.error("Slot creation error:", error);
-      toast.error(error?.message || (tr("Ошибка при создании слотов", "Слоттарды жасау кезінде қате", "Failed to create slots")));
+      toast.error(error?.message ? localizeServerMessage(error.message, t) : tr("Ошибка при создании слотов", "Слоттарды жасау кезінде қате", "Failed to create slots"));
     },
   });
 
@@ -576,7 +578,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
       setQuickAddLessonLink("");
     },
     onError: (err: any) => {
-      toast.error(err?.message || (tr("Ошибка при создании слота", "Слот жасау кезінде қате", "Failed to create slot")));
+      toast.error(err?.message ? localizeServerMessage(err.message, t) : tr("Ошибка при создании слота", "Слот жасау кезінде қате", "Failed to create slot"));
     },
   });
 
@@ -828,7 +830,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
       setManageRescheduleToDate("");
     },
     onError: (err: any) => {
-      toast.error(err?.message || (tr("Ошибка при переносе", "Ауыстыру кезінде қате", "Failed to move")));
+      toast.error(err?.message ? localizeServerMessage(err.message, t) : tr("Ошибка при переносе", "Ауыстыру кезінде қате", "Failed to move"));
     },
   });
 
@@ -929,7 +931,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
       const allScheduleIds = Array.from(new Set(Array.from(scheduleMap.values())));
       const defaultScheduleId = allScheduleIds[0] || (await ensureScheduleId());
 
-      const today = new Date();
+      const today = zonedNow();
       const currentWeekStart = startOfWeek(today, { weekStartsOn: 1 });
 
       // 1. Delete removed slots if any
@@ -986,8 +988,8 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
             action: "list_slots",
             ...creatorCreds(),
             scheduleIds: allScheduleIds,
-            fromDate: format(startDate, "yyyy-MM-dd"),
-            toDate: format(maxEndDate, "yyyy-MM-dd"),
+            fromDate: format(addDays(startDate, -1), "yyyy-MM-dd"),
+            toDate: format(addDays(maxEndDate, 1), "yyyy-MM-dd"),
           });
           if (existingInDb?.slots) {
             dbSlots = existingInDb.slots;
@@ -1062,9 +1064,10 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
 
           const [startH, startM] = interval.start.split(":").map(Number);
           const [endH, endM] = interval.end.split(":").map(Number);
-          const endMinutes = endH * 60 + endM;
-
           let currentMinutes = startH * 60 + startM;
+          // A block up to midnight ends at "00:00", which is the end of this day.
+          let endMinutes = endH * 60 + endM;
+          if (endMinutes <= currentMinutes) endMinutes += 24 * 60;
           while (currentMinutes < endMinutes) {
             const remaining = endMinutes - currentMinutes;
             const currentSlotDur = remaining >= duration ? duration : remaining;
@@ -1081,7 +1084,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
             // If date is today, skip times in past
             if (dateStr === todayStr) {
               const [sh, sm] = slotStart.split(":").map(Number);
-              const now = new Date();
+              const now = zonedNow();
               if (sh < now.getHours() || (sh === now.getHours() && sm < now.getMinutes())) {
                 currentMinutes += lessonCycle;
                 continue;
@@ -1189,7 +1192,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
       setIsWizardOpen(false);
     },
     onError: (error: any) => {
-      toast.error(error?.message || (tr("Ошибка при создании слотов", "Слоттарды жасау кезінде қате", "Failed to create slots")));
+      toast.error(error?.message ? localizeServerMessage(error.message, t) : tr("Ошибка при создании слотов", "Слоттарды жасау кезінде қате", "Failed to create slots"));
     },
   });
 
@@ -1699,7 +1702,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                 const dayKey = format(day, "yyyy-MM-dd");
                 const daySlots = getSlotsForDay(day);
                 const isSelected = selectedDate && isSameDay(selectedDate, day);
-                const isTodayDate = isToday(day);
+                const isTodayDate = isSameDay(day, zonedNow());
 
                 return (
                   <button
@@ -1828,7 +1831,7 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
                 const dayKey = format(day, "yyyy-MM-dd");
                 const daySlots = getSlotsForDay(day);
                 const isSelected = isDayScheduleDialogOpen && selectedDate && isSameDay(selectedDate, day);
-                const isTodayDate = isToday(day);
+                const isTodayDate = isSameDay(day, zonedNow());
                 const inMonth = isSameMonth(day, currentMonth);
 
                 return (

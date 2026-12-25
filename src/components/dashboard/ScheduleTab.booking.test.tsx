@@ -16,6 +16,7 @@ const fixtures = vi.hoisted(() => ({
   ],
   book: vi.fn(),
   slots: [] as Array<Record<string, unknown>>,
+  gate: null as Promise<void> | null,
 }));
 
 vi.mock("@/hooks/useSimplePurchases", async (actual) => ({
@@ -47,6 +48,7 @@ vi.mock("@/lib/sessionApi", () => ({
   invokeApi: async (_name: string, body: Record<string, unknown>) => {
     if (body.action === "student_list_slots") return { slots: fixtures.slots };
     if (body.action === "create") {
+      if (fixtures.gate) await fixtures.gate;
       fixtures.book(body.timeSlotId, body.scheduleId);
       fixtures.slots = fixtures.slots.map((slot) => slot.id === body.timeSlotId
         ? { ...slot, booking_id: "booking-1", booked_count: 1 }
@@ -59,6 +61,7 @@ vi.mock("@/lib/sessionApi", () => ({
 
 beforeEach(() => {
   fixtures.book.mockClear();
+  fixtures.gate = null;
   localStorage.setItem("language", "ru");
   const interval = { date: "2026-12-11", start_time: "11:00", end_time: "12:00", is_available: true, booked_count: 0 };
   fixtures.slots = [
@@ -122,4 +125,20 @@ it("still opens the list when the group has several free slots to choose from", 
 
   expect(screen.getByRole("dialog")).toBeVisible();
   expect(fixtures.book).not.toHaveBeenCalled();
+});
+
+it("shows the booking on the tap itself and takes it back when the server refuses", async () => {
+  fixtures.slots = fixtures.slots.slice(0, 1);
+  let refuse = (_error: Error) => {};
+  fixtures.gate = new Promise<void>((_, reject) => { refuse = reject; });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><LanguageProvider><ScheduleTab /></LanguageProvider></MemoryRouter></QueryClientProvider>);
+
+  fireEvent.click(await screen.findByRole("button", { name: /Записаться/ }));
+  // The server has not answered yet.
+  expect(await screen.findByText(/индивидуально · 1\/1/)).toBeVisible();
+  expect(fixtures.book).not.toHaveBeenCalled();
+
+  refuse(new Error("taken"));
+  expect(await screen.findByText(/индивидуально · 0\/1/)).toBeVisible();
 });

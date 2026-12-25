@@ -42,6 +42,7 @@ import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { cn } from "@/lib/utils";
+import { linkify } from "@/lib/linkify";
 import { safeHref } from "@/lib/safeLink";
 
 export interface ChatMessage {
@@ -360,7 +361,7 @@ const ChatThread = ({
                           onOpen={() => openMedia(a)}
                         />
                       ))}
-                      {m.text && <div>{m.text}</div>}
+                      {m.text && <div>{linkify(m.text)}</div>}
                       <div
                         className={cn(
                           "flex justify-end gap-1.5 text-[11px] leading-none",

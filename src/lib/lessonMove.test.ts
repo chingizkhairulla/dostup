@@ -82,6 +82,14 @@ describe("buildSuggestions", () => {
   const times = (list: { start: number; slotId: string | null }[]) =>
     list.map((s) => `${fromInstant(s.start).time}${s.slotId ? "*" : ""}`);
 
+  it("understands working hours that go over midnight on the platform clock", () => {
+    // 19:00-07:00 in Kazakhstan is the seller's day in New York.
+    const night = { ...input, workStart: timeToMinutes("19:00"), workEnd: timeToMinutes("07:00"), original: iv("20:00", "21:00") };
+    const list = times(buildSuggestions(night));
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every((time) => time >= "19:00" || time < "07:00")).toBe(true);
+  });
+
   it("adds the platform's own times up to three, earlier and later, an hour away", () => {
     const list = buildSuggestions(input);
     expect(list).toHaveLength(3);

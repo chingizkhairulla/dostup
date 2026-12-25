@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, Link } from "react-router-dom";
 import {
@@ -13,7 +13,6 @@ import {
   ArrowLeft,
   Loader2,
   Trash2,
-  Check,
   Clock,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -31,6 +30,7 @@ import TimezoneSelector from "@/components/account/TimezoneSelector";
 import NotificationPreferences from "@/components/NotificationPreferences";
 import BioSettingsCard from "@/components/account/BioSettingsCard";
 import BuyerNameSettings from "@/components/account/BuyerNameSettings";
+import { useAutoSave } from "@/hooks/useAutoSave";
 import { invokeApi } from "@/lib/sessionApi";
 import { profileHomePath, type AppProfile, type SessionPayload } from "@/lib/creatorAuth";
 import { format, parseISO } from "date-fns";
@@ -90,10 +90,12 @@ export const AccountSettingsView = ({
 
   // Profile name editing state
   const [nameInput, setNameInput] = useState(displayName || "");
-  const [savingName, setSavingName] = useState(false);
+  // Our own save comes back through `displayName`: it must not overwrite what is being typed meanwhile.
+  const ownSavedName = useRef<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (displayName && ownSavedName.current === displayName) return;
     setNameInput(displayName || "");
     setNameError(null);
   }, [displayName]);
@@ -164,35 +166,30 @@ export const AccountSettingsView = ({
     );
   }, [sections, searchQuery]);
 
-  const handleSaveName = async () => {
-    const trimmed = nameInput.trim();
-    if (!trimmed || trimmed === displayName) return;
-    setSavingName(true);
-    setNameError(null);
-    try {
-      const token = localStorage.getItem("creator_token") || "";
-      if (token) {
-        await invokeApi("manage-profile", {
-          action: "set_display_name",
-          token,
-          displayName: trimmed,
-          profileId: activeProfileId,
-        });
+  const trimmedName = nameInput.trim();
+  const saveNameOnBlur = useAutoSave({
+    value: trimmedName,
+    canSave: !isBuyerProfile && Boolean(trimmedName) && trimmedName !== displayName,
+    save: async (name) => {
+      setNameError(null);
+      try {
+        const token = localStorage.getItem("creator_token") || "";
+        if (token) {
+          await invokeApi("manage-profile", {
+            action: "set_display_name",
+            token,
+            displayName: name,
+            profileId: activeProfileId,
+          });
+        }
+        ownSavedName.current = name;
+        setProfileName(name);
+      } catch (err: any) {
+        if (err?.message?.includes("name_taken") || err?.status === 409) setNameError(t("sellerNameTaken"));
+        else toast.error({ en: "Could not save the name", kk: "Атын сақтау мүмкін болмады", ru: "Не удалось сохранить название" }[language]);
       }
-      setProfileName(trimmed);
-      toast.success(t("profileNameSaved"));
-    } catch (err: any) {
-      const msg = err?.message || "";
-      if (msg.includes("name_taken") || err?.status === 409) {
-        setNameError("Это название уже используется. Выберите другое.");
-        toast.error("Это название уже используется. Выберите другое.");
-      } else {
-        toast.error({ en: "Could not save the name", kk: "Атын сақтау мүмкін болмады", ru: "Не удалось сохранить имя" }[language]);
-      }
-    } finally {
-      setSavingName(false);
-    }
-  };
+    },
+  });
 
   const handleDeleteProfile = async () => {
     const failText = { en: "Could not delete the profile", kk: "Профильді жою мүмкін болмады", ru: "Не удалось удалить профиль" }[language];
@@ -282,37 +279,22 @@ export const AccountSettingsView = ({
                     <Label htmlFor="settings-profile-name" className="text-sm font-medium">
                       {role === "teacher" ? t("profileName") : t("sellerNameLabel")}
                     </Label>
-                    <div className="flex gap-2">
-                      <Input
-                        id="settings-profile-name"
-                        value={nameInput}
-                        onChange={(e) => {
-                          setNameInput(e.target.value);
-                          if (nameError) setNameError(null);
-                        }}
-                        placeholder={role === "teacher" ? t("profileName") : t("sellerNamePlaceholder")}
-                        maxLength={100}
-                        className={cn("rounded-xl max-w-sm focus-visible:ring-offset-0", nameError && "border-destructive focus-visible:ring-destructive")}
-                      />
-                      {nameInput.trim() !== displayName && nameInput.trim().length > 0 && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={handleSaveName}
-                          disabled={savingName}
-                          className="rounded-xl px-4 shrink-0"
-                        >
-                          {savingName ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <>
-                              <Check className="h-4 w-4 mr-1.5" />
-                              {t("save")}
-                            </>
-                          )}
-                        </Button>
-                      )}
-                    </div>
+                    <Input
+                      id="settings-profile-name"
+                      value={nameInput}
+                      onChange={(e) => {
+                        setNameInput(e.target.value);
+                        if (nameError) setNameError(null);
+                      }}
+                      onBlur={() => {
+                        // A profile always has a name: an emptied field goes back to the saved one.
+                        if (trimmedName) saveNameOnBlur();
+                        else setNameInput(displayName || "");
+                      }}
+                      placeholder={role === "teacher" ? t("profileName") : t("sellerNamePlaceholder")}
+                      maxLength={100}
+                      className={cn("rounded-xl max-w-sm focus-visible:ring-offset-0", nameError && "border-destructive focus-visible:ring-destructive")}
+                    />
                     {nameError && (
                       <p className="text-xs text-destructive font-medium animate-in fade-in">{nameError}</p>
                     )}

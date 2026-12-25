@@ -479,6 +479,29 @@ export function formatSlotTimeRange(
   };
 }
 
+/** A stored slot time in the zone the person chose, for code outside React components. */
+export function slotInMyTimezone(dateStr?: string | null, timeStr?: string | null): { date: string; time: string } {
+  if (!dateStr || !timeStr) return { date: dateStr || "", time: (timeStr || "").slice(0, 5) };
+  return convertSlotToUserTimezone(dateStr, timeStr, ensureUserTimezoneDetected().offset);
+}
+
+/**
+ * "Now" on the clock of the chosen zone: its local fields (year … minutes) are that zone's wall
+ * clock. Compare it with dates built from slot dates and times shown to the person, never with a
+ * real instant.
+ */
+export function nowInTimezone(userOffset: number, now: Date = new Date()): Date {
+  const shifted = new Date(now.getTime() + userOffset * 60 * 60 * 1000);
+  return new Date(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+    shifted.getUTCHours(),
+    shifted.getUTCMinutes(),
+    shifted.getUTCSeconds(),
+  );
+}
+
 export interface CityTimezoneItem {
   city: string;
   timezoneId: string;

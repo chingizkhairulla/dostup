@@ -9,6 +9,7 @@ import { Stars } from "@/components/reviews/ReviewItem";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useProductReviews } from "@/hooks/useProductReviews";
 import { formatPriceTenge, productHref, type CatalogProduct } from "@/lib/catalog";
+import { marketplaceText } from "@/lib/marketplaceText";
 import type { AccessTerm, PurchaseRowData } from "@/lib/purchasePayment";
 import type { TranslationKey } from "@/lib/translations";
 import { cn } from "@/lib/utils";
@@ -184,7 +185,7 @@ const PaymentCell = ({
   product: CatalogProduct;
   onPay: () => void;
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { payment } = data;
 
   if (payment.kind === "paid") {
@@ -196,7 +197,7 @@ const PaymentCell = ({
       <StorefrontActions
         product={product}
         onBuy={onPay}
-        buyLabel={t("buy")}
+        buyLabel={Number(product.price) === 0 ? marketplaceText(language).free : t("buy")}
         noSeatsLabel={t("productNoSeats")}
         compact
       />

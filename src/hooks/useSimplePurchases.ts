@@ -475,6 +475,10 @@ export const useSimpleBookings = () => {
   });
 };
 
+const CALENDAR_SLOTS = ["buyer-calendar-slots"];
+/** Shown as booked, but the server has not answered yet: there is no booking to move or cancel. */
+export const PENDING_BOOKING_ID = "pending";
+
 // Создать бронирование
 export const useCreateSimpleBooking = () => {
   const queryClient = useQueryClient();
@@ -492,10 +496,27 @@ export const useCreateSimpleBooking = () => {
         scheduleId,
       });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
-      queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
-      return queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
+    // The card turns into "booked" on the tap itself; the server's answer confirms it or puts it back.
+    onMutate: async ({ timeSlotId }) => {
+      await queryClient.cancelQueries({ queryKey: CALENDAR_SLOTS });
+      const before = queryClient.getQueriesData<SimpleTimeSlot[]>({ queryKey: CALENDAR_SLOTS });
+      queryClient.setQueriesData<SimpleTimeSlot[]>({ queryKey: CALENDAR_SLOTS }, (slots) =>
+        slots?.map((slot) =>
+          slot.id === timeSlotId
+            ? { ...slot, booking_id: PENDING_BOOKING_ID, booked_count: (slot.booked_count ?? 0) + 1 }
+            : slot,
+        ),
+      );
+      return { before };
+    },
+    onError: (_error, _input, context) => {
+      for (const [key, slots] of context?.before ?? []) queryClient.setQueryData(key, slots);
+    },
+    // Not awaited: the lists refresh in the background, the buyer already sees the result.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
+      void queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
+      void queryClient.invalidateQueries({ queryKey: CALENDAR_SLOTS });
     },
   });
 };
