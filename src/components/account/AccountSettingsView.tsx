@@ -604,31 +604,39 @@ export const AccountSettingsView = ({
         </main>
       </div>
 
-      {/* Logout Confirmation Modal Portal (High z-index) */}
       {showLogoutConfirm &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-[95] flex items-start sm:items-center justify-center p-4 pt-24 sm:pt-4 motion-safe:animate-fade-in">
+          <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 motion-safe:animate-fade-in">
             <div
-              className="login-modal-backdrop absolute inset-0"
+              className="absolute inset-0 bg-black/50"
               onClick={() => setShowLogoutConfirm(false)}
               aria-hidden="true"
             />
-            <div className="relative z-10 w-full max-w-sm bg-background border border-border rounded-2xl p-6 shadow-2xl space-y-4">
-              <div>
-                <h3 className="text-lg font-semibold text-foreground">
-                  {t("confirmLogout")}
-                </h3>
-              </div>
-              <div>
-                <Button
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("confirmLogout")}
+              className="relative z-10 w-full max-w-[340px] space-y-5 rounded-2xl border border-[#E3E5E8] bg-white p-6 shadow-xl"
+            >
+              <h3 className="text-center text-lg font-semibold tracking-tight text-[#1F2328]">
+                {t("confirmLogout")}
+              </h3>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
                   type="button"
-                  variant="destructive"
+                  onClick={() => setShowLogoutConfirm(false)}
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E3E5E8] bg-white px-4 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
+                >
+                  {t("no")}
+                </button>
+                <button
+                  type="button"
                   onClick={handleLogout}
-                  className="w-full rounded-xl"
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-ring"
                 >
                   {t("yes")}
-                </Button>
+                </button>
               </div>
             </div>
           </div>,

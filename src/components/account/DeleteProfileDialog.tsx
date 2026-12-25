@@ -152,7 +152,10 @@ const DeleteProfileDialog = ({
       <DialogContent
         hideCloseButton
         overlayClassName="z-[95] bg-black/50"
-        className={cn("z-[95] rounded-2xl", canDelete ? "max-w-sm" : "max-w-md")}
+        className={cn(
+          "z-[95] rounded-2xl border border-[#E3E5E8] bg-white p-6 shadow-xl",
+          canDelete ? "max-w-[340px]" : "max-w-md",
+        )}
         onInteractOutside={(e) => deleting && e.preventDefault()}
       >
         {status.isLoading ? (
@@ -164,9 +167,11 @@ const DeleteProfileDialog = ({
             </div>
           </>
         ) : status.isError || !status.data ? (
-          <>
-            <DialogTitle className="text-lg">{t("deleteProfile")}</DialogTitle>
-            <DialogDescription>
+          <div className="space-y-4 text-center">
+            <DialogTitle className="text-lg font-semibold tracking-tight text-[#1F2328]">
+              {t("deleteProfile")}
+            </DialogTitle>
+            <DialogDescription className="text-sm text-[#6B7280]">
               {status.error instanceof Error ? localizeServerMessage(status.error.message, t) : t("saveFailed")}
             </DialogDescription>
             <div className="flex justify-center">
@@ -174,34 +179,47 @@ const DeleteProfileDialog = ({
                 type="button"
                 variant="outline"
                 onClick={() => void status.refetch()}
-                className="rounded-xl"
+                className="h-10 rounded-xl border-[#E3E5E8] bg-white px-5 text-sm font-medium text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]"
               >
                 {t("authRetryExchange")}
               </Button>
             </div>
-          </>
+          </div>
         ) : canDelete ? (
-          <div className="flex items-center justify-between gap-4">
-            <DialogTitle className="text-lg font-semibold">{t("deleteProfileSure")}</DialogTitle>
+          <div className="space-y-5">
+            <DialogTitle className="text-center text-lg font-semibold tracking-tight text-[#1F2328]">
+              {t("deleteProfileSure")}
+            </DialogTitle>
             <DialogDescription className="sr-only">{t("deleteProfileSure")}</DialogDescription>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => void handleDelete()}
-              disabled={deleting}
-              className="min-w-20 shrink-0 rounded-xl px-5"
-            >
-              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("yes")}
-            </Button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={deleting}
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E3E5E8] bg-white px-4 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring disabled:opacity-60"
+              >
+                {t("no")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                disabled={deleting}
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-ring disabled:opacity-60"
+              >
+                {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("yes")}
+              </button>
+            </div>
           </div>
         ) : (
-          <>
-            <DialogTitle className="text-lg">{t("deleteProfileBlocked")}</DialogTitle>
+          <div className="space-y-4">
+            <DialogTitle className="text-center text-lg font-semibold leading-snug tracking-tight text-[#1F2328]">
+              {t("deleteProfileBlocked")}
+            </DialogTitle>
             <DialogDescription className="sr-only">{t("endSales")}</DialogDescription>
-            <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border p-4">
+            <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-[#E3E5E8] bg-[#FAFAFA] p-4 transition-colors hover:bg-[#F6F7F8]">
               <span className="space-y-1">
-                <span className="block text-sm font-semibold text-foreground">{t("endSales")}</span>
-                <span className="block text-sm text-muted-foreground">{t("endProfileSalesNote")}</span>
+                <span className="block text-sm font-semibold text-[#1F2328]">{t("endSales")}</span>
+                <span className="block text-sm leading-relaxed text-[#6B7280]">{t("endProfileSalesNote")}</span>
               </span>
               <Switch
                 checked={salesClosed}
@@ -210,7 +228,7 @@ const DeleteProfileDialog = ({
                 className="mt-0.5 shrink-0"
               />
             </label>
-          </>
+          </div>
         )}
       </DialogContent>
     </Dialog>
