@@ -75,6 +75,11 @@ describe("catalog redesign UI", () => {
     expect(screen.getByText("Подкатегории")).toBeInTheDocument();
     expect(screen.getByText("Темы")).toBeInTheDocument();
     expect(screen.queryByText("Все категории")).toBeNull();
+
+    fireEvent.mouseEnter(screen.getByRole("option", { name: /В группе/i }));
+    expect(screen.getByText("Подкатегории")).toBeInTheDocument();
+    expect(screen.getByText("Темы")).toBeInTheDocument();
+    expect(screen.getByRole("dialog").querySelector(".grid-cols-3")).not.toBeNull();
   });
 
   it("filters grouped topics in TopicModal and uses dimming without blur", () => {

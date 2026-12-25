@@ -363,9 +363,9 @@ const CategoryMenu = ({
           className="w-[min(780px,calc(100vw-48px))] max-w-none gap-0 overflow-hidden rounded-2xl border border-[#E3E5E8] bg-white p-0 shadow-xl"
         >
           <DialogTitle className="sr-only">{t("catalogCategoriesTitle")}</DialogTitle>
-          <div className="flex max-h-[72vh] min-h-[340px]">
-            <div className="flex min-w-0 flex-1 flex-col border-r border-[#E3E5E8]">
-              <div className="border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold text-[#1F2328]">
+          <div className="grid h-[480px] max-h-[72vh] grid-cols-3">
+            <div className="flex min-h-0 min-w-0 flex-col border-r border-[#E3E5E8]">
+              <div className="shrink-0 border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold text-[#1F2328]">
                 {t("catalogCategoriesTitle")}
               </div>
               <ul className="flex-1 overflow-y-auto p-2" role="listbox" aria-label={t("catalogCategoriesTitle")}>
@@ -409,16 +409,16 @@ const CategoryMenu = ({
               </ul>
             </div>
 
-            {showSubsColumn && activeCategory && (
+            <div className="flex min-h-0 min-w-0 flex-col border-r border-[#E3E5E8]">
               <div
                 className={cn(
-                  "flex min-w-0 flex-1 flex-col",
-                  showTopicsColumn && "border-r border-[#E3E5E8]",
+                  "shrink-0 border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold",
+                  showSubsColumn ? "text-[#1F2328]" : "text-[#9AA0A6]",
                 )}
               >
-                <div className="border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold text-[#1F2328]">
-                  {t("catalogSubcategoriesTitle")}
-                </div>
+                {t("catalogSubcategoriesTitle")}
+              </div>
+              {showSubsColumn && activeCategory && (
                 <ul className="flex-1 overflow-y-auto p-2" role="listbox" aria-label={t("catalogSubcategoriesTitle")}>
                   {orderedSubcategories.map((sub) => {
                     const isSelected =
@@ -450,14 +450,19 @@ const CategoryMenu = ({
                     );
                   })}
                 </ul>
-              </div>
-            )}
+              )}
+            </div>
 
-            {showTopicsColumn && activeCategory && (
-              <div className="flex min-w-0 flex-1 flex-col">
-                <div className="border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold text-[#1F2328]">
-                  {t("catalogTopicsTitle")}
-                </div>
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <div
+                className={cn(
+                  "shrink-0 border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold",
+                  showTopicsColumn ? "text-[#1F2328]" : "text-[#9AA0A6]",
+                )}
+              >
+                {t("catalogTopicsTitle")}
+              </div>
+              {showTopicsColumn && activeCategory && (
                 <ul className="flex-1 overflow-y-auto p-2" role="listbox" aria-label={t("catalogTopicsTitle")}>
                   {activeTopics.map((topic) => {
                     const localized = localizeTopicLabel(topic.name, language);
@@ -482,8 +487,8 @@ const CategoryMenu = ({
                     );
                   })}
                 </ul>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </DialogContent>
       </Dialog>
