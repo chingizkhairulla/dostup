@@ -8,7 +8,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import BackButton from "@/components/marketplace/BackButton";
-import ProfileCover from "@/components/marketplace/ProfileCover";
 import PublicContainer from "@/components/marketplace/PublicContainer";
 import ShareProductButton from "@/components/share/ShareProductButton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -33,7 +32,6 @@ const StorefrontPage = () => {
           <p className="py-16 public-body text-muted-foreground">{t("storefrontNotFound")}</p>
         ) : (
           <>
-            {seller.cover_url && <ProfileCover url={seller.cover_url} className="mb-5" />}
             <section className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-y-4 sm:grid-cols-[auto_auto_minmax(0,1fr)_auto] sm:gap-y-2">
               {/* The icon sits in a 44px touch area: 14px of it on each side counts towards the gaps. */}
               <div className="-ml-3.5"><BackButton /></div>

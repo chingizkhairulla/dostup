@@ -97,14 +97,6 @@ describe("seller storefront",()=>{
     fireEvent.click(screen.getByRole("button", { name: "Поделиться" }));
     expect(screen.getByRole("textbox",{name:"Ссылка"})).toHaveValue(window.location.origin+"/s/sat-academy");
   });
-  it("shows the cover only when the seller has one",()=>{
-    renderStorefront(seller());
-    expect(screen.queryByTestId("profile-cover")).toBeNull();
-  });
-  it("shows the seller cover",()=>{
-    renderStorefront(seller({cover_url:"https://x/cover.jpg"}));
-    expect(screen.getByTestId("profile-cover")).toHaveAttribute("src","https://x/cover.jpg");
-  });
   it("has a history-aware back button",()=>{
     renderStorefront(seller());
     expect(screen.getByRole("button",{name:"Назад"})).toBeInTheDocument();

@@ -930,7 +930,6 @@ export type Database = {
         Row: {
           auth_user_id: string | null
           avatar_url: string | null
-          cover_url: string | null
           bio: string | null
           created_at: string
           display_name: string | null
@@ -943,7 +942,6 @@ export type Database = {
         Insert: {
           auth_user_id?: string | null
           avatar_url?: string | null
-          cover_url?: string | null
           bio?: string | null
           created_at?: string
           display_name?: string | null
@@ -956,7 +954,6 @@ export type Database = {
         Update: {
           auth_user_id?: string | null
           avatar_url?: string | null
-          cover_url?: string | null
           bio?: string | null
           created_at?: string
           display_name?: string | null
@@ -1632,7 +1629,6 @@ export type Database = {
         }
         Returns: {
           avatar_url: string
-          cover_url: string | null
           bio: string
           display_name: string
           handle: string

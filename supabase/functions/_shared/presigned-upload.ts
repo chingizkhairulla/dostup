@@ -1,5 +1,5 @@
 import { json, optionsResponse } from './http.ts'
-import { authorizeUpload, deleteDraftUpload, presignPut, profileCoverPrefix } from './s3.ts'
+import { authorizeUpload, deleteDraftUpload, presignPut } from './s3.ts'
 import { isBlockedSeller, resolveSessionProfileId } from './profiles.ts'
 import { serviceClient } from './session.ts'
 import { materialRelayKey, MAX_MATERIAL_PROXY_BYTES } from './materialUploadPolicy.ts'
@@ -72,16 +72,6 @@ async function handleAvatarUpload(body: Record<string, unknown>, req?: Request):
   const fileName = asString(body.fileName) || (file instanceof File ? file.name : 'avatar.jpg')
   const fileType = asString(body.fileType) || (file instanceof File ? file.type : 'image/jpeg')
   if (!AVATAR_MIME.has(fileType)) return json({ error: 'Invalid image type' }, 400)
-
-  // The seller cover goes to S3; the product-media/ prefix is the publicly readable one.
-  if (asString(body.purpose) === 'profile_cover') {
-    if (profile.type !== 'creator' && profile.type !== 'school') return json({ error: 'Forbidden' }, 403)
-    const key = `${profileCoverPrefix(profileId)}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${avatarExt(fileName, fileType)}`
-    const signed = await presignPut(key)
-    if (!signed) return json({ error: 'Server misconfiguration' }, 500)
-    return json({ uploadUrl: signed.uploadUrl, storagePath: signed.storagePath })
-  }
-
   if (file instanceof File && file.size > AVATAR_MAX_BYTES) {
     return json({ error: 'File too large' }, 400)
   }
@@ -159,7 +149,7 @@ export async function handlePresignedUpload(req: Request): Promise<Response> {
     }
 
     const purpose = asString(body.purpose) || asString(body.role)
-    if (purpose === 'avatar' || purpose === 'profile_cover') {
+    if (purpose === 'avatar') {
       return handleAvatarUpload(body, req)
     }
 

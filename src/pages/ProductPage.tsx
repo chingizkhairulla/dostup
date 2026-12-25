@@ -34,7 +34,6 @@ import { touchRecentProduct } from "@/lib/buyerActivity";
 import { sellerInitial } from "@/lib/productCover";
 import { PRODUCT_TITLE_CLASS, productTitleSize } from "@/lib/productTitle";
 import ContactSellerButton from "@/components/marketplace/ContactSellerButton";
-import ProfileCover from "@/components/marketplace/ProfileCover";
 import StorefrontActions, { storefrontButton } from "@/components/product/StorefrontActions";
 import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
@@ -561,7 +560,6 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
             data-testid="purchase-aside"
             className="hidden lg:sticky lg:top-[var(--public-sticky-offset,6rem)] lg:block"
           >
-            {product.seller_cover_url && <ProfileCover url={product.seller_cover_url} className="mb-4" />}
             <div className={cn("rounded-2xl border border-border bg-card p-6 shadow-sm",
               !isPaused && "flex aspect-square flex-col justify-center")}>
               {!isFree && !isPaused && (

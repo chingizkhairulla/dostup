@@ -6,22 +6,6 @@ export const COVER_FRAME_HEIGHT = 240;
 export const COVER_OUTPUT_WIDTH = 1200;
 export const COVER_OUTPUT_HEIGHT = 750;
 
-export interface CoverFrame {
-  width: number;
-  height: number;
-  outputWidth: number;
-  outputHeight: number;
-}
-
-export const PRODUCT_COVER_FRAME: CoverFrame = {
-  width: COVER_FRAME_WIDTH,
-  height: COVER_FRAME_HEIGHT,
-  outputWidth: COVER_OUTPUT_WIDTH,
-  outputHeight: COVER_OUTPUT_HEIGHT,
-};
-/** Seller profile cover, 4:1. */
-export const PROFILE_COVER_FRAME: CoverFrame = { width: 384, height: 96, outputWidth: 1600, outputHeight: 400 };
-
 export interface CoverCropResult {
   file: File;
   type: "image" | "video";
@@ -29,7 +13,7 @@ export interface CoverCropResult {
   previewUrl: string;
 }
 
-export function useCoverCrop(frame: CoverFrame = PRODUCT_COVER_FRAME) {
+export function useCoverCrop() {
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<"image" | "video">("image");
@@ -44,8 +28,8 @@ export function useCoverCrop(frame: CoverFrame = PRODUCT_COVER_FRAME) {
   const previewStyle = useMemo(() => {
     if (!mediaDimensions) return undefined;
     const baseScale = Math.max(
-      frame.width / mediaDimensions.width,
-      frame.height / mediaDimensions.height
+      COVER_FRAME_WIDTH / mediaDimensions.width,
+      COVER_FRAME_HEIGHT / mediaDimensions.height
     );
     const scale = baseScale * zoom;
     const rw = mediaDimensions.width * scale;
@@ -56,7 +40,7 @@ export function useCoverCrop(frame: CoverFrame = PRODUCT_COVER_FRAME) {
       height: `${rh}px`,
       transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
     };
-  }, [mediaDimensions, zoom, offset, frame]);
+  }, [mediaDimensions, zoom, offset]);
 
   const setZoom = (newZoom: number) => {
     const clamped = Math.min(3, Math.max(1, newZoom));
@@ -64,14 +48,14 @@ export function useCoverCrop(frame: CoverFrame = PRODUCT_COVER_FRAME) {
     if (!mediaDimensions) return;
 
     const baseScale = Math.max(
-      frame.width / mediaDimensions.width,
-      frame.height / mediaDimensions.height
+      COVER_FRAME_WIDTH / mediaDimensions.width,
+      COVER_FRAME_HEIGHT / mediaDimensions.height
     );
     const scale = baseScale * clamped;
     const rw = mediaDimensions.width * scale;
     const rh = mediaDimensions.height * scale;
-    const maxX = Math.max(0, (rw - frame.width) / 2);
-    const maxY = Math.max(0, (rh - frame.height) / 2);
+    const maxX = Math.max(0, (rw - COVER_FRAME_WIDTH) / 2);
+    const maxY = Math.max(0, (rh - COVER_FRAME_HEIGHT) / 2);
 
     setOffset((prev) => ({
       x: Math.min(maxX, Math.max(-maxX, prev.x)),
@@ -147,14 +131,14 @@ export function useCoverCrop(frame: CoverFrame = PRODUCT_COVER_FRAME) {
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!dragRef.current || !mediaDimensions) return;
     const baseScale = Math.max(
-      frame.width / mediaDimensions.width,
-      frame.height / mediaDimensions.height
+      COVER_FRAME_WIDTH / mediaDimensions.width,
+      COVER_FRAME_HEIGHT / mediaDimensions.height
     );
     const scale = baseScale * zoom;
     const rw = mediaDimensions.width * scale;
     const rh = mediaDimensions.height * scale;
-    const maxX = Math.max(0, (rw - frame.width) / 2);
-    const maxY = Math.max(0, (rh - frame.height) / 2);
+    const maxX = Math.max(0, (rw - COVER_FRAME_WIDTH) / 2);
+    const maxY = Math.max(0, (rh - COVER_FRAME_HEIGHT) / 2);
 
     const dx = event.clientX - dragRef.current.x;
     const dy = event.clientY - dragRef.current.y;
@@ -175,14 +159,14 @@ export function useCoverCrop(frame: CoverFrame = PRODUCT_COVER_FRAME) {
     }
 
     const baseScale = Math.max(
-      frame.width / mediaDimensions.width,
-      frame.height / mediaDimensions.height
+      COVER_FRAME_WIDTH / mediaDimensions.width,
+      COVER_FRAME_HEIGHT / mediaDimensions.height
     );
     const scale = baseScale * zoom;
     const rw = mediaDimensions.width * scale;
     const rh = mediaDimensions.height * scale;
-    const maxX = Math.max(0, (rw - frame.width) / 2);
-    const maxY = Math.max(0, (rh - frame.height) / 2);
+    const maxX = Math.max(0, (rw - COVER_FRAME_WIDTH) / 2);
+    const maxY = Math.max(0, (rh - COVER_FRAME_HEIGHT) / 2);
 
     const percentX = maxX > 0 ? 50 - (offset.x / maxX) * 50 : 50;
     const percentY = maxY > 0 ? 50 - (offset.y / maxY) * 50 : 50;
@@ -198,18 +182,18 @@ export function useCoverCrop(frame: CoverFrame = PRODUCT_COVER_FRAME) {
       };
     }
 
-    // Image: crop to exactly the frame shape
+    // Image: Crop to exact 16:10 rectangle canvas
     const img = imageElementRef.current;
     if (!img) throw new Error("Изображение не загружено");
 
     const canvas = document.createElement("canvas");
-    canvas.width = frame.outputWidth;
-    canvas.height = frame.outputHeight;
+    canvas.width = COVER_OUTPUT_WIDTH;
+    canvas.height = COVER_OUTPUT_HEIGHT;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Не удалось создать холст");
 
-    const cropW = frame.width / scale;
-    const cropH = frame.height / scale;
+    const cropW = COVER_FRAME_WIDTH / scale;
+    const cropH = COVER_FRAME_HEIGHT / scale;
     const centerX = mediaDimensions.width / 2 - offset.x / scale;
     const centerY = mediaDimensions.height / 2 - offset.y / scale;
     const sx = Math.max(0, centerX - cropW / 2);
@@ -223,8 +207,8 @@ export function useCoverCrop(frame: CoverFrame = PRODUCT_COVER_FRAME) {
       cropH,
       0,
       0,
-      frame.outputWidth,
-      frame.outputHeight
+      COVER_OUTPUT_WIDTH,
+      COVER_OUTPUT_HEIGHT
     );
 
     const blob = await new Promise<Blob>((resolve, reject) => {

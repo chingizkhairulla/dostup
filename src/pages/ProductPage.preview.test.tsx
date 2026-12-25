@@ -305,7 +305,6 @@ describe("an empty draft in the editor preview", () => {
   });
 });
 
-
 // ---- Round 3: customer feedback on the product page -----------------------------------
 describe("the purchase card", () => {
   const subscription = {
@@ -345,15 +344,6 @@ describe("the purchase card", () => {
     free.unmount();
     renderPage(<ProductPage isPreview previewProduct={{ ...product, has_free_trial: true, trial_mode: "period", trial_days: 7 } as unknown as Product} />);
     expect(screen.getByRole("button", { name: "Получить пробный доступ" })).toBeInTheDocument();
-  });
-
-  it("puts the seller cover above the purchase card only when there is one", () => {
-    const plain = renderPage(<ProductPage />, "/p/product-1");
-    expect(screen.queryByTestId("profile-cover")).toBeNull();
-    plain.unmount();
-    loadedProduct = { ...product, seller_cover_url: "https://x/cover.jpg" } as Product;
-    const { container } = renderPage(<ProductPage />, "/p/product-1");
-    expect(card(container)).toContainElement(screen.getByTestId("profile-cover"));
   });
 
   // The card sat inside an aside exactly as tall as the card (items-start), so

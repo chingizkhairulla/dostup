@@ -100,21 +100,6 @@ describe("seller storefront metrics", () => {
   });
 });
 
-describe("seller cover", () => {
-  it("keeps the storefront metrics and grants when cover_url is added", () => {
-    const migration = readRepoFile("supabase/migrations/20261224160000_profile_cover.sql");
-    expect(migration).toMatch(/pr\.cover_url/);
-    expect(migration).toMatch(/pu\.status\s*=\s*'completed'/);
-    expect(migration).toMatch(/GRANT EXECUTE ON FUNCTION public\.get_seller_storefront/);
-    expect(migration).not.toContain("auth_user_id");
-  });
-
-  it("accepts only a file uploaded for this very profile", () => {
-    const fn = readRepoFile("supabase/functions/manage-profile/index.ts");
-    expect(fn).toMatch(/action === 'set_cover'[\s\S]{0,400}startsWith\(profileCoverPrefix\(row\.id\)\)/);
-  });
-});
-
 describe("seller description", () => {
   it("manage-profile can save a bio and rejects an oversized one", () => {
     const fn = readRepoFile("supabase/functions/manage-profile/index.ts");

@@ -27,9 +27,6 @@ export function parseS3Path(path: string): { bucket: string; key: string } | nul
   return { bucket, key }
 }
 
-/** Where a seller's profile covers live. */
-export const profileCoverPrefix = (profileId: string) => `product-media/profile-${profileId}/`
-
 export function extractProductId(path: string): string | null {
   let relative = path
   if (relative.startsWith('s3://')) {

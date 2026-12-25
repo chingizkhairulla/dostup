@@ -25,7 +25,6 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { usePWADetection } from "@/hooks/usePWADetection";
 import { unregisterPushToken } from "@/lib/firebase";
 import AvatarSettings from "@/components/account/AvatarSettings";
-import CoverSettings from "@/components/account/CoverSettings";
 import NicknameSettings from "@/components/account/NicknameSettings";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import TimezoneSelector from "@/components/account/TimezoneSelector";
@@ -275,7 +274,6 @@ export const AccountSettingsView = ({
                 </CardHeader>
                 <CardContent className="space-y-5">
                   <AvatarSettings displayName={nameInput || displayName} />
-                  {isSeller && role !== "teacher" && <CoverSettings key={activeProfileId || role} />}
 
                   {isBuyerProfile ? (
                     <BuyerNameSettings />

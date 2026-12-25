@@ -121,7 +121,6 @@ vi.mock("@/hooks/useCoverCrop", async () => {
   return {
     COVER_FRAME_WIDTH: 384,
     COVER_FRAME_HEIGHT: 240,
-    PRODUCT_COVER_FRAME: { width: 384, height: 240, outputWidth: 1200, outputHeight: 750 },
     useCoverCrop: () => {
       const [source, setSource] = useState<string | null>(null);
       const [file, setFile] = useState<File | null>(null);
