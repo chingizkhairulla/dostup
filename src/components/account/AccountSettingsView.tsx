@@ -107,7 +107,7 @@ export const AccountSettingsView = ({
   // Only a seller profile can be deleted: the buyer profile stays with the account for good.
   const canManageProfileDeletion = isSeller && role !== "teacher" && profiles.length > 0;
   const canDeleteProfile = canManageProfileDeletion && profiles.length > 1;
-  const lastProfileText = { en: "You need at least one profile on this account.", kk: "Бұл аккаунттың жалғыз профилі — оны жоюға болмайды.", ru: "Это единственный профиль аккаунта — его нельзя удалить." }[language];
+  const lastProfileText = { en: "You need at least one profile on this account.", kk: "Бұл аккаунттың жалғыз профилі - оны жоюға болмайды.", ru: "Это единственный профиль аккаунта - его нельзя удалить." }[language];
   const deleteWarningText = isSeller
     ? t("deleteProfileWarning")
     : { en: "Deleting this buyer profile removes access to its purchases, subscriptions, and reviews.", kk: "Сатып алушы профилі онда сатып алынған өнімдерге қолжетімділікпен, жазылымдармен және пікірлермен бірге жойылады.", ru: "Профиль покупателя будет удалён вместе с доступом к купленным в нём продуктам, подписками и отзывами." }[language];
