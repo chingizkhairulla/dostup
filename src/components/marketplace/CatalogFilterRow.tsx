@@ -284,13 +284,13 @@ const CatalogFilterRow = ({
                 onClick={() => setSubModalOpen(true)}
                 aria-expanded={subModalOpen}
                 aria-haspopup="dialog"
-                className="inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#1F2328] transition-colors hover:text-[#FF6B00] focus-ring"
+                className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
               >
                 <span>{t("catalogSubcategoryLabel")}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden />
+                <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
               </button>
             ) : (
-              <span className="inline-flex h-full shrink-0 select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+              <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
                 <span>{t("catalogSubcategoryLabel")}</span>
                 <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
               </span>
@@ -350,13 +350,15 @@ const CatalogFilterRow = ({
               <button
                 type="button"
                 onClick={() => setTopicModalOpen(true)}
-                className="inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#1F2328] hover:text-[#FF6B00] focus-ring"
+                aria-expanded={topicModalOpen}
+                aria-haspopup="dialog"
+                className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
               >
                 <span>{t("catalogTopicLabel")}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden />
+                <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
               </button>
             ) : (
-              <span className="inline-flex h-full shrink-0 select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+              <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
                 <span>{t("catalogTopicLabel")}</span>
                 <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
               </span>
