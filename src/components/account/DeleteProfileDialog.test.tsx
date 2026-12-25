@@ -75,13 +75,14 @@ describe("DeleteProfileDialog", () => {
     });
   });
 
-  it("shows minimal confirmation with title and red yes button only when no active buyers remain", async () => {
+  it("shows minimal confirmation with no and yes buttons and no close cross when no active buyers remain", async () => {
     invokeApiMock.mockResolvedValue({ activeBuyers: 0, salesClosed: true });
-    const { onConfirmDelete } = renderDialog();
+    const { onConfirmDelete, onClose } = renderDialog();
 
     expect(await screen.findByRole("heading", { name: "Точно удалить?" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Нет" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Закрыть" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Нет" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Да" }));
 
     await waitFor(() => {
