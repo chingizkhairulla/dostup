@@ -214,7 +214,8 @@ describe("catalog redesign UI", () => {
     expect(nextOrder).toEqual(["🎥Видеокурсы", "📚Электронные книги", "📁Файлы"]);
     expect(screen.getByTestId("subcategory-selector")).toHaveClass("opacity-100");
 
-    fireEvent.click(screen.getByRole("button", { name: "Подкатегория" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText("Подкатегории")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Подкатегории" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

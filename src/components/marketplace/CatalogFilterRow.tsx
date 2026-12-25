@@ -278,19 +278,23 @@ const CatalogFilterRow = ({
               hasTopics ? "w-auto max-w-[min(520px,46%)] shrink-0" : "w-auto max-w-full",
             )}
           >
-            <button
-              type="button"
-              onClick={() => setSubModalOpen(true)}
-              aria-expanded={subModalOpen}
-              aria-haspopup="dialog"
-              className="inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#1F2328] transition-colors hover:text-[#FF6B00] focus-ring"
-            >
-              <span>{t("catalogSubcategoryLabel")}</span>
-              <ChevronDown
-                className={cn("h-3.5 w-3.5 text-[#6B7280] transition-transform", subOverflow && "text-[#1F2328]")}
-                aria-hidden
-              />
-            </button>
+            {subOverflow ? (
+              <button
+                type="button"
+                onClick={() => setSubModalOpen(true)}
+                aria-expanded={subModalOpen}
+                aria-haspopup="dialog"
+                className="inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#1F2328] transition-colors hover:text-[#FF6B00] focus-ring"
+              >
+                <span>{t("catalogSubcategoryLabel")}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden />
+              </button>
+            ) : (
+              <span className="inline-flex h-full shrink-0 select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+                <span>{t("catalogSubcategoryLabel")}</span>
+                <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
+              </span>
+            )}
             <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
             <div
               ref={subScrollRef}
