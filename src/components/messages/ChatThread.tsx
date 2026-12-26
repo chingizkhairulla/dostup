@@ -312,12 +312,12 @@ const ChatThread = ({
     <div
       className={
         variant === "embedded"
-          ? "flex h-full flex-col bg-transparent"
+          ? "flex h-full flex-col overscroll-none bg-transparent"
           : "flex flex-col h-[70vh] max-h-[70vh] border rounded-lg bg-card"
       }
     >
       {variant === "card" && title && <div className="px-4 py-3 border-b font-semibold">{title}</div>}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3">
+      <div ref={scrollRef} data-chat-scroll className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3">
         <div>
           {loading ? (
             <div className="flex justify-center pt-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
@@ -383,7 +383,7 @@ const ChatThread = ({
         <div className="border-t p-3">{composerNotice}</div>
       ) : (
         // One panel: the file tiles sit inside it, above the field, never on its border.
-        <div className="border-t">
+        <div className="border-t overscroll-none">
           {editing && (
             <div className="flex items-center gap-3 px-3 pt-3">
               <Pencil className="h-4 w-4 shrink-0 text-primary" />
@@ -493,6 +493,7 @@ const ChatThread = ({
               }}
               placeholder={t("chatPlaceholder")}
               disabled={sending}
+              className="rounded-xl border border-input bg-background bg-clip-padding focus-visible:outline-none focus-visible:border-primary"
             />
             <Button
               onClick={() => void submit()}

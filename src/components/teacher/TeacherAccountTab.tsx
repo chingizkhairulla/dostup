@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { User, LogOut, Loader2, Download, Globe, Clock } from "lucide-react";
 import { unregisterPushToken } from "@/lib/firebase";
 import { usePWADetection } from "@/hooks/usePWADetection";
@@ -47,7 +48,7 @@ const TeacherAccountTab = ({ teacherName, teacherId }: TeacherAccountTabProps) =
 
   return (
     <div className="space-y-6">
-      <h2 className="text-lg font-semibold">{t("account")}</h2>
+      <SectionHeader title={t("account")} />
 
       {/* Profile Card */}
       <Card>

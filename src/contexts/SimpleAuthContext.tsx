@@ -59,6 +59,8 @@ interface SimpleAuthContextType {
   nickname: string | null | undefined;
   setNickname: (nickname: string) => void;
   removeProfile: (deletedId: string, newSession: SessionPayload | null, nextProfiles?: AppProfile[]) => void;
+  /** True briefly during an explicit logout so route guards redirect to "/" instead of "/login". */
+  isLoggingOut: () => boolean;
   logout: () => Promise<void>;
 }
 
@@ -165,11 +167,36 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   useEffect(() => {
     if (status !== "authenticated" || needsOnboarding || !sessionToken) return;
     let active = true;
-    invokeApi<{ nickname?: string | null }>("manage-profile", { action: "get_handle", token: sessionToken })
+    const activeProfileId = localStorage.getItem("profile_id") || "";
+    invokeApi<{
+      nickname?: string | null;
+      bio?: string | null;
+      firstName?: string | null;
+      lastName?: string | null;
+    }>("manage-profile", {
+      action: "get_handle",
+      profileId: activeProfileId || undefined,
+      token: sessionToken,
+    })
       .then((data) => {
         if (!active) return;
         if (data.nickname) setNickname(data.nickname);
         else setNicknameState(null);
+        if (activeProfileId && typeof data.bio === "string") {
+          localStorage.setItem(`profile_bio_${activeProfileId}`, data.bio);
+        } else if (activeProfileId && data.bio === null) {
+          localStorage.setItem(`profile_bio_${activeProfileId}`, "");
+        }
+        if (activeProfileId && (data.firstName !== undefined || data.lastName !== undefined)) {
+          try {
+            localStorage.setItem(
+              `profile_buyer_name_${activeProfileId}`,
+              JSON.stringify({ firstName: data.firstName || "", lastName: data.lastName || "" }),
+            );
+          } catch {
+            // private mode
+          }
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -177,6 +204,8 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
     };
   }, [needsOnboarding, sessionToken, setNickname, status]);
   const validating = useRef(false);
+  const loggingOutRef = useRef(false);
+  const isLoggingOut = useCallback(() => loggingOutRef.current, []);
 
   const setGuest = useCallback(() => {
     setUser(null);
@@ -188,6 +217,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   }, []);
 
   const startOnboarding = useCallback((token: string, creatorName: string) => {
+    loggingOutRef.current = false;
     storeOnboardingSession(token, creatorName);
     setUser(null);
     setSessionToken(token);
@@ -220,6 +250,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   }, [applyBuyer]);
 
   const applySession = useCallback((session: SessionPayload, expiresAt?: string | null) => {
+    loggingOutRef.current = false;
     storeCreatorSession({
       token: session.token,
       creatorName: session.creatorName,
@@ -529,6 +560,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
   }, [applySession]);
 
   const logout = async () => {
+    loggingOutRef.current = true;
     const ended = endServerSession();
     clearAppSession();
     setNicknameState(undefined);
@@ -539,6 +571,9 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
     } catch {
       // local sign-out is best-effort
     }
+    window.setTimeout(() => {
+      loggingOutRef.current = false;
+    }, 500);
   };
 
   const setProfileAvatar = useCallback((url: string | null) => {
@@ -595,6 +630,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
       nickname,
       setNickname,
       removeProfile,
+      isLoggingOut,
       logout,
     }}>
       {children}

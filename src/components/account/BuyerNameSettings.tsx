@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -17,12 +17,13 @@ const BuyerNameSettings = () => {
   const { t } = useLanguage();
   const { setProfileName } = useSimpleAuth();
   const { name: saved, loaded, remember } = useBuyerName();
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
+  const [firstName, setFirstName] = useState(() => saved?.firstName ?? "");
+  const [lastName, setLastName] = useState(() => saved?.lastName ?? "");
   const [saving, setSaving] = useState(false);
+  const dirtyRef = useRef(false);
 
   useEffect(() => {
-    if (!saved) return;
+    if (!saved || dirtyRef.current) return;
     setFirstName(saved.firstName);
     setLastName(saved.lastName);
   }, [saved]);
@@ -40,6 +41,7 @@ const BuyerNameSettings = () => {
         token: localStorage.getItem("creator_token") || "",
       });
       remember(next);
+      dirtyRef.current = false;
       if (res.displayName) setProfileName(res.displayName);
       toast.success(t("displayNameSaved"));
     } catch {
@@ -57,7 +59,10 @@ const BuyerNameSettings = () => {
           <Input
             id="settings-first-name"
             value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
+            onChange={(e) => {
+              dirtyRef.current = true;
+              setFirstName(e.target.value);
+            }}
             maxLength={60}
             autoComplete="given-name"
             disabled={!loaded}
@@ -69,7 +74,10 @@ const BuyerNameSettings = () => {
           <Input
             id="settings-last-name"
             value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
+            onChange={(e) => {
+              dirtyRef.current = true;
+              setLastName(e.target.value);
+            }}
             maxLength={60}
             autoComplete="family-name"
             disabled={!loaded}

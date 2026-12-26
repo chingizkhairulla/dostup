@@ -114,6 +114,12 @@ export function clearAppSession() {
   localStorage.removeItem("simple_session_token");
   localStorage.removeItem("simple_user_id");
   localStorage.removeItem(AUTH_EMAIL_KEY);
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key && (key.startsWith("profile_bio_") || key.startsWith("profile_buyer_name_"))) {
+      localStorage.removeItem(key);
+    }
+  }
 }
 
 export async function endServerSession() {
