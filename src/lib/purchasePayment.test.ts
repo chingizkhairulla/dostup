@@ -103,3 +103,10 @@ test("a subscription for a number of days shows its own length", () => {
   assert.deepEqual(buildPurchaseRows([], [custom], now)[0].access, { kind: "period", interval: "custom", days: 10 });
   assert.deepEqual(buildPurchaseRows([], [{ ...custom, billing_period: "7d" }], now)[0].access, { kind: "period", interval: "7d", days: 7 });
 });
+
+test("a subscription opened for good reads as forever, whatever its period", () => {
+  for (const billing_period of ["custom", "month"]) {
+    const [row] = buildPurchaseRows([], [{ ...sub("2999-12-31T00:00:00.000Z"), billing_period }], now);
+    assert.deepEqual([row.access, row.payment], [{ kind: "forever" }, { kind: "paid" }]);
+  }
+});

@@ -3,9 +3,9 @@ import { useDirectContacts } from "@/hooks/useDirectContacts";
 
 /** Unread personal messages on the "Messages" menu icon; goes out once the chats are opened. */
 const MessagesUnreadBadge = () => {
-  const { user, profileType } = useSimpleAuth();
+  const { status, profileType } = useSimpleAuth();
   const side = profileType === "creator" || profileType === "school" ? "creator" : "buyer";
-  const { data: contacts = [] } = useDirectContacts(side, !!user, 60_000);
+  const { data: contacts = [] } = useDirectContacts(side, status === "authenticated" && !!profileType, 60_000);
   const unread = contacts.reduce((sum, contact) => sum + contact.unread, 0);
   if (!unread) return null;
   return (

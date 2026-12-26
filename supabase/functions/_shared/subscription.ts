@@ -1,5 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { accessPeriodFor, PERIOD_PRODUCT_COLUMNS, type PeriodProduct } from './accessPeriod.ts'
+import { PERIOD_PRODUCT_COLUMNS, purchasePeriod, type PaidPeriodRow, type PeriodProduct } from './accessPeriod.ts'
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'cancelled'
 export type BillingPeriod = 'month' | 'quarter' | 'year' | '7d' | '14d' | 'custom'
@@ -189,9 +189,7 @@ export async function activateOrExtendSubscription(
   input: {
     productId: string
     buyerProfileId: string
-    price: number
-    optionId?: string | null
-    paymentType?: string | null
+    purchase: PaidPeriodRow
   },
 ): Promise<{ ok: true; subscription: SubscriptionRow } | { ok: false; error: string }> {
   const { data: product } = await supabase
@@ -201,11 +199,11 @@ export async function activateOrExtendSubscription(
     .maybeSingle()
 
   // The period of the option that was paid for: a product can sell a month and a year side by side.
-  const paid = product && accessPeriodFor(product as PeriodProduct, input.price, input.optionId, input.paymentType)
+  const paid = product && purchasePeriod(product as PeriodProduct, input.purchase)
   const period = paid ? PERIOD_BY_INTERVAL[paid.interval] ?? 'custom' : product?.billing_period as BillingPeriod | null
   if (!product || !period) return { ok: false, error: 'Product payment period missing' }
 
-  const price = Number(input.price) || Number(product.price) || 0
+  const price = Number(input.purchase.amount) || Number(product.price) || 0
   const now = new Date()
   const existing = await getSubscription(supabase, input.buyerProfileId, input.productId)
 
@@ -261,6 +259,8 @@ export async function onPurchaseCompleted(
     amount: number
     pricing_option_id?: string | null
     pricing_payment_type?: string | null
+    pricing_interval?: string | null
+    pricing_days?: number | null
   },
 ): Promise<void> {
   const buyerProfileId = purchase.buyer_profile_id
@@ -270,9 +270,7 @@ export async function onPurchaseCompleted(
   const result = await activateOrExtendSubscription(supabase, {
     productId: purchase.product_id,
     buyerProfileId,
-    price: purchase.amount,
-    optionId: purchase.pricing_option_id,
-    paymentType: purchase.pricing_payment_type,
+    purchase,
   })
   if (!result.ok) {
     console.error('subscription activation failed', result.error)
