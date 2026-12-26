@@ -76,9 +76,9 @@ export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
 
 export function getPricingOptionSummary(opt: PricingOptionFormItem, language: "ru" | "kk" | "en" = "ru") {
-  const price = formatPriceTenge(Number(opt.price) || 0);
   const interval = opt.paymentType === "recurring" ? opt.recurringInterval : null;
-  return `${price} · ${productPricePeriod(language, interval, opt.recurringCustomDays)}`;
+  const period = productPricePeriod(language, interval, opt.recurringCustomDays);
+  return Number(opt.price) > 0 ? `${formatPriceTenge(Number(opt.price))} · ${period}` : period;
 }
 
 interface Product {
@@ -195,6 +195,9 @@ function trialFromProduct(product: Product): TrialValue {
     },
   };
 }
+/** products.price is DECIMAL(10,2): anything above this is refused by the database. */
+const MAX_PRICE = 99_999_999;
+
 /** Marks a required field the seller missed: its own border turns orange for a moment. */
 const MISSING_FIELD_CLASS = "!border-primary";
 
@@ -207,7 +210,7 @@ export const PRODUCT_FORM_ID = "product-editor-form";
  * divide between their scroll areas.
  */
 export const EDITOR_DIALOG_CLASS =
-  "editor-scroll left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0";
+  "editor-scroll left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:!slide-in-from-left-0 data-[state=open]:!slide-in-from-top-0 data-[state=closed]:!slide-out-to-left-0 data-[state=closed]:!slide-out-to-top-0";
 
 interface ProductFormProps {
   onSubmit: (e: React.FormEvent) => void;
@@ -1104,6 +1107,9 @@ const ProductForm = ({
     for (const opt of formData.pricingOptions) {
       if (!opt.price || Number(opt.price) <= 0) {
         return { id: `price-${opt.id}`, optId: opt.id };
+      }
+      if (Number(opt.price) > MAX_PRICE) {
+        return { id: `price-${opt.id}`, optId: opt.id, message: t("priceTooHigh") };
       }
       if (opt.paymentType === "recurring" && !opt.recurringInterval) {
         return { id: `recurring-interval-${opt.id}`, optId: opt.id };
@@ -2008,7 +2014,7 @@ const ProductForm = ({
                     ...prev,
                     isPaid: true,
                     pricingOptions: opts,
-                    price: opts[0]?.price || "49000",
+                    price: opts[0]?.price || "",
                   };
                 });
                 if (!expandedOptionId && formData.pricingOptions?.[0]) {
@@ -2132,7 +2138,6 @@ const ProductForm = ({
                                 id={`price-${opt.id}`}
                                 type="text"
                                 inputMode="numeric"
-                                placeholder="49 000"
                                 className="h-12 text-base"
                                 value={formatPriceDisplay(opt.price)}
                                 onChange={(e) => {
@@ -2152,7 +2157,6 @@ const ProductForm = ({
                                     id={`price-${opt.id}`}
                                     type="text"
                                     inputMode="numeric"
-                                    placeholder="49 000"
                                     className="h-12 text-base"
                                     value={formatPriceDisplay(opt.price)}
                                     onChange={(e) => {
@@ -2363,7 +2367,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     title: "",
     headline: "",
     description: "",
-    price: "49000",
+    price: "",
     kaspiLink: "",
     telegramLink: "",
     imageUrl: "",

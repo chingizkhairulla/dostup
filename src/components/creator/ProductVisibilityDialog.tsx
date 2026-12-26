@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -65,24 +65,29 @@ type ProductVisibilityDialogProps = {
   onOpenChange: (open: boolean) => void;
 };
 
-const ProductVisibilityDialog = ({ product, onOpenChange }: ProductVisibilityDialogProps) => {
+const ProductVisibilityDialog = ({ product: openProduct, onOpenChange }: ProductVisibilityDialogProps) => {
   const { language } = useLanguage();
   const tx = TEXT[language];
   const updateProduct = useUpdateProduct();
-  // Optimistic local value so the switch reflects the change immediately.
+  // The last product stays on screen while the window fades out.
+  const lastProduct = useRef(openProduct);
+  if (openProduct) lastProduct.current = openProduct;
+  const product = openProduct ?? lastProduct.current;
   const isPublished = product ? visibilityState(product) !== "private" : false;
-  const [published, setPublished] = useState(isPublished);
+  // Optimistic value so the switch reflects the change immediately; null = show the real one,
+  // which is already right in the first frame after opening.
+  const [optimistic, setOptimistic] = useState<{ id: string; value: boolean } | null>(null);
+  const published = optimistic && optimistic.id === product?.id ? optimistic.value : isPublished;
 
   useEffect(() => {
-    setPublished(isPublished);
+    setOptimistic(null);
   }, [product?.id, isPublished]);
 
   const busy = updateProduct.isPending;
 
   const handleToggle = async (next: boolean) => {
     if (!product || busy) return;
-    const previous = published;
-    setPublished(next);
+    setOptimistic({ id: product.id, value: next });
     try {
       await updateProduct.mutateAsync(
         next
@@ -91,13 +96,13 @@ const ProductVisibilityDialog = ({ product, onOpenChange }: ProductVisibilityDia
       );
       toast.success(next ? tx.publishedToast : tx.privateToast);
     } catch {
-      setPublished(previous);
+      setOptimistic(null);
       toast.error(tx.error);
     }
   };
 
   return (
-    <Dialog open={!!product} onOpenChange={(open) => { if (!busy) onOpenChange(open); }}>
+    <Dialog open={!!openProduct} onOpenChange={(open) => { if (!busy) onOpenChange(open); }}>
       <DialogContent className="w-[calc(100vw-2rem)] sm:w-full max-w-md rounded-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden min-w-0 [&>*]:min-w-0" hideCloseButton>
         <DialogHeader>
           <DialogTitle>{published ? tx.hideTitle : tx.title}</DialogTitle>
