@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import CatalogFiltersPanel from "@/components/marketplace/CatalogFiltersPanel";
 import SubcategoryModal from "@/components/marketplace/SubcategoryModal";
 import TopicModal from "@/components/marketplace/TopicModal";
@@ -84,22 +84,19 @@ const CatalogFilterRow = ({
   const [hideFilterLabel, setHideFilterLabel] = useState(false);
 
   const subScrollRef = useRef<HTMLDivElement | null>(null);
-  const subButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const topicScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileRowRef = useRef<HTMLDivElement | null>(null);
-  const wasSubVisibleRef = useRef(false);
-  const [subIndicator, setSubIndicator] = useState<{ left: number; width: number; visible: boolean; animate: boolean }>({
-    left: 0,
-    width: 0,
-    visible: false,
-    animate: false,
-  });
 
   const category = categories.find((item) => item.slug === categorySlug);
 
   const subcategories = useMemo(
     () => category?.subcategories ?? [],
     [category?.subcategories],
+  );
+
+  const orderedSubcategories = useMemo(
+    () => reorderWithSelectedFirst(subcategories, subcategorySlug, (sub) => sub.slug),
+    [subcategories, subcategorySlug],
   );
 
   const activeTopics = useMemo(
@@ -132,41 +129,26 @@ const CatalogFilterRow = ({
 
   const displayedTopics = hasTopics ? orderedTopics : lastTopics;
   const subOverflow = useIsOverflowing(subScrollRef, `${subcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
+  const showSubDropdown = subcategories.length > 2 || subOverflow;
   const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}:${topicsExpanded}`);
   const showTopicDropdown = topicsExpanded && topicOverflow;
   const selectedSub = hasSubcategories
     ? subcategories.find((sub) => sub.slug === subcategorySlug)
     : undefined;
 
-  useLayoutEffect(() => {
-    if (isMobile || !hasSubcategories) {
-      wasSubVisibleRef.current = false;
-      return;
+  useEffect(() => {
+    const el = subScrollRef.current;
+    if (el && typeof el.scrollTo === "function") {
+      el.scrollTo({ left: 0, behavior: "smooth" });
     }
-    const update = () => {
-      const btn = subcategorySlug ? subButtonRefs.current[subcategorySlug] : null;
-      if (!btn) {
-        wasSubVisibleRef.current = false;
-        setSubIndicator((prev) => ({ ...prev, visible: false }));
-        return;
-      }
-      const nextLeft = btn.offsetLeft;
-      const nextWidth = btn.offsetWidth;
-      const shouldAnimate = wasSubVisibleRef.current;
-      wasSubVisibleRef.current = true;
-      setSubIndicator({ left: nextLeft, width: nextWidth, visible: true, animate: shouldAnimate });
-    };
-    update();
-    const container = subScrollRef.current;
-    if (!container || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(container);
-    window.addEventListener("resize", update);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, [isMobile, hasSubcategories, subcategorySlug, subcategories, language]);
+  }, [subcategorySlug]);
+
+  useEffect(() => {
+    const el = topicScrollRef.current;
+    if (el && typeof el.scrollTo === "function") {
+      el.scrollTo({ left: 0, behavior: "smooth" });
+    }
+  }, [topic]);
   const selectedTopicItem = hasTopics
     ? orderedTopics.find((item) => normalizeTopicKey(item.name) === normalizeTopicKey(topic) && normalizeTopicKey(topic) !== "")
     : undefined;
@@ -298,61 +280,43 @@ const CatalogFilterRow = ({
                 hasTopics ? "w-auto max-w-[min(520px,46%)] shrink-0" : "w-auto max-w-full",
               )}
             >
-              {subOverflow ? (
+              {showSubDropdown ? (
                 <button
                   type="button"
                   onClick={() => setSubModalOpen(true)}
                   aria-expanded={subModalOpen}
                   aria-haspopup="dialog"
-                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40"
                 >
                   <span>{t("catalogSubcategoryLabel")}</span>
                   <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
                 </button>
               ) : (
-                <span className="inline-flex h-full shrink-0 cursor-default select-none items-center whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
-                  {t("catalogSubcategoryLabel")}
+                <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+                  <span>{t("catalogSubcategoryLabel")}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
                 </span>
               )}
               <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
               <div
                 ref={subScrollRef}
                 role="group"
-                className="relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2.5 no-scrollbar"
+                className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2.5 no-scrollbar"
               >
-                <span
-                  aria-hidden
-                  data-testid="subcategory-selector"
-                  style={{
-                    transform: `translateX(${subIndicator.left}px)`,
-                    width: `${subIndicator.width}px`,
-                    transitionTimingFunction: subIndicator.animate ? "cubic-bezier(0.22, 1, 0.36, 1)" : "ease-out",
-                  }}
-                  className={cn(
-                    "pointer-events-none absolute inset-y-0 left-0 z-0 rounded-full bg-[#FFF0E6] will-change-[transform,width]",
-                    subIndicator.animate
-                      ? "transition-[transform,width,opacity] duration-300"
-                      : "transition-opacity duration-200",
-                    subIndicator.visible ? "opacity-100" : "opacity-0",
-                  )}
-                />
-                {subcategories.map((sub) => {
+                {orderedSubcategories.map((sub) => {
                   const active = subcategorySlug === sub.slug;
                   const emoji = subcategoryEmoji(sub, category.slug);
                   return (
                     <button
                       key={sub.slug}
-                      ref={(el) => {
-                        subButtonRefs.current[sub.slug] = el;
-                      }}
                       type="button"
                       aria-pressed={active}
                       onClick={() => onSubcategoryChange(active ? "" : sub.slug)}
                       className={cn(
-                        "relative z-10 inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-transparent px-3 text-sm font-medium transition-colors focus-ring",
+                        "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40",
                         active
-                          ? "text-[#FF6B00]"
-                          : "text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                          ? "bg-[#FFF0E6] text-[#FF6B00]"
+                          : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
                       )}
                     >
                       {emoji && <span aria-hidden>{emoji}</span>}
@@ -379,14 +343,15 @@ const CatalogFilterRow = ({
                     onClick={() => setTopicModalOpen(true)}
                     aria-expanded={topicModalOpen}
                     aria-haspopup="dialog"
-                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40"
                   >
                     <span>{t("catalogTopicLabel")}</span>
                     <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
                   </button>
                 ) : (
-                  <span className="inline-flex h-full shrink-0 cursor-default select-none items-center whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
-                    {t("catalogTopicLabel")}
+                  <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+                    <span>{t("catalogTopicLabel")}</span>
+                    <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
                   </span>
                 )}
                 <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
@@ -407,7 +372,7 @@ const CatalogFilterRow = ({
                         aria-pressed={active}
                         onClick={() => onTopicChange(active ? "" : item.name)}
                         className={cn(
-                          "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-ring",
+                          "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40",
                           active
                             ? "bg-[#FFF0E6] text-[#FF6B00]"
                             : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",

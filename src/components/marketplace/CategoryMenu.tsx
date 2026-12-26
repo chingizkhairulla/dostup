@@ -39,6 +39,7 @@ const CategoryMenu = ({
   const [mobileStep, setMobileStep] = useState<MobileStep>("categories");
   const pushedHistoryRef = useRef(false);
   const closingViaPopRef = useRef(false);
+  const prevOpenRef = useRef(false);
 
   const orderedCategories = useMemo(
     () => reorderWithSelectedFirst(categories, selectedCategorySlug, (cat) => cat.slug),
@@ -46,6 +47,8 @@ const CategoryMenu = ({
   );
 
   useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
     if (!open) {
       setActiveCategorySlug("");
       setActiveSubcategorySlug("");
@@ -57,10 +60,12 @@ const CategoryMenu = ({
       closingViaPopRef.current = false;
       return;
     }
-    const initialCat = selectedCategorySlug || orderedCategories[0]?.slug || "";
-    setActiveCategorySlug(initialCat);
-    setActiveSubcategorySlug(selectedCategorySlug === initialCat ? selectedSubcategorySlug : "");
-    setMobileStep("categories");
+    if (!wasOpen) {
+      const initialCat = selectedCategorySlug || orderedCategories[0]?.slug || "";
+      setActiveCategorySlug(initialCat);
+      setActiveSubcategorySlug(selectedCategorySlug === initialCat ? selectedSubcategorySlug : "");
+      setMobileStep("categories");
+    }
   }, [open, orderedCategories, selectedCategorySlug, selectedSubcategorySlug]);
 
   useEffect(() => {
@@ -128,6 +133,10 @@ const CategoryMenu = ({
     normalizeTopicKey(topicName) === normalizeTopicKey(selectedTopic);
 
   const commitSelection = (catSlug: string, subSlug: string, topicName: string) => {
+    if (pushedHistoryRef.current) {
+      closingViaPopRef.current = true;
+      pushedHistoryRef.current = false;
+    }
     onSelect(catSlug, subSlug, topicName);
     setOpen(false);
   };
@@ -177,7 +186,7 @@ const CategoryMenu = ({
           <DialogContent
             hideCloseButton
             overlayClassName="bg-black/50"
-            className="fixed inset-0 left-0 top-0 h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 gap-0 rounded-none border-0 bg-white p-0 shadow-none sm:rounded-none"
+            className="fixed inset-0 left-0 top-0 h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 gap-0 rounded-none border-0 bg-white p-0 shadow-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-100 data-[state=closed]:zoom-out-100 data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0 sm:rounded-none"
           >
             <DialogTitle className="sr-only">{mobileTitle}</DialogTitle>
             <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">

@@ -420,7 +420,7 @@ const MarketplacePage = () => {
               {t("marketplaceHeadline")}
             </h1>
 
-            <div className="relative mx-auto flex w-full max-w-[760px] items-center rounded-[10px] bg-[#F6F7F8]">
+            <div className="relative mx-auto flex w-full max-w-[760px] items-center rounded-[10px] bg-[#F6F7F8] transition-shadow focus-within:ring-2 focus-within:ring-[#FF6B00]/40">
               <Search
                 className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9AA0A6]"
                 aria-hidden
@@ -430,7 +430,7 @@ const MarketplacePage = () => {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("searchCatalogPlaceholder")}
                 aria-label={t("searchCatalogPlaceholder")}
-                className="h-[62px] min-w-0 flex-1 rounded-l-[10px] border-0 bg-transparent pl-[52px] pr-3 text-base text-[#1F2328] placeholder:text-[#9AA0A6] focus-ring"
+                className="h-[62px] min-w-0 flex-1 rounded-l-[10px] border-0 bg-transparent pl-[52px] pr-3 text-base text-[#1F2328] outline-none placeholder:text-[#9AA0A6] focus-visible:outline-none"
                 type="search"
                 autoComplete="off"
               />

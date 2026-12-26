@@ -66,7 +66,7 @@ const TopicModal = ({
             aria-label={t("catalogFindPlaceholder")}
             type="search"
             autoComplete="off"
-            className="h-10 w-full rounded-xl border border-[#E3E5E8] bg-[#F6F7F8] pl-10 pr-3 text-sm text-[#1F2328] placeholder:text-[#9AA0A6] focus-ring"
+            className="h-10 w-full rounded-xl border border-[#E3E5E8] bg-[#F6F7F8] pl-10 pr-3 text-sm text-[#1F2328] outline-none transition-colors placeholder:text-[#9AA0A6] focus:border-[#D1D5DB] focus:bg-white"
           />
         </div>
       </div>
@@ -117,6 +117,7 @@ const TopicModal = ({
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerContent
+          onOpenAutoFocus={(e) => e.preventDefault()}
           className="rounded-t-2xl border-[#E3E5E8] bg-white pb-[env(safe-area-inset-bottom)] [&>div:first-child]:mt-2.5 [&>div:first-child]:h-1 [&>div:first-child]:w-10 [&>div:first-child]:bg-[#D1D5DB]"
           overlayClassName="bg-black/50"
         >
@@ -131,6 +132,7 @@ const TopicModal = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         hideCloseButton
+        onOpenAutoFocus={(e) => e.preventDefault()}
         overlayClassName="bg-black/50"
         className="w-[min(560px,calc(100vw-48px))] max-w-none gap-0 overflow-hidden rounded-2xl border border-[#E3E5E8] bg-white p-0 shadow-xl"
       >

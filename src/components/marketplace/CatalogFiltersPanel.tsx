@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, SlidersHorizontal } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SlidersHorizontal } from "lucide-react";
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { Slider } from "@/components/ui/slider";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -53,8 +53,10 @@ const CatalogFiltersPanel = ({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const [popoverPos, setPopoverPos] = useState<{ top: number; right: number }>({ top: 0, right: 16 });
-  const pushedHistoryRef = useRef(false);
-  const closingViaPopRef = useRef(false);
+  const [desktopMounted, setDesktopMounted] = useState(false);
+  const [desktopVisible, setDesktopVisible] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const openRafRef = useRef<number | null>(null);
 
   const safeMin = Math.max(0, Math.floor(minBound));
   const safeMax = Math.max(safeMin, Math.ceil(maxBound));
@@ -109,27 +111,43 @@ const CatalogFiltersPanel = ({
   }, [open, isMobile]);
 
   useEffect(() => {
-    if (!isMobile) return;
-    if (!open) {
-      if (pushedHistoryRef.current && !closingViaPopRef.current) {
-        pushedHistoryRef.current = false;
-        window.history.back();
-      }
-      closingViaPopRef.current = false;
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (openRafRef.current !== null) {
+      window.cancelAnimationFrame(openRafRef.current);
+      openRafRef.current = null;
+    }
+    if (isMobile) {
+      setDesktopMounted(false);
+      setDesktopVisible(false);
       return;
     }
-    if (!pushedHistoryRef.current) {
-      window.history.pushState({ catalogFiltersModal: true }, "");
-      pushedHistoryRef.current = true;
+    if (open) {
+      setDesktopMounted(true);
+      openRafRef.current = window.requestAnimationFrame(() => {
+        openRafRef.current = null;
+        setDesktopVisible(true);
+      });
+      return () => {
+        if (openRafRef.current !== null) {
+          window.cancelAnimationFrame(openRafRef.current);
+          openRafRef.current = null;
+        }
+      };
     }
-    const handlePop = () => {
-      if (!pushedHistoryRef.current) return;
-      pushedHistoryRef.current = false;
-      closingViaPopRef.current = true;
-      setOpen(false);
+    setDesktopVisible(false);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setDesktopMounted(false);
+    }, 180);
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
     };
-    window.addEventListener("popstate", handlePop);
-    return () => window.removeEventListener("popstate", handlePop);
   }, [open, isMobile]);
 
   const applyRange = (nextMin: number, nextMax: number) => {
@@ -197,7 +215,7 @@ const CatalogFiltersPanel = ({
                 aria-pressed={selected}
                 onClick={() => onSortChange(option.value)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-medium transition-colors focus-ring",
+                  "flex w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40",
                   selected
                     ? "bg-[#FFF0E6] text-[#FF6B00]"
                     : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
@@ -305,34 +323,28 @@ const CatalogFiltersPanel = ({
       </button>
 
       {isMobile ? (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent
-            hideCloseButton
+        <Drawer open={open} onOpenChange={setOpen}>
+          <DrawerContent
+            className="rounded-t-2xl border-[#E3E5E8] bg-white pb-[env(safe-area-inset-bottom)] [&>div:first-child]:mt-2.5 [&>div:first-child]:h-1 [&>div:first-child]:w-10 [&>div:first-child]:bg-[#D1D5DB]"
             overlayClassName="bg-black/50"
-            className="fixed inset-0 left-0 top-0 h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 gap-0 rounded-none border-0 bg-white p-0 shadow-none sm:rounded-none"
           >
-            <DialogTitle className="sr-only">{t("catalogFilters")}</DialogTitle>
-            <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-              <div className="flex h-14 shrink-0 items-center gap-2 border-b border-[#E3E5E8] px-3">
-                <button
-                  type="button"
-                  aria-label={t("back")}
-                  onClick={() => setOpen(false)}
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#1F2328] transition-colors hover:bg-[#F3F4F6] focus-ring"
-                >
-                  <ArrowLeft className="h-5 w-5" aria-hidden />
-                </button>
-                <h2 className="truncate text-lg font-semibold text-[#1F2328]">{t("catalogFilters")}</h2>
+            <DrawerTitle className="sr-only">{t("catalogFilters")}</DrawerTitle>
+            <div className="flex max-h-[80vh] flex-col">
+              <div className="px-5 pt-4 pb-2">
+                <h2 className="text-center text-lg font-semibold text-[#1F2328]">{t("catalogFilters")}</h2>
               </div>
-              <div className="flex-1 overflow-y-auto px-5 py-5">{panelBody}</div>
+              <div className="flex-1 overflow-y-auto px-5 pt-2 pb-6">{panelBody}</div>
             </div>
-          </DialogContent>
-        </Dialog>
+          </DrawerContent>
+        </Drawer>
       ) : (
-        open && (
+        (open || desktopMounted) && (
           <>
             <div
-              className="fixed inset-0 z-40 bg-black/50"
+              className={cn(
+                "fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 ease-out motion-reduce:transition-none",
+                desktopVisible ? "opacity-100" : "pointer-events-none opacity-0",
+              )}
               aria-hidden
               onClick={() => setOpen(false)}
             />
@@ -341,7 +353,10 @@ const CatalogFiltersPanel = ({
               role="dialog"
               aria-label={t("catalogFilters")}
               style={{ top: popoverPos.top, right: popoverPos.right }}
-              className="fixed z-50 w-[300px] rounded-2xl border border-[#E3E5E8] bg-white p-4 shadow-xl"
+              className={cn(
+                "fixed z-50 w-[300px] origin-top-right rounded-2xl border border-[#E3E5E8] bg-white p-4 shadow-xl transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+                desktopVisible ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none -translate-y-1 scale-95 opacity-0",
+              )}
             >
               {panelBody}
             </div>

@@ -39,7 +39,7 @@ const FormatSelector = ({ value, onChange }: FormatSelectorProps) => {
             aria-expanded={open}
             aria-haspopup="listbox"
             aria-label={`${t("catalogFormatLabel")} ${t(current.labelKey)}`}
-            className="flex shrink-0 self-stretch items-center gap-1.5 whitespace-nowrap rounded-r-[10px] px-4 sm:px-5 text-[15px] font-medium text-[#1F2328] focus-ring hover:bg-[#EDEEF0] motion-safe:transition-colors"
+            className="flex shrink-0 self-stretch items-center gap-1.5 whitespace-nowrap rounded-r-[10px] px-4 sm:px-5 text-[15px] font-medium text-[#1F2328] outline-none hover:bg-[#EDEEF0] focus-visible:bg-[#EDEEF0] focus-visible:outline-none motion-safe:transition-colors"
           >
             {!isMobile && <span className="text-[#6B7280]">{t("catalogFormatLabel")}</span>}
             <span aria-hidden>{current.emoji}</span>
