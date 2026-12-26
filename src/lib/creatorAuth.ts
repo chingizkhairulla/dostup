@@ -1,3 +1,4 @@
+import { isLoginOpenElsewhere } from "@/lib/tabAccount";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { classifyAuthError } from "@/lib/authErrors";
@@ -118,12 +119,13 @@ export function clearAppSession() {
 
 export async function endServerSession() {
   const token = localStorage.getItem("creator_token") || "";
-  if (token) await supabase.functions.invoke("validate-creator-session", { body: { action: "logout", token } });
+  if (!token || await isLoginOpenElsewhere(token)) return;
+  await supabase.functions.invoke("validate-creator-session", { body: { action: "logout", token } });
 }
 
 export async function endModeratorSession() {
   const moderatorToken = localStorage.getItem("moderator_token") || "";
-  if (!moderatorToken) return;
+  if (!moderatorToken || await isLoginOpenElsewhere(moderatorToken)) return;
   await supabase.functions.invoke("validate-creator-session", { body: { action: "logout", moderatorToken } });
 }
 
