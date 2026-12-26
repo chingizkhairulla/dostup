@@ -71,7 +71,7 @@ export async function recordVerificationEvent(
 }
 
 export const SUBMISSION_PUBLIC_COLUMNS =
-  'id, purchase_id, verification_status, rejection_reason, detected_amount, detected_currency, transaction_id, receipt_type, decided_at, created_at'
+  'id, purchase_id, verification_status, rejection_reason, detected_amount, detected_currency, transaction_id, receipt_type, receipt_mime_type, decided_at, created_at'
 
 export type LatestSubmission = {
   id: string
@@ -82,6 +82,7 @@ export type LatestSubmission = {
   detected_currency: string | null
   transaction_id: string | null
   receipt_type: string
+  receipt_mime_type: string
   decided_at: string | null
   created_at: string
 }

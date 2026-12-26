@@ -117,11 +117,20 @@ serve(async (req) => {
         .eq('buyer_profile_id', user.userId)
         .eq('status', status)
       if (error) return json({ error: error.message }, 500)
+      const { data: pendingRows } = body.includePending === true
+        ? await supabase.from('simple_purchases')
+          .select('id, product_id, status, amount, created_at, confirmed_at, can_choose_teacher, assigned_teacher_id, access_expires_at, is_trial, trial_ends_at, pricing_option_id, pricing_payment_type, payment_problem_at')
+          .eq('buyer_profile_id', user.userId).eq('status', 'pending')
+        : { data: [] as Record<string, unknown>[] }
       type Row = {
         id: string
         product_id: string
+        status?: string
         amount: number
         created_at: string
+        payment_problem_at?: string | null
+        has_receipt?: boolean
+        payment_issue?: boolean
         access_expires_at?: string | null
         is_trial?: boolean | null
         trial_ends_at?: string | null
@@ -139,9 +148,9 @@ serve(async (req) => {
       const all = ((data ?? []) as Row[]).filter(
         (p) => !(goneProducts.has(p.product_id) && (p.is_trial || (p as { status?: string }).status !== 'completed')),
       )
-      if (!all.length) return json({ purchases: [] })
+      if (!all.length && !pendingRows?.length) return json({ purchases: [] })
 
-      const productIds = [...new Set(all.map((p) => p.product_id))]
+      const productIds = [...new Set([...all.map((p) => p.product_id), ...((pendingRows ?? []) as unknown as Row[]).map((p) => p.product_id)])]
       const { data: products } = await supabase
         .from('products')
         .select(`id, title, headline, telegram_link, group_link_label, category_id, archived_at, ${PERIOD_PRODUCT_COLUMNS}`)
@@ -173,6 +182,20 @@ serve(async (req) => {
         : all
       const rows: Array<Row & { has_access: boolean }> = open.map((p) => ({ ...p, has_access: true }))
 
+      const requestRows = (pendingRows ?? []) as unknown as Row[]
+      const requestIds = requestRows.map((p) => (p as Row & { id?: string }).id).filter(Boolean) as string[]
+      const { data: requestReceipts } = requestIds.length
+        ? await supabase.from('payment_submissions').select('purchase_id').in('purchase_id', requestIds)
+        : { data: [] as { purchase_id: string }[] }
+      const hasReceipt = new Set((requestReceipts ?? []).map((r) => r.purchase_id))
+      const { data: issueApps } = await supabase.from('product_applications').select('product_id')
+        .eq('buyer_profile_id', user.userId).eq('status', 'payment_issue').in('product_id', productIds)
+      const issueProducts = new Set((issueApps ?? []).map((a) => a.product_id))
+      for (const p of requestRows) {
+        const id = (p as Row & { id?: string }).id
+        rows.push({ ...p, has_access: false, has_receipt: Boolean(id && hasReceipt.has(id)), payment_issue: issueProducts.has(p.product_id) } as Row & { has_access: boolean })
+      }
+
       // The purchases table keeps expired periods and trials so the buyer can renew or apply.
       if (status === 'completed' && body.includeRenewable === true) {
         const openProducts = new Set(open.map((p) => p.product_id))
@@ -203,6 +226,7 @@ serve(async (req) => {
           const period = status === 'completed' ? periodOf(purchase) : null
           return {
             ...purchase,
+            status: purchase.status ?? status,
             trial_lesson: Boolean(purchase.is_trial && lessonTrials.has(purchase.product_id)),
             period_days: period?.days ?? null,
             period_interval: period?.interval ?? null,
@@ -328,11 +352,8 @@ serve(async (req) => {
       if (!names.firstName || !names.lastName) {
         return json({ error: 'Укажите имя и фамилию', code: 'name_required' }, 400)
       }
-      const savedName = await saveBuyerName(supabase, user.userId, names.firstName, names.lastName)
-      if ('error' in savedName) return json({ error: savedName.error }, 500)
-
       const { data: existing, error: existingError } = await supabase.from('simple_purchases')
-        .select('id, status, amount, renewal_price, pricing_option_id, pricing_payment_type, is_trial')
+        .select('id, status, amount, renewal_price, pricing_option_id, pricing_payment_type, is_trial, buyer_first_name, buyer_last_name')
         .eq('product_id', productId).eq('buyer_profile_id', user.userId)
         .in('status', ['pending', 'completed'])
         .order('created_at', { ascending: false })
@@ -341,6 +362,8 @@ serve(async (req) => {
       if (pending) return json({ purchase: pending })
 
       const paid = existing?.find(row => row.status === 'completed' && !row.is_trial)
+      const savedName = await saveBuyerName(supabase, user.userId, names.firstName, names.lastName)
+      if ('error' in savedName) return json({ error: savedName.error }, 500)
       const subscription = await getSubscription(supabase, user.userId, productId)
       const recurring = paid?.pricing_payment_type
         ? paid.pricing_payment_type === 'recurring'
@@ -357,6 +380,8 @@ serve(async (req) => {
         : option?.price ?? product.price
       const insertData: Record<string, unknown> = {
         buyer_profile_id: user.userId,
+        buyer_first_name: names.firstName,
+        buyer_last_name: names.lastName,
         product_id: productId,
         amount: Number(price),
         pricing_option_id: paid?.pricing_option_id ?? option?.id ?? null,
@@ -385,21 +410,29 @@ serve(async (req) => {
     if (action === 'cancel_pending') {
       const purchaseId = String(body.purchaseId || '').trim()
       if (!purchaseId) return json({ error: 'Missing purchaseId' }, 400)
-      // A receipt the seller has to review keeps the order: leaving the page must not drop it.
-      const { data: waiting } = await supabase
-        .from('payment_submissions')
-        .select('id')
-        .eq('purchase_id', purchaseId)
-        .in('verification_status', ['manual_review', 'confirmed'])
-        .limit(1)
-      if (waiting?.length) return json({ ok: true, kept: true })
-      const { error } = await supabase
-        .from('simple_purchases')
-        .delete()
-        .eq('id', purchaseId)
-        .eq('buyer_profile_id', user.userId)
-        .eq('status', 'pending')
+      // Pressing "I paid" creates a durable request. Only the seller can close it.
+      const { data: purchase } = await supabase.from('simple_purchases')
+        .select('id, buyer_profile_id, status').eq('id', purchaseId).maybeSingle()
+      if (!purchase || purchase.buyer_profile_id !== user.userId) return json({ error: 'Not found' }, 404)
+      return json({ ok: true, kept: purchase.status === 'pending' || purchase.status === 'completed' })
+    }
+
+    if (action === 'remove_payment_receipt') {
+      const purchaseId = String(body.purchaseId || '').trim()
+      const submissionId = String(body.submissionId || '').trim()
+      if (!purchaseId || !submissionId) return json({ error: 'Bad input' }, 400)
+      const { data: purchase } = await supabase.from('simple_purchases')
+        .select('id, buyer_profile_id, status').eq('id', purchaseId).maybeSingle()
+      if (!purchase || purchase.buyer_profile_id !== user.userId) return json({ error: 'Not found' }, 404)
+      if (purchase.status !== 'pending') return json({ error: 'Payment is already closed' }, 409)
+      const { data: submission } = await supabase.from('payment_submissions')
+        .select('id, receipt_path').eq('id', submissionId).eq('purchase_id', purchaseId).maybeSingle()
+      if (!submission) return json({ error: 'Receipt not found' }, 404)
+      const { error } = await supabase.from('payment_submissions').delete().eq('id', submission.id)
+      if (error?.code === 'P0001') return json({ error: 'Payment is already closed' }, 409)
       if (error) return json({ error: error.message }, 500)
+      const { error: storageError } = await supabase.storage.from('payment-receipts').remove([submission.receipt_path])
+      if (storageError) console.error('receipt file removal failed', storageError)
       return json({ ok: true })
     }
 
@@ -413,11 +446,22 @@ serve(async (req) => {
       if (!product.is_active || product.is_paused) state.salesClosed = true
       const pay = paymentDecision(state)
       const trial = trialDecision(state)
+      const { data: pendingPurchase } = await supabase.from('simple_purchases')
+        .select('id, payment_problem_at').eq('product_id', productId)
+        .eq('buyer_profile_id', user.userId).eq('status', 'pending')
+        .order('created_at', { ascending: false }).limit(1).maybeSingle()
+      let paymentRequest: { id: string; hasReceipt: boolean; paymentProblem: boolean } | null = null
+      if (pendingPurchase) {
+        const { data: latest } = await supabase.from('payment_submissions').select('id')
+          .eq('purchase_id', pendingPurchase.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
+        paymentRequest = { id: pendingPurchase.id, hasReceipt: Boolean(latest), paymentProblem: state.application?.status === 'payment_issue' }
+      }
       return json({
         ...state,
         canBuy: pay.ok,
         payCode: pay.ok ? null : pay.code,
         canStartTrial: trial.ok,
+        paymentRequest,
         // Older clients read these.
         hasFreeTrial: Boolean(state.trialMode),
         hasUsedTrial: state.trial !== 'none',

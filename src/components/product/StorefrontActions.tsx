@@ -27,7 +27,8 @@ export interface StorefrontState {
   paidActive: boolean;
   paidBefore: boolean;
   revoked: boolean;
-  application: { status: "pending" | "allowed" | "closed" | "removed" | "left"; appliedAt: string } | null;
+  application: { status: "pending" | "allowed" | "closed" | "payment_issue" | "removed" | "left"; appliedAt: string } | null;
+  paymentRequest?: { id: string; hasReceipt: boolean; paymentProblem: boolean } | null;
   seatsFull: boolean;
   salesClosed: boolean;
   canBuy: boolean;
@@ -79,6 +80,7 @@ type Kind =
   | { type: "in_waitlist" }
   | { type: "lesson_first" }
   | { type: "no_seats" }
+  | { type: "payment_request"; label: TranslationKey }
   | { type: "loading" };
 
 /** Which single button the storefront shows (see the rules in _shared/trial.ts on the server). */
@@ -90,6 +92,12 @@ export function storefrontButton(
 ): Kind {
   const mode = state?.trialMode ?? productTrialMode(product);
   const trialText = mode ? product.trial_button_text?.trim() || t(DEFAULT_TRIAL_KEY[mode]) : "";
+  if (state?.paymentRequest) {
+    const label = state.paymentRequest.paymentProblem
+      ? "storefrontPaymentProblem"
+      : state.paymentRequest.hasReceipt ? "storefrontWait" : "storefrontSendReceipt";
+    return { type: "payment_request", label };
+  }
   if (product.sales_closed || product.is_paused || state?.salesClosed) return { type: "no_seats" };
   if (guest || !state) {
     if (!guest) return { type: "loading" };
@@ -171,6 +179,13 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className, 
       button = (
         <button type="button" onClick={onBuy} className={orange}>
           {buyLabel}
+        </button>
+      );
+      break;
+    case "payment_request":
+      button = (
+        <button type="button" onClick={onBuy} className={orange}>
+          {t(kind.label)}
         </button>
       );
       break;

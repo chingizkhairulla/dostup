@@ -50,3 +50,24 @@ export async function pushToSeller(creatorAccountId: string, localized: Localize
     return false
   }
 }
+
+export async function pushNewSellerMessage(buyerProfileId: string, threadId: string): Promise<boolean> {
+  const serviceKey = getServiceKey()
+  const localized: LocalizedPush = {
+    ru: { title: 'Новое сообщение', body: 'Продавец отправил вам сообщение' },
+    kk: { title: 'Жаңа хабарлама', body: 'Сатушы сізге хабарлама жіберді' },
+    en: { title: 'New message', body: 'Your seller sent you a message' },
+  }
+  try {
+    const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-push-notification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${serviceKey}`, apikey: serviceKey },
+      body: JSON.stringify({ userId: buyerProfileId, localized, data: { type: 'message', threadId } }),
+    })
+    if (!response.ok) console.error('buyer message push failed', response.status)
+    return response.ok
+  } catch (error) {
+    console.error('buyer message push failed', error)
+    return false
+  }
+}

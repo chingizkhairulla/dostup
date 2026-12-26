@@ -61,12 +61,11 @@ Deno.test('answered purchases are skipped', async () => {
   expectEqual(await run(withPurchases(confirmed, withoutReceipt)), [], 'reminders')
 })
 
-Deno.test('a rejected receipt stops reminders', async () => {
+Deno.test('generic purchase updates cannot reject or close an open payment request', async () => {
   const tables = withPurchases(waiting('p', 'ann', 'a', 2))
   tables.payment_submissions = [{ id: 's', purchase_id: 'p', verification_status: 'manual_review' }]
   const { status } = await manageProducts(tables, 'seller-a', { action: 'update_purchase', purchaseId: 'p', updates: { status: 'rejected' } })
-  expectEqual([status, tables.payment_submissions[0].verification_status], [200, 'rejected'], 'answer')
-  expectEqual(await run(tables), [], 'reminders')
+  expectEqual([status, tables.simple_purchases[0].status, tables.payment_submissions[0].verification_status], [400, 'pending', 'manual_review'], 'answer')
 })
 
 Deno.test('a receipt notifies the seller once and starts the countdown', async () => {

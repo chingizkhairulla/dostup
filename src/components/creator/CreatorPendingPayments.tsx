@@ -4,7 +4,7 @@ import BuyerName from "@/components/creator/BuyerName";
 import { buyerInitial } from "@/lib/nickname";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Clock, Loader2, X, Check, ChevronRight, ChevronDown, Download } from "lucide-react";
+import { Clock, Loader2, CircleHelp, Check, ChevronRight, ChevronDown, Download } from "lucide-react";
 import { formatPriceTenge } from "@/lib/catalog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { creatorCreds, invokeApi, fetchCreatorReceiptBlob } from "@/lib/sessionApi";
@@ -13,11 +13,17 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import MediaViewer from "@/components/media/MediaViewer";
 import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 
 export type CreatorPendingPurchase = {
   id: string;
   amount: number;
   status: string;
+  payment_issue?: boolean;
+  payment_problem_at?: string | null;
   created_at: string;
   product_id: string;
   user?: { id: string; name: string; phone: string; nickname?: string | null } | null;
@@ -83,6 +89,10 @@ export default function CreatorPendingPayments({
   const [receiptView, setReceiptView] = useState<{ url: string; kind: "image" | "pdf"; name: string } | null>(null);
   const [loadingReceipt, setLoadingReceipt] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(true);
+  const [problemPurchase, setProblemPurchase] = useState<CreatorPendingPurchase | null>(null);
+  const [problemReason, setProblemReason] = useState("");
+  const [problemText, setProblemText] = useState("");
+  const [sendingProblem, setSendingProblem] = useState(false);
 
   const displayedPurchases = useMemo(() => {
     if (!selectedProductId) return pendingPurchases;
@@ -140,23 +150,47 @@ export default function CreatorPendingPayments({
     onError: () => toast.error(language === "ru" ? "Ошибка при подтверждении" : "Растау қатесі"),
   });
 
-  const rejectPayment = useMutation({
-    mutationFn: async (purchaseId: string) => {
+  const problemReasons = [
+    ["money_missing", "paymentProblemMoneyMissing", "paymentProblemMoneyMissingText"],
+    ["amount_short", "paymentProblemAmountShort", "paymentProblemAmountShortText"],
+    ["no_receipt", "paymentProblemNoReceipt", "paymentProblemNoReceiptText"],
+    ["wrong_receipt", "paymentProblemWrongReceipt", "paymentProblemWrongReceiptText"],
+    ["other", "paymentProblemOther", "paymentProblemOtherText"],
+  ] as const;
+
+  const selectProblemReason = (reason: string) => {
+    setProblemReason(reason);
+    const row = problemReasons.find(([value]) => value === reason);
+    setProblemText(row ? t(row[2]) : "");
+  };
+
+  const sendProblem = async () => {
+    if (!problemPurchase || !problemText.trim()) return;
+    setSendingProblem(true);
+    try {
       await invokeApi("manage-products", {
-        action: "update_purchase",
+        action: "report_payment_issue",
         ...creatorCreds(),
-        purchaseId,
-        updates: { status: "rejected" },
+        purchaseId: problemPurchase.id,
+        message: problemText.trim(),
       });
-    },
-    onSuccess: () => {
       invalidate();
-      toast.success(language === "ru" ? "Запрос отклонён" : "Сұраныс қабылданбады");
-    },
-    onError: () => toast.error(language === "ru" ? "Ошибка при отклонении" : "Қабылдамау қатесі"),
-  });
+      setProblemPurchase(null);
+      setProblemReason("");
+      setProblemText("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("sendFailed"));
+    } finally {
+      setSendingProblem(false);
+    }
+  };
 
   const displayedCount = displayedPurchases.length + extraCount;
+  const receiptStatus = (purchase: CreatorPendingPurchase) => {
+    const submittedAt = purchase.latest_submission?.created_at;
+    return purchase.payment_problem_at && submittedAt && new Date(submittedAt) > new Date(purchase.payment_problem_at)
+      ? t("receiptNewAttachedStatus") : t("receiptAttachedStatus");
+  };
   if ((isLoading && extraCount === 0) || displayedCount === 0) return null;
 
   return (
@@ -217,11 +251,9 @@ export default function CreatorPendingPayments({
                       <span className="shrink-0 text-warning font-medium">{formatPriceTenge(Number(purchase.amount))}</span>
                       <span className="shrink-0">·</span>
                       {purchase.latest_submission?.id ? (
-                        <span className="shrink-0 text-xs text-muted-foreground">{t("viewReceipt")}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{receiptStatus(purchase)}</span>
                       ) : (
-                        <span className="text-xs text-destructive font-medium whitespace-nowrap">
-                          {language === "ru" ? "Чек ещё не прикреплён" : "Чек әлі тіркелмеген"}
-                        </span>
+                        <span className="text-xs text-destructive font-medium whitespace-nowrap">{t("receiptNotAttached")}</span>
                       )}
                     </p>
                   </div>
@@ -234,7 +266,7 @@ export default function CreatorPendingPayments({
             </Card>
           ))}
 
-          {mode === "actions" && displayedPurchases.map((purchase, index) => (
+      {mode === "actions" && displayedPurchases.map((purchase, index) => (
             <Card
               key={purchase.id}
               className="animate-fade-in border-warning/40 bg-warning/5"
@@ -270,34 +302,23 @@ export default function CreatorPendingPayments({
                           {loadingReceipt === purchase.latest_submission.id ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
                           ) : null}
-                          <span>{t("viewReceipt")}</span>
+                          <span>{receiptStatus(purchase)}</span>
                         </button>
                       ) : (
-                        <span className="text-xs text-destructive font-medium whitespace-nowrap">
-                          {language === "ru" ? "Чек ещё не прикреплён" : "Чек әлі тіркелмеген"}
-                        </span>
+                        <span className="text-xs text-destructive font-medium whitespace-nowrap">{t("receiptNotAttached")}</span>
                       )}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 w-8 p-0 min-h-0 border-border bg-background text-muted-foreground hover:bg-destructive hover:border-destructive hover:text-white transition-colors cursor-pointer"
-                      title={t("rejectPayment")}
-                      aria-label={t("rejectPayment")}
-                      onClick={() => {
-                        if (window.confirm(language === "ru" ? "Отклонить запрос на оплату?" : "Төлем сұранысын қабылдамайсыз ба?")) {
-                          rejectPayment.mutate(purchase.id);
-                        }
-                      }}
-                      disabled={confirmPayment.isPending || rejectPayment.isPending}
+                      size="sm" variant="outline"
+                      className="h-8 gap-1.5 border-border bg-background px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      title={t("paymentProblem")} aria-label={t("paymentProblem")}
+                      onClick={() => { setProblemPurchase(purchase); setProblemReason(""); setProblemText(""); }}
+                      disabled={confirmPayment.isPending}
                     >
-                      {rejectPayment.isPending && rejectPayment.variables === purchase.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <X className="w-3.5 h-3.5" />
-                      )}
+                      <CircleHelp className="h-4 w-4" />
+                      <span className="hidden sm:inline">{t("paymentProblem")}</span>
                     </Button>
                     <Button
                       size="sm"
@@ -306,7 +327,7 @@ export default function CreatorPendingPayments({
                       title={t("confirmPayment")}
                       aria-label={t("confirmPayment")}
                       onClick={() => confirmPayment.mutate(purchase.id)}
-                      disabled={confirmPayment.isPending || rejectPayment.isPending}
+                      disabled={confirmPayment.isPending}
                     >
                       {confirmPayment.isPending && confirmPayment.variables === purchase.id ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -323,6 +344,24 @@ export default function CreatorPendingPayments({
         </>
       )}
 
+      <Dialog open={Boolean(problemPurchase)} onOpenChange={(open) => !open && setProblemPurchase(null)}>
+        <DialogContent hideCloseButton className="max-w-md gap-4 rounded-2xl">
+          <DialogTitle>{t("paymentProblemTitle")}</DialogTitle>
+          <DialogDescription className="sr-only">{t("paymentProblemTitle")}</DialogDescription>
+          <RadioGroup value={problemReason} onValueChange={selectProblemReason} className="space-y-2">
+            {problemReasons.map(([value, label]) => (
+              <div key={value} className="flex items-center gap-2">
+                <RadioGroupItem value={value} id={`payment-problem-${value}`} />
+                <Label htmlFor={`payment-problem-${value}`} className="cursor-pointer text-sm">{t(label)}</Label>
+              </div>
+            ))}
+          </RadioGroup>
+          <Textarea value={problemText} onChange={(event) => setProblemText(event.target.value)} rows={4} />
+          <Button type="button" variant="cta" className="mx-auto min-w-32" disabled={!problemText.trim() || sendingProblem} onClick={() => void sendProblem()}>
+            {sendingProblem ? <Loader2 className="h-4 w-4 animate-spin" /> : t("waitlistSend")}
+          </Button>
+        </DialogContent>
+      </Dialog>
       <MediaViewer
         align="center"
         isReceipt

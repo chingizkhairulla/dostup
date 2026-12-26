@@ -1,7 +1,6 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { latestSubmissionForPurchase, recordVerificationEvent } from '../_shared/purchase.ts'
-import { buyerProductState, paymentDecision, TRIAL_PRODUCT_COLUMNS } from '../_shared/trial.ts'
 import { newBuyerText, pushToSeller } from '../_shared/sellerPush.ts'
 import { serve } from '../_shared/serve.ts'
 
@@ -79,14 +78,11 @@ serve(async (req) => {
 
     const { data: product, error: productError } = await supabase
       .from('products')
-      .select(TRIAL_PRODUCT_COLUMNS)
+      .select('id, title, creator_account_id')
       .eq('id', purchase.product_id)
       .maybeSingle()
     if (productError) return fail('product_status', 'PRODUCT_LOOKUP_FAILED', 'Не удалось проверить доступ к оплате.', 500)
     if (!product) return fail('product_status', 'PRODUCT_NOT_FOUND', 'Продукт недоступен.', 404)
-    const eligibility = paymentDecision(await buyerProductState(supabase, product, user.userId))
-    if (!eligibility.ok) return fail('product_status', eligibility.code.toUpperCase(), eligibility.error, 409)
-
     const fileSha = await sha256Hex(parsed.bytes)
     const fingerprint = `sha256:${fileSha}`
 
@@ -100,15 +96,26 @@ serve(async (req) => {
     const duplicate = (existingFp ?? []).some(
       (row) => row.purchase_id !== purchase.id && row.verification_status === 'confirmed',
     )
-    const reuseId = (existingFp ?? []).find((row) => row.purchase_id === purchase.id)?.id ?? null
+    const existingForPurchase = (existingFp ?? []).find((row) => row.purchase_id === purchase.id)
+    if (existingForPurchase) {
+      const submission = await latestSubmissionForPurchase(supabase, purchase.id)
+      return ok({
+        verification_status: existingForPurchase.verification_status,
+        purchase_status: purchase.status,
+        rejection_reason: null,
+        expected_amount: Number(purchase.amount),
+        detected_amount: null,
+        submission,
+      })
+    }
 
-    const submissionId = reuseId || crypto.randomUUID()
+    const submissionId = crypto.randomUUID()
     const ext = mime === 'application/pdf' ? 'pdf' : extFromMime(mime)
     const receiptPath = `${user.userId}/${purchase.id}/${submissionId}.${ext}`
 
     const upload = await supabase.storage.from('payment-receipts').upload(receiptPath, parsed.bytes, {
       contentType: mime,
-      upsert: true,
+      upsert: false,
     })
     if (upload.error) {
       console.error('receipt upload failed', upload.error)
@@ -144,33 +151,30 @@ serve(async (req) => {
       decided_by: duplicate ? 'system' : null,
     }
 
-    if (reuseId) {
-      const { error } = await supabase.from('payment_submissions').update(row).eq('id', reuseId)
-      if (error) {
-        console.error('submission update after upload failed', error)
-        return fail('db_update', 'DB_UPDATE_FAILED', dbMessage(error.message), 500)
-      }
-    } else {
-      const { error } = await supabase.from('payment_submissions').insert(row)
-      if (error) {
-        if (error.code === '23505') {
-          decision = 'rejected'
-          rejectionReason = 'duplicate_receipt'
-        } else {
-          console.error('submission insert after upload failed', error)
-          return fail('db_insert', 'DB_INSERT_FAILED', dbMessage(error.message), 500)
-        }
+    const { error: insertError } = await supabase.from('payment_submissions').insert(row)
+    if (insertError) {
+      await supabase.storage.from('payment-receipts').remove([receiptPath])
+      if (insertError.code === '23505') {
+        decision = 'rejected'
+        rejectionReason = 'duplicate_receipt'
+      } else if (insertError.code === 'P0001') {
+        return fail('purchase_status', 'PURCHASE_NOT_PENDING', 'Этот заказ уже нельзя подтвердить чеком.', 409)
+      } else {
+        console.error('submission insert failed', insertError)
+        return fail('db_insert', 'DB_INSERT_FAILED', dbMessage(insertError.message), 500)
       }
     }
 
-    await recordVerificationEvent(supabase, {
-      submissionId,
-      purchaseId: purchase.id,
-      actor: 'system',
-      decision,
-      checks: { auto_check: false, duplicate },
-      notes: rejectionReason,
-    })
+    if (insertError?.code !== '23505') {
+      await recordVerificationEvent(supabase, {
+        submissionId,
+        purchaseId: purchase.id,
+        actor: 'system',
+        decision,
+        checks: { auto_check: false, duplicate },
+        notes: rejectionReason,
+      })
+    }
 
     const needsReview = decision === 'manual_review'
     if (!needsReview || !purchase.seller_notified_at) {
@@ -185,6 +189,14 @@ serve(async (req) => {
 
       const sellerAccountId = (product as { creator_account_id?: string | null }).creator_account_id
       if (needsReview && sellerAccountId) await pushToSeller(sellerAccountId, newBuyerText(), purchase.id)
+    }
+
+    const { data: application } = await supabase.from('product_applications')
+      .select('id, status').eq('product_id', purchase.product_id)
+      .eq('buyer_profile_id', user.userId).maybeSingle()
+    if (application?.status === 'payment_issue' && needsReview) {
+      await supabase.from('product_applications').delete().eq('id', application.id)
+      if (product.creator_account_id) await pushToSeller(product.creator_account_id, newBuyerText(), purchase.id)
     }
 
     const submission = await latestSubmissionForPurchase(supabase, purchase.id)
