@@ -1,3 +1,4 @@
+import { checkSignals } from '../_shared/moderation.ts'
 import { getServiceKey } from '../_shared/keys.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { forgetLoginAttempt, startLoginAttempt } from '../_shared/loginAttempts.ts'
@@ -23,7 +24,8 @@ serve(async (req) => {
   )
 
   try {
-    const { password, creatorName } = await req.json()
+    const body = await req.json()
+    const { password, creatorName } = body
 
     if (!password || !creatorName) {
       return fail()
@@ -41,6 +43,8 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       getServiceKey()
     )
+
+    if (!(await checkSignals(supabase, req, body))) return fail()
 
     const trimmedName = creatorName.trim()
     const attempt = await startLoginAttempt(supabase, req, trimmedName.toLowerCase())
@@ -86,6 +90,7 @@ serve(async (req) => {
       const profiles = profile.auth_user_id
         ? publicProfiles(await listProfiles(supabase, profile.auth_user_id))
         : publicProfiles([profile])
+      await checkSignals(supabase, req, body, issued.session.token)
       return new Response(
         JSON.stringify({ success: true, ...issued.session, profiles }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -117,6 +122,7 @@ serve(async (req) => {
       )
     }
 
+    await checkSignals(supabase, req, body, sessionToken)
     return new Response(
       JSON.stringify({
         success: true,

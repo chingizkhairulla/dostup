@@ -14,7 +14,7 @@ import { sellerInitial } from "@/lib/productCover";
 import { ChevronLeft, ChevronRight, Play, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const ProductCard = ({ product }: { product: CatalogProduct }) => {
+const ProductCard = ({ product, onPreview }: { product: CatalogProduct; onPreview?: (id: string) => void }) => {
   const { t, language } = useLanguage();
   const sellerName = product.seller_display_name || t("author");
   const initial = sellerInitial(sellerName);
@@ -171,7 +171,11 @@ const ProductCard = ({ product }: { product: CatalogProduct }) => {
       <div className="flex min-w-0 flex-col px-4 pb-4 pt-3">
         <h3 className="line-clamp-2 w-full min-w-0 text-base font-semibold leading-snug text-foreground">
           <Link
-            to={productHref(product)}
+            to={onPreview ? `/p/${product.id}?moderatorPreview=1` : productHref(product)}
+            onClick={onPreview ? (event) => {
+              event.preventDefault();
+              onPreview(product.id);
+            } : undefined}
             className="rounded-md focus-ring after:absolute after:inset-0 after:content-['']"
           >
             {product.title}
@@ -199,7 +203,7 @@ const ProductCard = ({ product }: { product: CatalogProduct }) => {
             </span>
           )}
         </div>
-        {product.seller_handle ? (
+        {product.seller_handle && !onPreview ? (
           <Link
             to={`/s/${encodeURIComponent(product.seller_handle)}`}
             className="relative z-10 mt-2 flex min-w-0 items-center gap-2 self-start rounded-md focus-ring hover:underline"

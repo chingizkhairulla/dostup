@@ -138,8 +138,10 @@ serve(async (req) => {
 
     if (action === 'create') {
       const material = body.material && typeof body.material === 'object' ? body.material as Record<string, unknown> : null
-      if (!material?.product_id || typeof material.title !== 'string') return json({ error: 'Bad input' }, 400)
-      const title = material.title.trim()
+      if (!material?.product_id || (material.title != null && typeof material.title !== 'string')) {
+        return json({ error: 'Bad input' }, 400)
+      }
+      const title = typeof material.title === 'string' ? material.title.trim() : ''
       if (material.type === 'text' ? typeof material.content !== 'string' || !material.content.trim() : !title) {
         return json({ error: 'Bad input' }, 400)
       }

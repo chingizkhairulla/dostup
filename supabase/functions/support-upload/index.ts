@@ -1,7 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { presignPut } from '../_shared/s3.ts'
 import { presignChatVideo } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
-import { openSupportThread, resolveSupportUser } from '../_shared/supportThread.ts'
+import { openSupportThread, resolveSupportUser, type SupportUser } from '../_shared/supportThread.ts'
 import { serve } from '../_shared/serve.ts'
 
 // Multipart sibling of support-api: takes one file for a support thread and puts it in the
@@ -50,13 +51,26 @@ serve(async (req) => {
     const field = (key: string) => String((body ? body[key] : form!.get(key)) || '')
     const file = form ? form.get('file') as File | null : null
     const presignVideo = body?.action === 'presign_video'
+    const moderatorToken = field('moderatorToken')
+    let threadId = ''
+    let user: SupportUser | null = null
+    if (moderatorToken) {
+      const { data: session } = await supabase.from('moderator_sessions')
+        .select('id').eq('token', moderatorToken).gt('expires_at', new Date().toISOString()).maybeSingle()
+      if (!session) return json({ error: 'Unauthorized' }, 401)
+      const { data: thread } = await supabase.from('support_threads')
+        .select('id').eq('id', field('thread_id')).maybeSingle()
+      if (!thread) return json({ error: 'Thread not found' }, 404)
+      threadId = thread.id
+    } else {
+      user = await resolveSupportUser(supabase, {
+        creatorToken: field('creatorToken'),
+        creatorName: field('creatorName'),
+        sessionToken: field('sessionToken'),
+      })
+      if (!user) return json({ error: 'Unauthorized' }, 401)
+    }
 
-    const user = await resolveSupportUser(supabase, {
-      creatorToken: field('creatorToken'),
-      creatorName: field('creatorName'),
-      sessionToken: field('sessionToken'),
-    })
-    if (!user) return json({ error: 'Unauthorized' }, 401)
     if (!presignVideo) {
       if (!file) return json({ error: 'No file' }, 400)
       if (file.size > MAX_BYTES) return json({ error: 'File too large' }, 413)
@@ -65,10 +79,10 @@ serve(async (req) => {
     }
 
     // Same thread resolution as support-api, so the first file can open a thread.
-    const thread = await openSupportThread(supabase, user)
+    if (user) threadId = (await openSupportThread(supabase, user)).id
 
     if (presignVideo) {
-      const result = await presignChatVideo('support', thread.id, field('file_name'), field('file_type'), Number(body?.file_size) || 0)
+      const result = await presignChatVideo('support', threadId, field('file_name'), field('file_type'), Number(body?.file_size) || 0)
       if ('error' in result) return json({ error: result.error }, result.status)
       return json({ success: true, uploadUrl: result.uploadUrl, attachment: result.attachment })
     }
@@ -76,7 +90,20 @@ serve(async (req) => {
     const upload_file = file!
     const mime = upload_file.type || 'application/octet-stream'
     const ext = (upload_file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)
-    const path = `${thread.id}/${crypto.randomUUID()}${ext ? `.${ext}` : ''}`
+    const path = `${threadId}/${crypto.randomUUID()}${ext ? `.${ext}` : ''}`
+
+    if (moderatorToken) {
+      const signed = await presignPut(`chat/support/${path}`, 600)
+      if (!signed) return json({ error: 'Storage unavailable' }, 503)
+      const response = await fetch(signed.uploadUrl, {
+        method: 'PUT', body: upload_file, headers: { 'Content-Type': mime },
+      })
+      if (!response.ok) return json({ error: 'Upload failed' }, 502)
+      return json({
+        success: true,
+        attachment: { path: signed.storagePath, name: upload_file.name.slice(0, 200), size: upload_file.size, kind: kindOf(mime) },
+      })
+    }
 
     const upload = await supabase.storage
       .from('support-attachments')

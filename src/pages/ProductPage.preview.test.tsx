@@ -369,6 +369,6 @@ describe("product actions", () => {
     expect(screen.queryByRole("button", { name: "Пожаловаться" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Другие действия" }));
     fireEvent.click(screen.getByRole("button", { name: "Пожаловаться" }));
-    expect(screen.getByRole("dialog", { name: "Пожаловаться" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Пожаловаться на продукт" })).toBeInTheDocument();
   });
 });

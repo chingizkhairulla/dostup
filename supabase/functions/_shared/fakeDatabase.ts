@@ -69,10 +69,19 @@ function matches(row: Row, column: string, filter: string): boolean {
   return true
 }
 
+function callRpc(tables: Tables, name: string, args: Row): unknown {
+  if (name === 'check_moderation_signals') return true
+  if (name === 'post_support_message') {
+    tables.support_messages.push({ id: crypto.randomUUID(), thread_id: args.p_thread, sender: args.p_sender, text: args.p_text, attachments: args.p_files })
+  }
+  return null
+}
+
 async function answer(tables: Tables, req: Request): Promise<Response> {
   const url = new URL(req.url)
   if (url.pathname.startsWith('/storage/')) return Response.json({ Key: url.pathname })
   if (url.pathname === '/auth/v1/user') return Response.json(tables.auth_users[0])
+  if (url.pathname.includes('/rpc/')) return Response.json(callRpc(tables, url.pathname.split('/').pop()!, await req.json()))
   const table = url.pathname.split('/').pop() ?? ''
   const stored = tables[table] ??= []
   const filters = [...url.searchParams].filter(([column]) => !PARAMS.includes(column) && !column.includes('.'))

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ChatAttachment } from "@/lib/chatUpload";
+import { LanguageProvider } from "@/contexts/LanguageContext";
 import SupportChat from "./SupportChat";
 
 type ThreadProps = {
@@ -32,7 +33,7 @@ it("sends the session with every support request", async () => {
 
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <SupportChat userType="student" userRef="ann" displayName="Ann" />
+      <LanguageProvider><SupportChat userType="student" userRef="ann" displayName="Ann" /></LanguageProvider>
     </QueryClientProvider>,
   );
   expect(screen.getByText("чат")).toBeInTheDocument();
@@ -42,5 +43,6 @@ it("sends the session with every support request", async () => {
 
   const tokens = fetchMock.mock.calls.map(([, { body }]) =>
     body instanceof FormData ? body.get("sessionToken") : JSON.parse(String(body)).sessionToken);
-  expect(tokens).toEqual(["session", "session", "session"]);
+  // Opening, sending, reading the thread again after sending, and the file.
+  expect(tokens).toEqual(["session", "session", "session", "session"]);
 });
