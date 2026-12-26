@@ -326,7 +326,7 @@ export const englishTranslations = {
   marketplaceHeadline: "Buy. Learn. Sell.",
   footerCopyright: "© 2026 Dostup",
   footerTerms: "Terms of Use",
-  footerPrivacy: "Security Policy",
+  footerPrivacy: "Privacy Policy",
   footerContactEmail: "dostup.support@gmail.com",
   termsPageTitle: "Terms of Use",
   privacyPageTitle: "Privacy Policy",

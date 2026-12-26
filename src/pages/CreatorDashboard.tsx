@@ -343,7 +343,7 @@ const CreatorDashboard = () => {
       {/* Bottom Navigation - Mobile Only (stays mounted above Notifications & Settings to prevent blinking) */}
       {isMobile && !(isMessages && mobileChatOpen) && (
         <CreatorMobileNav
-          activeTab={activeTab}
+          activeTab={notificationsOpen ? "notifications" : activeTab}
           onTabChange={(tab) => {
             setNotificationsOpen(false);
             window.dispatchEvent(new Event("close-account-settings"));

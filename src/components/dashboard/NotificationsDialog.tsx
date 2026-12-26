@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -24,6 +24,7 @@ interface Props {
  */
 const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, label, fill = false }: Props) => {
   const { t } = useLanguage();
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -107,14 +108,58 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
     };
   }, [open]);
 
+  // iOS Safari/PWA still lets users rubber-band/drag the visual viewport when the keyboard is open,
+  // even with body position:fixed and CSS overscroll-behavior. Intercept touchmove on non-scrollable
+  // regions and at the top/bottom edges of the chat list so only real message scrolling moves.
+  useEffect(() => {
+    if (!open || !fill || typeof window === "undefined") return;
+    const root = rootRef.current;
+    if (!root) return;
+
+    let startY = 0;
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length === 1) {
+        startY = event.touches[0].clientY;
+      }
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (window.innerWidth >= 640 || event.touches.length !== 1) return;
+      const target = event.target as HTMLElement | null;
+      const scrollEl = target?.closest("[data-chat-scroll]") as HTMLElement | null;
+      if (!scrollEl || !root.contains(scrollEl)) {
+        event.preventDefault();
+        return;
+      }
+      const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
+      if (maxScroll <= 1) {
+        event.preventDefault();
+        return;
+      }
+      const deltaY = event.touches[0].clientY - startY;
+      const atTop = scrollEl.scrollTop <= 0 && deltaY > 0;
+      const atBottom = scrollEl.scrollTop >= maxScroll - 1 && deltaY < 0;
+      if (atTop || atBottom) {
+        event.preventDefault();
+      }
+    };
+
+    root.addEventListener("touchstart", onTouchStart, { passive: true });
+    root.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      root.removeEventListener("touchstart", onTouchStart);
+      root.removeEventListener("touchmove", onTouchMove);
+    };
+  }, [open, fill]);
+
   if (!open || typeof document === "undefined") return null;
 
   const hasMobileNav = Boolean(mobileNav);
 
   return createPortal(
     <div
+      ref={rootRef}
       className={cn(
-        "fixed inset-0 flex items-start justify-center overscroll-none sm:items-center sm:p-4 md:p-6",
+        "fixed inset-0 flex items-start justify-center overflow-hidden overscroll-none sm:items-center sm:p-4 md:p-6",
         hasMobileNav ? "z-[38] md:z-[45]" : "z-[45]",
       )}
     >

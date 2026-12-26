@@ -317,7 +317,7 @@ const ChatThread = ({
       }
     >
       {variant === "card" && title && <div className="px-4 py-3 border-b font-semibold">{title}</div>}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3">
+      <div ref={scrollRef} data-chat-scroll className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3">
         <div>
           {loading ? (
             <div className="flex justify-center pt-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>

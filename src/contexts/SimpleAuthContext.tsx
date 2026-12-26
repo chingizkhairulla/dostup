@@ -168,7 +168,12 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
     if (status !== "authenticated" || needsOnboarding || !sessionToken) return;
     let active = true;
     const activeProfileId = localStorage.getItem("profile_id") || "";
-    invokeApi<{ nickname?: string | null; bio?: string | null }>("manage-profile", {
+    invokeApi<{
+      nickname?: string | null;
+      bio?: string | null;
+      firstName?: string | null;
+      lastName?: string | null;
+    }>("manage-profile", {
       action: "get_handle",
       profileId: activeProfileId || undefined,
       token: sessionToken,
@@ -181,6 +186,16 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
           localStorage.setItem(`profile_bio_${activeProfileId}`, data.bio);
         } else if (activeProfileId && data.bio === null) {
           localStorage.setItem(`profile_bio_${activeProfileId}`, "");
+        }
+        if (activeProfileId && (data.firstName !== undefined || data.lastName !== undefined)) {
+          try {
+            localStorage.setItem(
+              `profile_buyer_name_${activeProfileId}`,
+              JSON.stringify({ firstName: data.firstName || "", lastName: data.lastName || "" }),
+            );
+          } catch {
+            // private mode
+          }
         }
       })
       .catch(() => undefined);
