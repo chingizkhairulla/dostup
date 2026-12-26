@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { useEffect } from "react";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
 import { StudentMovedLessons } from "@/components/schedule/LessonMovedNotice";
+import { useTimezone } from "@/contexts/TimezoneContext";
 
 interface RescheduleRequest {
   id: string;
@@ -42,6 +43,8 @@ interface TeacherNotificationsTabProps {
 
 const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: TeacherNotificationsTabProps) => {
   const { language } = useLanguage();
+  // Slots are stored in the platform time zone; people see them in their own.
+  const { convertSlotToUser: slotAt } = useTimezone();
   const queryClient = useQueryClient();
   const [rejectingRequestId, setRejectingRequestId] = useState<string | null>(null);
 
@@ -287,9 +290,9 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                         {language === "ru" ? "просит перенести" : "ауыстыруды сұрайды"}: <span className="font-medium text-foreground">{request.product_title}</span>
                       </p>
                       <div className="flex items-center gap-2 text-xs">
-                        <span className="font-medium text-orange-500">{request.old_time?.slice(0, 5)}</span>
+                        <span className="font-medium text-orange-500">{slotAt(request.old_date, request.old_time).time}</span>
                         <span className="text-muted-foreground">→</span>
-                        <span className="font-medium text-orange-500">{request.new_time?.slice(0, 5)}</span>
+                        <span className="font-medium text-orange-500">{slotAt(request.new_date, request.new_time).time}</span>
                       </div>
                       {((request.reasons && request.reasons.length > 0) || request.comment) && (
                         <div className="p-2 bg-muted/50 rounded text-xs">
@@ -349,8 +352,8 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                         {language === "ru" ? "записался на" : "жазылды"} {booking.schedule?.product?.title || booking.schedule?.title}
                       </p>
                       <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{booking.time_slot?.date && format(parseISO(booking.time_slot.date), "d MMM", { locale: ru })}</span>
-                        <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{booking.time_slot?.start_time?.slice(0, 5)}</span>
+                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{booking.time_slot?.date && format(parseISO(slotAt(booking.time_slot.date, booking.time_slot.start_time).date), "d MMM", { locale: ru })}</span>
+                        <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{booking.time_slot && slotAt(booking.time_slot.date, booking.time_slot.start_time).time}</span>
                       </div>
                     </div>
                   </div>
@@ -387,8 +390,8 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                         </div>
                       )}
                       <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{cancellation.slot_date && format(parseISO(cancellation.slot_date), "d MMM", { locale: ru })}</span>
-                        <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{cancellation.slot_time?.slice(0, 5)}</span>
+                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{cancellation.slot_date && format(parseISO(slotAt(cancellation.slot_date, cancellation.slot_time).date), "d MMM", { locale: ru })}</span>
+                        <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{slotAt(cancellation.slot_date, cancellation.slot_time).time}</span>
                       </div>
                     </div>
                   </div>
@@ -416,9 +419,9 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                       </div>
                       <p className="text-sm text-muted-foreground mt-1">{response.product_title}</p>
                       <div className="flex items-center gap-2 text-xs mt-1">
-                        <span className="font-medium text-orange-500">{response.old_time?.slice(0, 5)}</span>
+                        <span className="font-medium text-orange-500">{slotAt(response.old_date, response.old_time).time}</span>
                         <span className="text-muted-foreground">→</span>
-                        <span className="font-medium text-orange-500">{response.new_time?.slice(0, 5)}</span>
+                        <span className="font-medium text-orange-500">{slotAt(response.new_date, response.new_time).time}</span>
                       </div>
                       {response.response_comment && (
                         <div className="mt-2 p-2 bg-muted/50 rounded">

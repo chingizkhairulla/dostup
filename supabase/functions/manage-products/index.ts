@@ -1,5 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
-import { hasAllowedProductLinks } from '../_shared/links.ts'
+import { groupLink, hasAllowedProductLinks } from '../_shared/links.ts'
 import {
   CHECKOUT_COLUMNS,
   CREATOR_PRODUCT_COLUMNS,
@@ -13,7 +13,7 @@ import {
 import { latestSubmissionsForPurchases, recordVerificationEvent } from '../_shared/purchase.ts'
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
-import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
+import { notify, payDeadline, releaseSeats, sendSellerMessage, TRIAL_PRODUCT_COLUMNS } from '../_shared/trial.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
 import { serve } from '../_shared/serve.ts'
 
@@ -78,6 +78,8 @@ serve(async (req) => {
         return json({ error: 'Missing category' }, 400)
       }
       if (!hasAllowedProductLinks(product)) return json({ error: 'Invalid link' }, 400)
+      const joinLink = groupLink(product.telegram_link)
+      if (!joinLink.ok) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase
         .from('products')
         .insert({
@@ -86,7 +88,7 @@ serve(async (req) => {
           description: product.description || null,
           price: product.price || 0,
           kaspi_link: product.kaspi_link || null,
-          telegram_link: product.telegram_link || null,
+          telegram_link: joinLink.link,
           has_schedule: product.has_schedule || false,
           is_active: product.is_active ?? true,
           // New products are always private; publishing is a separate, explicit step.
@@ -134,7 +136,9 @@ serve(async (req) => {
       if (!id || !input) return json({ error: 'Bad input' }, 400)
       const updates = Object.fromEntries(Object.entries(input).filter(([field]) => EDITABLE_FIELDS.has(field)))
       if (!Object.keys(updates).length) return json({ error: 'Bad input' }, 400)
-      if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
+      const joinLink = groupLink(updates.telegram_link)
+      if (!hasAllowedProductLinks(updates) || !joinLink.ok) return json({ error: 'Invalid link' }, 400)
+      if ('telegram_link' in updates) updates.telegram_link = joinLink.link
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
       const expectedPrice = input.previousPrice
       const expectedUpdatedAt = input.previousUpdatedAt
@@ -230,15 +234,16 @@ serve(async (req) => {
         .maybeSingle()
       if (!app) return json({ error: 'Not found' }, 404)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, app.product_id))) return forbidden()
-      const { data: product } = await supabase.from('products').select('id, title').eq('id', app.product_id).maybeSingle()
+      const { data: product } = await supabase.from('products').select(TRIAL_PRODUCT_COLUMNS).eq('id', app.product_id).maybeSingle()
       const title = product?.title ?? ''
       const now = new Date().toISOString()
 
       if (decision === 'allow') {
-        // Personal permission for this one buyer; a seat is taken only once they pay.
+        // Personal permission for this one buyer; a seat is taken only once they pay. With the
+        // automatic closing on, it lasts as long as the seller chose.
         await supabase
           .from('product_applications')
-          .update({ status: 'allowed', decided_at: now, pay_until: null })
+          .update({ status: 'allowed', decided_at: now, pay_until: product ? payDeadline(product) : null })
           .eq('id', app.id)
         await notify(supabase, { buyerProfileId: app.buyer_profile_id }, {
           productId: app.product_id,
@@ -308,6 +313,16 @@ serve(async (req) => {
       if (!Object.keys(updates).length) return json({ ok: true })
       const { error } = await supabase.from('products').update(updates).eq('id', id)
       if (error) return json({ error: error.message }, 500)
+      // Everyone whose payment is open follows the new choice: closed after the chosen number of
+      // days counted from now, or, once it is switched off, only by the seller.
+      const { data: saved } = await supabase.from('products').select(TRIAL_PRODUCT_COLUMNS).eq('id', id).maybeSingle()
+      if (saved) {
+        await supabase
+          .from('product_applications')
+          .update({ pay_until: payDeadline(saved) })
+          .eq('product_id', id)
+          .eq('status', 'allowed')
+      }
       // Switching it on may open payment right away if seats are already free.
       if (updates.waitlist_auto_open === true) await releaseSeats(supabase, id)
       return json({ ok: true })

@@ -9,7 +9,8 @@ import {
   forbidden,
 } from '../_shared/session.ts'
 import { canManageSchedule, manageableScheduleIds, pickFields } from '../_shared/scheduleAccess.ts'
-import { buyerScheduleScope, buyerUsableScheduleIds } from '../_shared/subscription.ts'
+import { buyerAccessibleProductIds, buyerUsableScheduleIds } from '../_shared/subscription.ts'
+import { toInstant } from '../_shared/lessonMove.ts'
 import { serve } from '../_shared/serve.ts'
 
 type Supabase = ReturnType<typeof serviceClient>
@@ -102,7 +103,7 @@ serve(async (req) => {
       if (!key) return forbidden()
       const start = String(body.start || '')
       const end = String(body.end || '')
-      if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end) || end <= start) {
+      if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end) || end === start) {
         return json({ error: 'Bad input' }, 400)
       }
       const { error } = await supabase
@@ -247,6 +248,11 @@ serve(async (req) => {
       const scheduleId = String(slots[0].schedule_id || body.scheduleId || '')
       if (slots.some((s: any) => s.schedule_id && s.schedule_id !== scheduleId)) return json({ error: 'Bad input' }, 400)
       if (!(await canManageSchedule(supabase, caller, scheduleId))) return forbidden()
+      // A slot that has already started can't be added, whatever time zone the seller's screen is in.
+      const nowMin = Math.floor(Date.now() / 60000)
+      if (slots.some((s: any) => toInstant(String(s.date), String(s.start_time)) < nowMin)) {
+        return json({ error: 'slot_in_past' }, 400)
+      }
 
       // Deduplicate: avoid creating slots that already exist for this schedule on the same date and start_time
       const dates = Array.from(new Set(slots.map((s: any) => String(s.date))))
@@ -380,57 +386,46 @@ serve(async (req) => {
       if (caller.kind !== 'user') return forbidden()
       const productIds = Array.isArray(body.productIds) ? body.productIds.filter((x: unknown) => typeof x === 'string') : []
       if (!productIds.length) return json({ schedules: [] })
-      const scope = await buyerScheduleScope(supabase, caller.userId)
-      const filtered = productIds.filter((id: string) => scope.productIds.includes(id))
+      const accessible = await buyerAccessibleProductIds(supabase, caller.userId)
+      const filtered = productIds.filter((id: string) => accessible.includes(id))
       if (!filtered.length) return json({ schedules: [] })
-      const { data: purchases } = await supabase
-        .from('simple_purchases')
-        .select('product_id, assigned_teacher_id, can_choose_teacher')
-        .eq('buyer_profile_id', caller.userId)
-        .eq('status', 'completed')
-        .in('product_id', filtered)
-      const { data, error } = await supabase.from('schedules').select('*').in('product_id', filtered)
-      if (error) return json({ error: error.message }, 500)
-      // The seller's single author schedule may live under another of their products.
       type ProductOwner = { id: string; creator_account_id: string | null }
       type Schedule = { id: string; product_id: string; teacher_id: string | null }
-      const { data: products } = await supabase.from('products').select('id, creator_account_id').in('id', filtered)
-      const purchasedProducts = (products ?? []) as ProductOwner[]
-      const creatorIds = [...new Set(purchasedProducts.flatMap((p) => p.creator_account_id ? [p.creator_account_id] : []))]
-      let shared: Schedule[] = []
-      let sellerProducts: ProductOwner[] = []
-      const sellers = new Map<string, string>()
-      if (creatorIds.length) {
-        const [{ data: related }, { data: accounts }] = await Promise.all([
-          supabase.from('products').select('id, creator_account_id').in('creator_account_id', creatorIds),
-          supabase.from('creator_accounts').select('id, display_name, login, profiles(display_name)').in('id', creatorIds),
-        ])
-        sellerProducts = (related ?? []) as ProductOwner[]
-        for (const account of accounts ?? []) {
-          const profile = Array.isArray(account.profiles) ? account.profiles[0] : account.profiles
-          sellers.set(account.id, profile?.display_name || account.display_name || account.login)
-        }
-        const otherIds = sellerProducts.map((p) => p.id).filter((id) => !filtered.includes(id))
-        if (otherIds.length) {
-          const { data: extra } = await supabase.from('schedules').select('*').in('product_id', otherIds).is('teacher_id', null)
-          shared = extra ?? []
-        }
-      }
+      const [{ data: purchases }, { data, error }, { data: products }] = await Promise.all([
+        supabase
+          .from('simple_purchases')
+          .select('product_id, assigned_teacher_id, can_choose_teacher')
+          .eq('buyer_profile_id', caller.userId)
+          .eq('status', 'completed')
+          .in('product_id', filtered),
+        supabase.from('schedules').select('*').in('product_id', filtered),
+        supabase.from('products').select('id, creator_account_id').in('id', filtered),
+      ])
+      if (error) return json({ error: error.message }, 500)
       const owned = (data ?? []) as Schedule[]
-      const productsWithAuthorSchedule = new Set(owned.filter((s) => !s.teacher_id).map((s) => s.product_id))
-      const ownerByProduct = new Map([...purchasedProducts, ...sellerProducts].map((p) => [p.id, p.creator_account_id]))
+      const ownerByProduct = new Map(((products ?? []) as ProductOwner[]).map((p) => [p.id, p.creator_account_id]))
+      const creatorIds = [...new Set([...ownerByProduct.values()].filter((id): id is string => Boolean(id)))]
       const teacherIds = [...new Set(owned.flatMap((s) => s.teacher_id ? [s.teacher_id] : []))]
-      const { data: teachers } = teacherIds.length
-        ? await supabase.from('simple_users').select('id, name').in('id', teacherIds)
-        : { data: [] as { id: string; name: string }[] }
+      const [{ data: accounts }, { data: teachers }] = await Promise.all([
+        creatorIds.length
+          ? supabase.from('creator_accounts').select('id, display_name, login, profiles(display_name)').in('id', creatorIds)
+          : { data: [] },
+        teacherIds.length
+          ? supabase.from('simple_users').select('id, name').in('id', teacherIds)
+          : { data: [] as { id: string; name: string }[] },
+      ])
+      const sellers = new Map<string, string>()
+      for (const account of accounts ?? []) {
+        const profile = Array.isArray(account.profiles) ? account.profiles[0] : account.profiles
+        sellers.set(account.id, profile?.display_name || account.display_name || account.login)
+      }
       const teacherName = new Map((teachers ?? []).map((teacher) => [teacher.id, teacher.name]))
-      const schedules = [...owned, ...shared].map((schedule) => {
+      const schedules = owned.map((schedule) => {
         const creator = ownerByProduct.get(schedule.product_id)
-        const accessible_product_ids = purchasedProducts.filter((p) => p.id === schedule.product_id ||
-          (!schedule.teacher_id && !!creator && p.creator_account_id === creator && !productsWithAuthorSchedule.has(p.id)))
-          .map((p) => p.id)
         return {
-          ...schedule, accessible_product_ids,
+          ...schedule,
+          // Read by clients from before each product got its own schedule.
+          accessible_product_ids: [schedule.product_id],
           seller_name: creator ? sellers.get(creator) ?? null : null,
           teacher_name: schedule.teacher_id ? teacherName.get(schedule.teacher_id) ?? null : null,
         }

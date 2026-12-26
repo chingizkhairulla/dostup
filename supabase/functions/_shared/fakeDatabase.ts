@@ -61,6 +61,7 @@ function matches(row: Row, column: string, filter: string): boolean {
   if (filter.startsWith('eq.')) return String(value) === filter.slice(3)
   if (filter.startsWith('ilike.')) return String(value).toLowerCase() === filter.slice(6).toLowerCase()
   if (filter === 'is.null') return value === null
+  if (filter.startsWith('gt.')) return value !== null && String(value) > filter.slice(3)
   if (filter.startsWith('lte.')) return value !== null && String(value) <= filter.slice(4)
   if (filter.startsWith('lt.')) return value !== null && Number(value) < Number(filter.slice(3))
   if (filter.startsWith('in.(')) {

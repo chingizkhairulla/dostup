@@ -8,6 +8,7 @@ import {
   playPaymentSound,
 } from "@/hooks/useNotificationPermission";
 import { setAppBadge } from "@/lib/appBadge";
+import { slotInMyTimezone } from "@/lib/timezones";
 
 export const useRealtimeStudentNotifications = (
   userId: string | undefined,
@@ -153,8 +154,8 @@ export const useRealtimeStudentNotifications = (
             ? (language === "ru" ? "Учитель" : "Мұғалім")
             : (language === "ru" ? "Автор" : "Автор");
           let description = language === "ru"
-            ? `${cancellerText} отменил вашу запись на "${cancellation.product_title}" на ${cancellation.slot_date} в ${cancellation.slot_time?.slice(0, 5)}`
-            : `${cancellerText} сіздің "${cancellation.product_title}" сабағына ${cancellation.slot_date} күні ${cancellation.slot_time?.slice(0, 5)} жазбаңызды болдырмады`;
+            ? `${cancellerText} отменил вашу запись на "${cancellation.product_title}" на ${slotInMyTimezone(cancellation.slot_date, cancellation.slot_time).date} в ${slotInMyTimezone(cancellation.slot_date, cancellation.slot_time).time}`
+            : `${cancellerText} сіздің "${cancellation.product_title}" сабағына ${slotInMyTimezone(cancellation.slot_date, cancellation.slot_time).date} күні ${slotInMyTimezone(cancellation.slot_date, cancellation.slot_time).time} жазбаңызды болдырмады`;
           
           if (reasonText) {
             description += language === "ru" ? `. Причина: ${reasonText}` : `. Себебі: ${reasonText}`;
@@ -234,8 +235,8 @@ export const useRealtimeStudentNotifications = (
 
           const title = language === "ru" ? "Урок перенесён" : "Сабақ ауыстырылды";
           let description = language === "ru"
-            ? `Урок "${reschedule.product_title}" перенесён с ${reschedule.old_date} ${reschedule.old_time?.slice(0, 5)} на ${reschedule.new_date} ${reschedule.new_time?.slice(0, 5)}`
-            : `"${reschedule.product_title}" сабағы ${reschedule.old_date} ${reschedule.old_time?.slice(0, 5)} күнінен ${reschedule.new_date} ${reschedule.new_time?.slice(0, 5)} күніне ауыстырылды`;
+            ? `Урок "${reschedule.product_title}" перенесён с ${slotInMyTimezone(reschedule.old_date, reschedule.old_time).date} ${slotInMyTimezone(reschedule.old_date, reschedule.old_time).time} на ${slotInMyTimezone(reschedule.new_date, reschedule.new_time).date} ${slotInMyTimezone(reschedule.new_date, reschedule.new_time).time}`
+            : `"${reschedule.product_title}" сабағы ${slotInMyTimezone(reschedule.old_date, reschedule.old_time).date} ${slotInMyTimezone(reschedule.old_date, reschedule.old_time).time} күнінен ${slotInMyTimezone(reschedule.new_date, reschedule.new_time).date} ${slotInMyTimezone(reschedule.new_date, reschedule.new_time).time} күніне ауыстырылды`;
           
           if (reasonText) {
             description += language === "ru" ? `. Причина: ${reasonText}` : `. Себебі: ${reasonText}`;
@@ -268,8 +269,8 @@ export const useRealtimeStudentNotifications = (
 
           const title = language === "ru" ? "Запрос на перенос от преподавателя" : "Мұғалімнен ауыстыру сұранысы";
           const description = language === "ru"
-            ? `Преподаватель просит перенести "${newRequest.product_title}" на ${newRequest.new_date} ${newRequest.new_time?.slice(0, 5)}`
-            : `Мұғалім "${newRequest.product_title}" сабағын ${newRequest.new_date} ${newRequest.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`;
+            ? `Преподаватель просит перенести "${newRequest.product_title}" на ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).date} ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).time}`
+            : `Мұғалім "${newRequest.product_title}" сабағын ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).date} ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).time} уақытына ауыстыруды сұрайды`;
 
           toast.info(title, { description, duration: 10000 });
 
@@ -312,8 +313,8 @@ export const useRealtimeStudentNotifications = (
           
           let description = isApproved
             ? (language === "ru"
-              ? `Урок "${request.product_title}" перенесён на ${request.new_date} ${request.new_time?.slice(0, 5)}`
-              : `"${request.product_title}" сабағы ${request.new_date} ${request.new_time?.slice(0, 5)} күніне ауыстырылды`)
+              ? `Урок "${request.product_title}" перенесён на ${slotInMyTimezone(request.new_date, request.new_time).date} ${slotInMyTimezone(request.new_date, request.new_time).time}`
+              : `"${request.product_title}" сабағы ${slotInMyTimezone(request.new_date, request.new_time).date} ${slotInMyTimezone(request.new_date, request.new_time).time} күніне ауыстырылды`)
             : (language === "ru"
               ? `Запрос на перенос "${request.product_title}" отклонён`
               : `"${request.product_title}" ауыстыру сұранысы қабылданбады`);
