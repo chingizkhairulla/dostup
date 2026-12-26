@@ -149,7 +149,7 @@ export function ReportProductDialog({
                 <input
                   type="radio"
                   name={`${commentId}-reason`}
-                  className="h-4 w-4 shrink-0 accent-primary"
+                  className="h-4 w-4 shrink-0 appearance-none rounded-full border border-input bg-background checked:border-[5px] checked:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   checked={reason === text}
                   onChange={() => setReason(text)}
                 />
