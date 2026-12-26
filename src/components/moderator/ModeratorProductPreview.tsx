@@ -12,7 +12,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import LoadingCircle from "@/components/ui/loading-circle";
+import { ArrowLeft } from "lucide-react";
 import { parseMarkdownToHtml } from "@/components/ui/RichTextEditor";
 
 function safeContent(value: string) {
@@ -84,8 +85,8 @@ export default function ModeratorProductPreview(
         </DialogHeader>
         {storefront.error && <p role="alert" className="text-destructive">{storefront.error.message}</p>}
         {!productId ? (
-          <div className="min-h-0 overflow-y-auto [overflow-wrap:anywhere]">
-            {storefront.isLoading && <Loader2 className="animate-spin" />}
+          <div className="min-h-0 flex-1 overflow-y-auto [overflow-wrap:anywhere]">
+            {storefront.isLoading && <LoadingCircle />}
             {seller && <StorefrontContent seller={seller} onPreview={selectProduct} />}
           </div>
         ) : (
@@ -129,7 +130,7 @@ export default function ModeratorProductPreview(
               )
               : (
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-                  {content.isLoading && <Loader2 className="animate-spin" />}
+                  {content.isLoading && <LoadingCircle />}
                   {content.error && (
                     <p role="alert" className="text-destructive">
                       {content.error.message}

@@ -23,8 +23,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Loader2, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { toast } from "sonner";
+import LoadingCircle from "@/components/ui/loading-circle";
+import UnsavedCloseButton from "@/components/ui/unsaved-close-button";
 import ModerationCountdown from "./ModerationCountdown";
 import ModeratorProductPreview from "./ModeratorProductPreview";
 export default function ModeratorReportsPanel({
@@ -49,7 +51,6 @@ export default function ModeratorReportsPanel({
   const time = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const [filter, setFilter] = useState("pending");
   const [search, setSearch] = useState("");
-  const [discardArmed, setDiscardArmed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [correction, setCorrection] = useState<ProductReport | null>(null);
   const [text, setText] = useState("");
@@ -148,7 +149,7 @@ export default function ModeratorReportsPanel({
         </div>
       )}
       {failed && !reports.length ? null : loading && !reports.length
-        ? <Loader2 className="animate-spin" />
+        ? <LoadingCircle />
         : !visible.length
         ? (
           <p className="py-12 text-center text-muted-foreground">
@@ -209,7 +210,6 @@ export default function ModeratorReportsPanel({
                       {r.status === "pending" && (
                         <Button variant="toggle" disabled={busy === r.id} onClick={() => {
                           setText("");
-                          setDiscardArmed(false);
                           setCorrection(r);
                         }}>
                           {tr("Запросить исправление", "Request correction", "Түзетуді сұрау")}
@@ -229,18 +229,18 @@ export default function ModeratorReportsPanel({
       <Dialog
         open={!!correction}
         onOpenChange={(open) => {
-          if (open || busy) return;
-          if (discardArmed) setCorrection(null);
-          else setDiscardArmed(true);
+          if (!open && !busy) setCorrection(null);
         }}
       >
         <DialogContent
-          className="max-h-[90dvh] overflow-y-auto rounded-xl"
+          hideCloseButton
+          className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl sm:rounded-2xl"
           onInteractOutside={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => event.preventDefault()}
         >
-          <DialogHeader>
-            <DialogTitle>{tr("Запросить исправление (72 часа)", "Request correction (72 hours)", "Түзетуді сұрау (72 сағат)")}</DialogTitle>
+          <UnsavedCloseButton disabled={!!busy} />
+          <DialogHeader className="px-6 text-center sm:text-center">
+            <DialogTitle className="leading-snug">{tr("Запросить исправление (72 часа)", "Request correction (72 hours)", "Түзетуді сұрау (72 сағат)")}</DialogTitle>
             <DialogDescription>
               {tr(
                 "Опишите, что продавцу нужно исправить.",
@@ -249,11 +249,6 @@ export default function ModeratorReportsPanel({
               )}
             </DialogDescription>
           </DialogHeader>
-          {discardArmed && (
-            <p role="status" className="text-sm text-amber-700">
-              {tr("Изменения не сохранятся", "Changes will be lost", "Өзгерістер сақталмайды")}
-            </p>
-          )}
           <form
             className="space-y-4"
             onSubmit={(e) => {
@@ -267,10 +262,12 @@ export default function ModeratorReportsPanel({
               maxLength={4000}
               rows={7}
               value={text}
-              onChange={(e) => { setDiscardArmed(false); setText(e.target.value); }}
+              onChange={(e) => setText(e.target.value)}
               placeholder={tr("Что нужно исправить?", "What needs fixing?", "Нені түзету керек?")}
             />
-            <Button disabled={!!busy || !text.trim()}>{tr("Отправить запрос", "Send request", "Сұрауды жіберу")}</Button>
+            <div className="flex justify-center">
+              <Button disabled={!!busy || !text.trim()}>{tr("Отправить запрос", "Send request", "Сұрауды жіберу")}</Button>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
