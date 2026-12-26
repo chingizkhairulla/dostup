@@ -116,6 +116,17 @@ export function clearAppSession() {
   localStorage.removeItem(AUTH_EMAIL_KEY);
 }
 
+export async function endServerSession() {
+  const token = localStorage.getItem("creator_token") || "";
+  if (token) await supabase.functions.invoke("validate-creator-session", { body: { action: "logout", token } });
+}
+
+export async function endModeratorSession() {
+  const moderatorToken = localStorage.getItem("moderator_token") || "";
+  if (!moderatorToken) return;
+  await supabase.functions.invoke("validate-creator-session", { body: { action: "logout", moderatorToken } });
+}
+
 export function rememberAuthEmail(email: string) {
   const normalized = email.trim().toLowerCase();
   if (!normalized) return;
@@ -270,7 +281,7 @@ export function peekAuthNext() {
  * straight away instead of the role picker.
  */
 export function isPurchaseIntentPath(path: string | null | undefined) {
-  return typeof path === "string" && /^\/(checkout|p|product)\/[^/]+/.test(path);
+  return typeof path === "string" && /^\/(checkout|p|product|contact)\/[^/]+/.test(path);
 }
 
 export function consumeAuthNext() {
@@ -437,12 +448,14 @@ export async function exchangeCreatorAccessToken(
   if (isModerator) {
     clearAppSession();
     try {
-      const { data: modToken } = await supabase.rpc("claim_moderator_session");
-      if (modToken && typeof modToken === "string") {
-        localStorage.setItem("moderator_token", modToken);
+      const { data } = await supabase.functions.invoke("exchange-auth-session", {
+        body: { access_token: accessToken },
+      });
+      if (typeof data?.moderatorToken === "string") {
+        localStorage.setItem("moderator_token", data.moderatorToken);
       }
     } catch (e) {
-      console.error("claim_moderator_session error:", e);
+      console.error("moderator session error:", e);
     }
     return { error: null, session: null, path: "/moderator" };
   }

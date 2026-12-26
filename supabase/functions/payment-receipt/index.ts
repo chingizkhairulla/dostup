@@ -1,7 +1,8 @@
 import { corsHeaders, json, optionsResponse } from '../_shared/http.ts'
 import { resolveCreator, serviceClient, unauthorized, forbidden, creatorOwnsProduct } from '../_shared/session.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -30,7 +31,9 @@ Deno.serve(async (req) => {
       .eq('id', submission.purchase_id)
       .maybeSingle()
     if (!purchase) return json({ error: 'Not found' }, 404)
-    if (!(await creatorOwnsProduct(supabase, creator.accountId, purchase.product_id))) return forbidden()
+    if (!(await creatorOwnsProduct(supabase, creator.accountId, purchase.product_id, { includeArchived: true }))) {
+      return forbidden()
+    }
 
     const { data, error } = await supabase.storage
       .from('payment-receipts')

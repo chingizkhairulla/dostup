@@ -3,6 +3,7 @@ import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { orderMaterials, type MaterialSortMode } from "@/lib/materialOrder";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCreatorProducts } from "@/hooks/useProducts";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -142,10 +143,7 @@ const CreatorMaterialsTab = ({ creatorName, onGoToProducts }: Props) => {
   if (products.length === 0) {
     return (
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Library className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold">{language === "kk" ? "Материалдар" : "Материалы"}</h2>
-        </div>
+        <SectionHeader title={language === "kk" ? "Материалдар" : "Материалы"} />
         <NoProductsEmptyState section="materials" onGoToProducts={onGoToProducts} />
       </div>
     );
@@ -160,9 +158,7 @@ const CreatorMaterialsTab = ({ creatorName, onGoToProducts }: Props) => {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-foreground">
-        {language === "kk" ? "Материалдар" : "Материалы"}
-      </h2>
+      <SectionHeader title={language === "kk" ? "Материалдар" : "Материалы"} />
       <div className="flex items-center justify-between gap-2">
         <ProductSwitcher
           products={products.map((p) => ({ id: p.id, title: p.title }))}

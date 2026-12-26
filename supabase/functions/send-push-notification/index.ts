@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getServiceKey, isServiceRequest } from "../_shared/keys.ts";
+import { parseLocalizedPush, toLanguage } from "../_shared/pushText.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -212,7 +213,9 @@ serve(async (req) => {
       );
     }
 
-    const { userId, title, body, data, targetRole } = await req.json();
+    const { userId, creatorAccountId, data, targetRole, ...payload } = await req.json();
+    const localized = parseLocalizedPush(payload.localized);
+    const { title, body } = localized?.ru ?? payload;
 
     if (!title || !body) {
       return new Response(
@@ -221,8 +224,23 @@ serve(async (req) => {
       );
     }
 
-    // For creators, userId may be null — use targetRole to identify
-    const identifier = userId || `role:${targetRole || 'unknown'}`;
+    // A seller is addressed by account, so only their own devices get it. A push to "creator"
+    // with no account reached every seller, so it is not sent at all.
+    if (targetRole === "creator" && !creatorAccountId) {
+      console.warn("Creator push without creatorAccountId skipped");
+      return new Response(
+        JSON.stringify({ message: "No seller account given", sent: 0 }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    if (!userId && !creatorAccountId && targetRole !== "moderator") {
+      return new Response(
+        JSON.stringify({ error: "Missing userId or creatorAccountId" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const identifier = creatorAccountId ? `creator:${creatorAccountId}` : userId || `role:${targetRole || 'unknown'}`;
 
     // Check for duplicate notifications
     const dedupKey = getNotificationKey(identifier, title, data);
@@ -242,17 +260,16 @@ serve(async (req) => {
 
     let query = supabase
       .from("push_tokens")
-      .select("id, fcm_token, user_role");
+      .select("*");
 
-    if (userId) {
+    if (creatorAccountId) {
+      query = query.eq("creator_account_id", creatorAccountId).eq("user_role", "creator");
+    } else if (userId) {
       query = query.eq("user_id", userId);
+      if (targetRole) query = query.eq("user_role", targetRole);
     } else {
-      // Creator tokens have user_id = NULL
-      query = query.is("user_id", null);
-    }
-    
-    if (targetRole) {
-      query = query.eq("user_role", targetRole);
+      // Moderators share one inbox: every moderator device gets it.
+      query = query.is("user_id", null).eq("user_role", "moderator");
     }
 
     const { data: tokens, error: tokensError } = await query;
@@ -277,10 +294,11 @@ serve(async (req) => {
 
     const results = await Promise.all(
       tokens.map(async (tokenRecord) => {
+        const text = localized?.[toLanguage(tokenRecord.language)] ?? { title, body };
         const result = await sendFCMNotification(
           tokenRecord.fcm_token,
-          title,
-          body,
+          text.title,
+          text.body,
           data
         );
 

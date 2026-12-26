@@ -43,21 +43,27 @@ export const initializeFirebaseMessaging = async (): Promise<Messaging | null> =
   }
 };
 
+const STORED_TOKEN_KEY = "fcm_token";
+
+type PushRole = "creator" | "student" | "teacher" | "moderator";
+
+/** Whether this browser can show web push at all (iPhone: only from the Home Screen app). */
+export const pushSupported = (): boolean =>
+  typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+
 /**
- * Get FCM token for push notifications
+ * Get FCM token for push notifications. Asks for permission only when `ask` is set: browsers
+ * (iPhone always, Chrome often) ignore a permission request that does not come from a tap.
  */
-export const getFCMToken = async (): Promise<string | null> => {
+export const getFCMToken = async (ask = false): Promise<string | null> => {
   try {
-    // First check if notification permission is granted
+    if (!pushSupported()) return null;
     if (Notification.permission !== "granted") {
+      if (!ask || Notification.permission === "denied") return null;
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        console.log("Notification permission denied");
-        return null;
-      }
+      if (permission !== "granted") return null;
     }
 
-    // Initialize messaging if not already done
     if (!messaging) {
       messaging = await initializeFirebaseMessaging();
       if (!messaging) return null;
@@ -66,73 +72,61 @@ export const getFCMToken = async (): Promise<string | null> => {
     // Register service worker at separate scope to avoid conflict with PWA SW
     const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js", {
       scope: "/firebase-cloud-messaging-push-scope",
-      updateViaCache: 'none'
+      updateViaCache: "none",
     });
 
-    // Get FCM token
     const token = await getToken(messaging, {
       vapidKey: VAPID_KEY,
-      serviceWorkerRegistration: registration
+      serviceWorkerRegistration: registration,
     });
-
-    if (token) {
-      console.log("FCM Token obtained:", token.substring(0, 20) + "...");
-      return token;
-    } else {
-      console.log("No FCM token available");
-      return null;
-    }
+    return token || null;
   } catch (error) {
     console.error("Error getting FCM token:", error);
     return null;
   }
 };
 
+/** The signed-in session, so the server knows whose device this is. */
+const sessionBody = (userId: string, userRole: PushRole): Record<string, string> => {
+  const body: Record<string, string> = { userId, userRole };
+  if (userRole === "creator") {
+    body.creatorToken = localStorage.getItem("creator_token") || "";
+    body.creatorName = localStorage.getItem("creator_name") || "";
+  } else if (userRole === "moderator") {
+    body.creatorToken = localStorage.getItem("moderator_token") || userId;
+  } else {
+    body.sessionToken = localStorage.getItem("creator_token") || localStorage.getItem("simple_session_token") || "";
+  }
+  return body;
+};
+
 /**
- * Register FCM token on the server
+ * Register this device for pushes to the signed-in person. With `ask`, the browser asks for
+ * permission first (call it from a tap); without it, only an already allowed device registers.
  */
 export const registerPushToken = async (
   userId: string,
-  userRole: "creator" | "student" | "teacher" | "moderator"
+  userRole: PushRole,
+  ask = false,
 ): Promise<boolean> => {
   try {
-    const fcmToken = await getFCMToken();
-    if (!fcmToken) {
-      console.log("No FCM token to register");
-      return false;
-    }
+    const fcmToken = await getFCMToken(ask);
+    if (!fcmToken) return false;
 
-    // Get device info
-    const deviceInfo = `${navigator.userAgent.substring(0, 100)}`;
-
-    // Build request body with session credentials for identity validation
-    const body: Record<string, string | null | undefined> = {
-      action: "register",
-      userId,
-      userRole,
-      fcmToken,
-      deviceInfo
-    };
-
-    // For creators, include session token for validation
-    if (userRole === "creator") {
-      body.creatorToken = localStorage.getItem("creator_token");
-      body.creatorName = localStorage.getItem("creator_name");
-    } else if (userRole === "moderator") {
-      body.creatorToken = localStorage.getItem("moderator_token");
-    }
-
-    // Call edge function to register token
-    const { data, error } = await supabase.functions.invoke("manage-push-token", {
-      body
+    const { error } = await supabase.functions.invoke("manage-push-token", {
+      body: {
+        action: "register",
+        ...sessionBody(userId, userRole),
+        fcmToken,
+        deviceInfo: navigator.userAgent.substring(0, 100),
+        language: localStorage.getItem("language") || "ru",
+      },
     });
-
     if (error) {
       console.error("Error registering push token:", error);
       return false;
     }
-
-    console.log("Push token registered successfully:", data);
+    localStorage.setItem(STORED_TOKEN_KEY, fcmToken);
     return true;
   } catch (error) {
     console.error("Error in registerPushToken:", error);
@@ -140,36 +134,19 @@ export const registerPushToken = async (
   }
 };
 
-/**
- * Unregister FCM token from the server (removes ALL tokens for user)
- */
-export const unregisterPushToken = async (userId: string): Promise<boolean> => {
+/** Stop pushes to this device only (on sign-out). Other people and devices are untouched. */
+export const unregisterPushToken = async (_userId?: string): Promise<boolean> => {
+  const fcmToken = localStorage.getItem(STORED_TOKEN_KEY);
+  if (!fcmToken) return true;
   try {
-    // Remove all tokens for this user
-    const body: Record<string, string | null> = {
-      action: "unregister",
-      userId
-    };
-
-    // For creators, include session token
-    const creatorToken = localStorage.getItem("creator_token");
-    const creatorName = localStorage.getItem("creator_name");
-    if (creatorToken && creatorName) {
-      body.userRole = "creator";
-      body.creatorToken = creatorToken;
-      body.creatorName = creatorName;
-    }
-
     const { error } = await supabase.functions.invoke("manage-push-token", {
-      body
+      body: { action: "unregister", fcmToken },
     });
-
     if (error) {
       console.error("Error unregistering push token:", error);
       return false;
     }
-
-    console.log("Push tokens unregistered for", userId);
+    localStorage.removeItem(STORED_TOKEN_KEY);
     return true;
   } catch (error) {
     console.error("Error in unregisterPushToken:", error);

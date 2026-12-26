@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { BadgeCheck, Bell, Loader2, LogOut, MessageCircle, Settings, UserRound } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -13,7 +13,6 @@ import AccountSheet from "@/components/layout/BuyerAccountSheet";
 import AccountSettingsDialog from "@/components/account/AccountSettingsDialog";
 import { SettingsSectionKey } from "@/components/account/AccountSettingsView";
 import DostupMark from "@/components/brand/DostupMark";
-import SupportIcon from "@/components/brand/SupportIcon";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import {
   initialsFrom,
@@ -24,6 +23,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
+import SupportIcon from "@/components/brand/SupportIcon";
 import { useSupportUnread, type SupportUserType } from "@/hooks/useSupportUnread";
 import { cn } from "@/lib/utils";
 
@@ -134,8 +134,23 @@ type HeaderSupportButtonProps = {
 export function HeaderSupportButton({ mobileNav }: HeaderSupportButtonProps) {
   const { t } = useLanguage();
   const identity = useSupportIdentity();
-  const [open, setOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get("chat") === "support";
+  const [open, setOpen] = useState(requested);
   const unread = useSupportUnread(identity?.userType ?? "student", identity?.userRef);
+
+  useEffect(() => {
+    if (requested) setOpen(true);
+  }, [requested]);
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next || !requested) return;
+    const params = new URLSearchParams(searchParams);
+    params.delete("chat");
+    params.delete("prefill");
+    setSearchParams(params, { replace: true });
+  };
 
   if (!identity) return null;
 
@@ -160,7 +175,7 @@ export function HeaderSupportButton({ mobileNav }: HeaderSupportButtonProps) {
       </button>
       <NotificationsDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={handleOpenChange}
         fill
         label={t("headerSupport")}
         title={
@@ -175,7 +190,6 @@ export function HeaderSupportButton({ mobileNav }: HeaderSupportButtonProps) {
             </span>
           </div>
         }
-        mobileNav={mobileNav?.(() => setOpen(false))}
       >
         <div className="min-h-0 flex-1 bg-muted/30">
           <Suspense
@@ -231,7 +245,11 @@ export function ActiveProfileAvatar({ className }: { className?: string }) {
 }
 
 /** Header settings button — opens account settings modal directly on both desktop and mobile. */
-export function HeaderAccountControl({ mobileNav }: { mobileNav?: React.ReactNode } = {}) {
+export function HeaderAccountControl({
+  mobileNav,
+}: {
+  mobileNav?: ReactNode | ((close: () => void) => ReactNode);
+} = {}) {
   const { t } = useLanguage();
   const { user, profileType, profiles } = useSimpleAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -275,7 +293,7 @@ export function HeaderAccountControl({ mobileNav }: { mobileNav?: React.ReactNod
         </span>
       </button>
       <AccountSettingsDialog
-        mobileNav={mobileNav}
+        mobileNav={typeof mobileNav === "function" ? mobileNav(() => setSettingsOpen(false)) : mobileNav}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         role={profileType || "buyer"}

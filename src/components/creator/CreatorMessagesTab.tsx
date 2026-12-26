@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BadgeCheck, Loader2, Megaphone, MoreVertical, Package, Pencil, Trash2, UserRound } from "lucide-react";
+import { Loader2, Megaphone, MoreVertical, Package, Pencil, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -19,13 +19,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import AnnouncementFeed from "@/components/announcements/AnnouncementFeed";
 import MessengerLayout, { type ChatCategory } from "@/components/messages/MessengerLayout";
-import SupportChat from "@/components/SupportChat";
-import DirectChat, { useDirectContacts } from "@/components/messages/DirectChat";
-import NoProductsEmptyState from "./NoProductsEmptyState";
+import DirectChat, { useDirectContacts, type DirectContact } from "@/components/messages/DirectChat";
 import AnnouncementComposer from "./AnnouncementComposer";
-import DostupMark from "@/components/brand/DostupMark";
 import { parseAnnouncement } from "@/components/announcements/parseAnnouncement";
-import { DIRECT_PREFIX, previewOf, SUPPORT_CHAT_ID } from "@/components/messages/chatPreview";
+import { DIRECT_PREFIX, previewOf } from "@/components/messages/chatPreview";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import {
   useAnnouncements,
@@ -36,36 +33,39 @@ import {
   type Announcement,
 } from "@/hooks/useAnnouncements";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
-import { useSupportUnread } from "@/hooks/useSupportUnread";
 import { useLanguage } from "@/contexts/LanguageContext";
+
+/** Tabs a personal chat shows under: the products it still has access to, else the product
+ * whose storefront it was opened from, else "Inactive". */
+const contactTabs = (c: DirectContact): string[] => {
+  if (c.active) return c.product_ids;
+  if (c.origin_product_id) return [c.origin_product_id];
+  return ["inactive"];
+};
 
 const errorMessage = (e: unknown) => (e instanceof Error && e.message ? e.message : null);
 
 interface Props {
-  creatorName: string;
-  supportDisplayName?: string;
-  onGoToProducts?: () => void;
+  onMobileChatOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Author's messenger: one channel per product and the personal chats with buyers on the left,
  * the open chat with its composer on the right. Support lives behind its own header button.
  */
-const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }: Props) => {
+const CreatorMessagesTab = ({ onMobileChatOpenChange }: Props) => {
   const { t } = useLanguage();
   const { data: products = [], isLoading: productsLoading } = useCreatorProducts();
-  const supportUnread = useSupportUnread("creator", creatorName);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const productIds = useMemo(() => products.map((p) => p.id), [products]);
   const { data: allPosts = [] } = useAnnouncementsForProducts(productIds);
 
-  const { data: contacts = [] } = useDirectContacts("creator", !productsLoading && products.length > 0);
+  const { data: contacts = [], isLoading: contactsLoading } = useDirectContacts("creator", !productsLoading);
 
-  const isSupport = selectedId === SUPPORT_CHAT_ID;
   const directPeer = selectedId?.startsWith(DIRECT_PREFIX) ? selectedId.slice(DIRECT_PREFIX.length) : null;
-  const isChannel = !isSupport && !directPeer;
+  const isChannel = !directPeer;
   const productId = isChannel ? selectedId ?? undefined : undefined;
 
   const { data: announcements = [], isLoading: channelLoading } = useAnnouncements(productId);
@@ -94,6 +94,31 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
     [products],
   );
 
+  const directFilters = useMemo(() => {
+    const tabs = [
+      ...products.map((p) => ({ key: p.id, label: p.title, full: false })),
+      { key: "inactive", label: t("messagesFilterInactive"), full: true },
+    ]
+      .map((tab, order) => {
+        const inTab = contacts.filter((c) => contactTabs(c).includes(tab.key));
+        const unreadChats = inTab.filter((c) => c.unread > 0);
+        return {
+          ...tab,
+          order,
+          present: inTab.length > 0,
+          unread: unreadChats.reduce((sum, c) => sum + c.unread, 0),
+          freshest: unreadChats.reduce((latest, c) => ((c.last_message_at ?? "") > latest ? c.last_message_at ?? "" : latest), ""),
+        };
+      })
+      .filter((tab) => tab.present);
+    tabs.sort((a, b) => {
+      if (!!a.unread !== !!b.unread) return a.unread ? -1 : 1;
+      if (a.unread && b.unread && a.freshest !== b.freshest) return b.freshest.localeCompare(a.freshest);
+      return a.order - b.order;
+    });
+    return tabs.map(({ key, label, full, unread }) => ({ key, label, full, unread }));
+  }, [products, contacts, t]);
+
   const categories: ChatCategory[] = useMemo(
     () => [
       {
@@ -112,54 +137,37 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
         key: "direct",
         label: t("messagesDirect"),
         icon: UserRound,
-        // "All" and each product show buyers who still have access; lapsed ones sit under "Inactive".
+        // Each product shows its buyers who still have access and the people who wrote from its
+        // storefront; everyone else sits under "Inactive". A tab with unread chats moves to the
+        // front (the freshest first) and carries a badge until those chats are opened.
         filters: [
+          ...directFilters.filter((tab) => tab.unread > 0),
           { key: "all", label: t("messagesFilterAll") },
-          ...products
-            .filter((p) => contacts.some((c) => c.active && c.product_ids.includes(p.id)))
-            .map((p) => ({ key: p.id, label: p.title })),
-          ...(contacts.some((c) => !c.active) ? [{ key: "inactive", label: t("messagesFilterInactive"), full: true }] : []),
+          ...directFilters.filter((tab) => tab.unread === 0),
         ],
-        items: [
-          {
-            id: SUPPORT_CHAT_ID,
-            title: t("messagesSupport"),
-            subtitle: t("messagesSupportSubtitle"),
-            unread: supportUnread,
-            avatar: <DostupMark className="h-10 w-10" />,
-            verified: true,
-            filterKeys: ["all"],
-          },
-          ...[...contacts]
-            .sort((a, b) => (b.last_message_at ?? "").localeCompare(a.last_message_at ?? "") || (a.name || "").localeCompare(b.name || ""))
-            .map((c) => ({
-              id: `${DIRECT_PREFIX}${c.peer_id}`,
-              title: c.name,
-              subtitle: c.last_message_preview || productTitles(c.product_ids),
-              timestamp: c.last_message_at ? new Date(c.last_message_at).getTime() : undefined,
-              unread: c.unread,
-              avatarUrl: c.avatar_url,
-              filterKeys: c.active ? ["all", ...c.product_ids] : ["inactive"],
-            })),
-        ],
+        items: [...contacts]
+          .sort((a, b) => (b.last_message_at ?? "").localeCompare(a.last_message_at ?? "") || (a.name || "").localeCompare(b.name || ""))
+          .map((c) => ({
+            id: `${DIRECT_PREFIX}${c.peer_id}`,
+            title: c.name,
+            subtitle: c.last_message_preview || productTitles(c.product_ids),
+            timestamp: c.last_message_at ? new Date(c.last_message_at).getTime() : undefined,
+            unread: c.unread,
+            avatarUrl: c.avatar_url,
+            filterKeys: c.active || c.origin_product_id ? ["all", ...contactTabs(c)] : ["inactive"],
+          })),
         emptyText: t("messagesNoDirect"),
       },
     ],
-    [channels, supportUnread, t, contacts, products, productTitles],
+    [channels, t, contacts, productTitles, directFilters],
   );
 
   useEffect(() => {
     if (productsLoading) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("chat") === "support" || params.get("prefill")) {
-      setSelectedId(SUPPORT_CHAT_ID);
-      return;
-    }
     const stillThere =
-      selectedId === SUPPORT_CHAT_ID ||
       channels.some((c) => c.id === selectedId) ||
       contacts.some((c) => `${DIRECT_PREFIX}${c.peer_id}` === selectedId);
-    if (!stillThere) setSelectedId(channels[0]?.id ?? SUPPORT_CHAT_ID);
+    if (!stillThere) setSelectedId(channels[0]?.id ?? null);
   }, [channels, contacts, productsLoading, selectedId]);
 
   // Switching channels must not carry an unfinished edit over to another product.
@@ -232,18 +240,6 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
     );
   };
 
-  if (!productsLoading && products.length === 0) {
-    return (
-      <div className="space-y-3 px-4 py-6 md:px-6">
-        <div className="flex items-center gap-2">
-          <Megaphone className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold">{t("messages")}</h2>
-        </div>
-        <NoProductsEmptyState section="announcements" onGoToProducts={onGoToProducts} />
-      </div>
-    );
-  }
-
   const openChannel = channels.find((c) => c.id === selectedId);
   const openContact = directPeer ? contacts.find((c) => c.peer_id === directPeer) : undefined;
 
@@ -252,17 +248,6 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
       <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground">
         {openContact?.avatar_url ? (
           <img src={openContact.avatar_url} alt="" className="h-full w-full object-cover" />
-        ) : isSupport ? (
-          <div className="flex min-w-0 items-center gap-3">
-            <DostupMark className="h-9 w-9" />
-            <span className="min-w-0">
-              <span className="flex items-center gap-1.5">
-                <span className="truncate text-sm font-semibold text-foreground">{t("messagesSupport")}</span>
-                <BadgeCheck className="h-4 w-4 shrink-0 text-[#FF6B00]" strokeWidth={2} />
-              </span>
-              <span className="block truncate text-xs text-muted-foreground">{t("messagesSupportSubtitle")}</span>
-            </span>
-          </div>
         ) : (
           (openContact?.name ?? "•").charAt(0).toUpperCase()
         )}
@@ -270,7 +255,11 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-foreground">{openContact?.name}</span>
         <span className="block truncate text-xs text-muted-foreground">
-          {openContact && !openContact.active ? t("messagesFilterInactive") : productTitles(openContact?.product_ids ?? [])}
+          {openContact && !openContact.active
+            ? openContact.origin_product_id
+              ? productTitles([openContact.origin_product_id])
+              : t("messagesFilterInactive")
+            : productTitles(openContact?.product_ids ?? [])}
         </span>
       </span>
     </div>
@@ -291,8 +280,9 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
         selectedId={selectedId}
         onSelect={setSelectedId}
         header={header}
-        loading={productsLoading}
+        loading={productsLoading || contactsLoading}
         bodyRef={bodyRef}
+        onMobileChatOpenChange={onMobileChatOpenChange}
         footer={
           !isChannel || !productId ? undefined : (
             <AnnouncementComposer
@@ -307,13 +297,6 @@ const CreatorMessagesTab = ({ creatorName, supportDisplayName, onGoToProducts }:
       >
         {directPeer ? (
           <DirectChat key={directPeer} side="creator" peerId={directPeer} />
-        ) : isSupport ? (
-          <SupportChat
-            userType="creator"
-            userRef={creatorName}
-            displayName={supportDisplayName || creatorName}
-            variant="embedded"
-          />
         ) : channelLoading ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />

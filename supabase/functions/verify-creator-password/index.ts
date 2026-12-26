@@ -1,9 +1,10 @@
 import { checkSignals } from '../_shared/moderation.ts'
 import { getServiceKey } from '../_shared/keys.ts'
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { constantTimeCompare, verifyPassword } from '../_shared/password.ts'
+import { forgetLoginAttempt, startLoginAttempt } from '../_shared/loginAttempts.ts'
+import { verifyPassword } from '../_shared/password.ts'
 import { escapeIlike, issueAppSession, listProfiles, profileForAccount, publicProfiles, type CreatorAccountRow } from '../_shared/profiles.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -11,19 +12,6 @@ const corsHeaders = {
 }
 
 const GENERIC_ERROR = 'Invalid credentials'
-const WINDOW_MS = 15 * 60 * 1000
-const MAX_FAILURES = 5
-
-function clientIp(req: Request): string {
-  const forwarded = req.headers.get('x-forwarded-for')
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim()
-    if (first) return first.slice(0, 64)
-  }
-  const realIp = req.headers.get('x-real-ip')?.trim()
-  if (realIp) return realIp.slice(0, 64)
-  return 'unknown'
-}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -59,19 +47,8 @@ serve(async (req) => {
     if (!(await checkSignals(supabase, req, body))) return fail()
 
     const trimmedName = creatorName.trim()
-    const identifier = trimmedName.toLowerCase()
-    const ip = clientIp(req)
-    const windowStart = new Date(Date.now() - WINDOW_MS).toISOString()
-
-    const { count: recentFailures } = await supabase
-      .from('auth_attempts')
-      .select('id', { count: 'exact', head: true })
-      .eq('identifier', identifier)
-      .gte('created_at', windowStart)
-
-    if ((recentFailures ?? 0) >= MAX_FAILURES) {
-      return fail()
-    }
+    const attempt = await startLoginAttempt(supabase, req, trimmedName.toLowerCase())
+    if (!attempt) return fail()
 
     const { data: account } = await supabase
       .from('creator_accounts')
@@ -94,17 +71,10 @@ serve(async (req) => {
         await verifyPassword(password, account.password_hash)
       accountType = account.account_type as 'course_creator' | 'online_school'
       resolvedName = account.login
-    } else {
-      const expectedPassword = Deno.env.get('CREATOR_PASSWORD_HASH')
-      if (expectedPassword) {
-        isValid = constantTimeCompare(password, expectedPassword)
-      }
     }
 
-    if (!isValid) {
-      await supabase.from('auth_attempts').insert({ identifier, ip })
-      return fail()
-    }
+    if (!isValid) return fail()
+    await forgetLoginAttempt(supabase, attempt)
 
     let profile = null
     if (account) {
@@ -171,4 +141,4 @@ serve(async (req) => {
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }
-})
+}, 'session')

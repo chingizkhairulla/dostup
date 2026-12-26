@@ -1,8 +1,9 @@
 import { getServiceKey } from "../_shared/keys.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buyerCanOpenMaterial, materialForStoragePath } from "../_shared/material-access.ts";
-import { resolveUser } from "../_shared/session.ts";
-import { escapeIlike } from "../_shared/profiles.ts";
+import { extractProductId } from "../_shared/s3.ts";
+import { creatorOwnsProduct, resolveCreator, resolveUser } from "../_shared/session.ts";
+import { serve } from "../_shared/serve.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -19,22 +20,7 @@ function deny(): Response {
   );
 }
 
-function extractProductId(path: string): string | null {
-  let relativePath = path;
-  if (relativePath.startsWith('s3://')) {
-    const withoutPrefix = relativePath.substring(5);
-    const slashIndex = withoutPrefix.indexOf('/');
-    relativePath = withoutPrefix.substring(slashIndex + 1);
-  }
-
-  const pathParts = relativePath.split('/');
-  if (pathParts[0]?.startsWith('teacher-')) {
-    return pathParts[1] || null;
-  }
-  return pathParts[0] || null;
-}
-
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -58,35 +44,12 @@ Deno.serve(async (req) => {
     let authorized = false;
 
     if (creatorToken && creatorName) {
-      const { data: session } = await supabase
-        .from('creator_sessions')
-        .select('id')
-        .eq('token', creatorToken)
-        .eq('creator_name', creatorName)
-        .gt('expires_at', new Date().toISOString())
-        .maybeSingle();
-
-      if (session) {
-        const { data: account } = await supabase
-          .from('creator_accounts')
-          .select('id')
-          .ilike('login', escapeIlike(creatorName))
-          .maybeSingle();
-        const { data: product } = await supabase
-          .from('products')
-          .select('id')
-          .eq('id', productId)
-          .eq('creator_account_id', account?.id ?? '00000000-0000-0000-0000-000000000000')
-          .maybeSingle();
-
-        if (product) {
-          authorized = true;
-        }
-      }
+      const creator = await resolveCreator(supabase, creatorToken, creatorName);
+      authorized = !!creator && await creatorOwnsProduct(supabase, creator.accountId, productId);
     } else if (sessionToken) {
       const user = await resolveUser(supabase, sessionToken);
-      const material = user ? await materialForStoragePath(supabase, path) : null;
-      if (user && material && material.product_id === productId) {
+      const material = user ? await materialForStoragePath(supabase, path, productId) : null;
+      if (user && material) {
         authorized = await buyerCanOpenMaterial(supabase, user.userId, material);
       }
     }

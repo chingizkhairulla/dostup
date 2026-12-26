@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import ProductPage from "@/pages/ProductPage";
 import type { Product } from "@/hooks/useProducts";
-import { isPreviewMessage, readyMessage } from "@/lib/productPreview";
+import { isPreviewMessage, previewScrollbarZoom, readyMessage } from "@/lib/productPreview";
 
 /**
  * Chrome-less product page rendered inside the seller preview iframe. Draft data
@@ -14,10 +14,26 @@ const ProductPreviewRoute = () => {
     const onMessage = (event: MessageEvent) => {
       if (!isPreviewMessage(event)) return;
       if (event.data.type === "data") setProduct(event.data.product);
+      if (event.data.type === "scale") {
+        document.documentElement.style.setProperty(
+          "--scrollbar-zoom",
+          String(previewScrollbarZoom(event.data.scale)),
+        );
+      }
     };
     window.addEventListener("message", onMessage);
     window.parent?.postMessage(readyMessage(), window.location.origin);
     return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  // The same scrollbar as the editor beside the frame (see .editor-scroll in index.css).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("editor-scroll");
+    return () => {
+      root.classList.remove("editor-scroll");
+      root.style.removeProperty("--scrollbar-zoom");
+    };
   }, []);
 
   // Defence in depth: the preview must not become a way to browse the platform,

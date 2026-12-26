@@ -1,5 +1,6 @@
 import {
   alreadyRegisteredMessage,
+  ensureEmailUser,
   loginCodeEmailHtml,
   parseAdminUsers,
   pickEmailOtp,
@@ -89,4 +90,62 @@ Deno.test('returning email still yields a 6-digit code after already-registered 
     properties: { email_otp: '998877', action_link: 'https://example.com/auth/v1/verify?token=abc' },
   })
   if (otp !== '998877') throw new Error('repeat login must use the 6-digit OTP, not the link')
+})
+
+function fakeAdmin(createError: string | null = null) {
+  const calls: Array<{ method: string; attributes: Record<string, unknown> }> = []
+  return {
+    calls,
+    createUser(attributes: { email: string }) {
+      calls.push({ method: 'create', attributes })
+      return Promise.resolve({ error: createError ? { message: createError } : null })
+    },
+    updateUserById(id: string, attributes: { password: string }) {
+      calls.push({ method: 'update', attributes: { id, ...attributes } })
+      return Promise.resolve({ error: null })
+    },
+  }
+}
+
+Deno.test('requesting a code does not confirm a new email', async () => {
+  const admin = fakeAdmin()
+  await ensureEmailUser(admin, 'anna@example.com', () => Promise.resolve(null))
+  if (admin.calls.length !== 1 || admin.calls[0].method !== 'create') throw new Error('should create the user')
+  if ('email_confirm' in admin.calls[0].attributes) throw new Error('must stay unconfirmed until the code is entered')
+})
+
+Deno.test('a password set before the email was confirmed is replaced', async () => {
+  const admin = fakeAdmin()
+  await ensureEmailUser(admin, 'anna@example.com', () =>
+    Promise.resolve({ id: 'user-1', email: 'anna@example.com', email_confirmed_at: null }))
+  const attributes = admin.calls[0]?.attributes
+  if (admin.calls.length !== 1 || attributes.id !== 'user-1' || !attributes.password) {
+    throw new Error('should replace the password')
+  }
+  if ('email_confirm' in attributes) throw new Error('must not confirm the email')
+})
+
+Deno.test('a confirmed user is left unchanged', async () => {
+  const admin = fakeAdmin()
+  await ensureEmailUser(admin, 'anna@example.com', () =>
+    Promise.resolve({ id: 'user-1', email_confirmed_at: '2026-01-01T00:00:00Z' }))
+  if (admin.calls.length) throw new Error('must not touch a confirmed user')
+})
+
+Deno.test('a user created in parallel is checked again', async () => {
+  const admin = fakeAdmin('User already registered')
+  const lookups = [null, { id: 'user-1', email_confirmed_at: null }]
+  await ensureEmailUser(admin, 'anna@example.com', () => Promise.resolve(lookups.shift() ?? null))
+  if (admin.calls.map((call) => call.method).join() !== 'create,update') {
+    throw new Error('should replace the password of the found user')
+  }
+})
+
+Deno.test('a failed lookup stops the code from being sent', async () => {
+  const admin = fakeAdmin('User already registered')
+  let failed = false
+  await ensureEmailUser(admin, 'anna@example.com', () => Promise.resolve(null)).catch(() => {
+    failed = true
+  })
+  if (!failed) throw new Error('should fail')
 })

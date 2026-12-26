@@ -1,6 +1,7 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getServiceKey } from '../_shared/keys.ts'
+import { forgetLoginAttempt, startLoginAttempt } from '../_shared/loginAttempts.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -26,11 +27,15 @@ serve(async (req) => {
     if (!expectedPassword) {
       return new Response(JSON.stringify({ success: false, error: 'Moderator not configured' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
-    const ok = constantTimeCompare(login.trim().toLowerCase(), expectedLogin) && constantTimeCompare(password, expectedPassword)
-    if (!ok) {
+    if (!constantTimeCompare(login.trim().toLowerCase(), expectedLogin)) {
       return new Response(JSON.stringify({ success: false, error: 'Invalid credentials' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, getServiceKey())
+    const attempt = await startLoginAttempt(supabase, req, 'panel:moderator')
+    if (!attempt || !constantTimeCompare(password, expectedPassword)) {
+      return new Response(JSON.stringify({ success: false, error: 'Invalid credentials' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    }
+    await forgetLoginAttempt(supabase, attempt)
     const token = crypto.randomUUID()
     const { error } = await supabase.from('moderator_sessions').insert({ token })
     if (error) {
@@ -40,4 +45,4 @@ serve(async (req) => {
   } catch (e) {
     return new Response(JSON.stringify({ success: false, error: String(e) }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
   }
-})
+}, 'moderator')

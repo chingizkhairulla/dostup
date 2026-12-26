@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { initializeFirebaseMessaging, registerPushToken, onForegroundMessage } from "@/lib/firebase";
+import { onForegroundMessage, pushSupported, registerPushToken } from "@/lib/firebase";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface UseFCMRegistrationOptions {
   userId?: string;
@@ -7,69 +8,29 @@ interface UseFCMRegistrationOptions {
   enabled?: boolean;
 }
 
-export const useFCMRegistration = ({
-  userId,
-  userRole,
-  enabled = true
-}: UseFCMRegistrationOptions) => {
+/**
+ * Keeps this device registered for the signed-in person's pushes. It never asks for permission
+ * by itself: browsers ignore a request that is not from a tap. The "Включить уведомления" button
+ * (PushPermissionCard) asks.
+ */
+export const useFCMRegistration = ({ userId, userRole, enabled = true }: UseFCMRegistrationOptions) => {
   const [isRegistered, setIsRegistered] = useState(false);
-  const [isRegistering, setIsRegistering] = useState(false);
+  const { language } = useLanguage();
 
   useEffect(() => {
-    if (!enabled || !userId) return;
-
-    const registerFCM = async () => {
-      // Check if notifications are supported
-      if (!("Notification" in window) || !("serviceWorker" in navigator)) {
-        console.log("Push notifications not supported");
-        return;
-      }
-
-      setIsRegistering(true);
-
-      try {
-        // Initialize Firebase Messaging
-        const messaging = await initializeFirebaseMessaging();
-        if (!messaging) {
-          console.log("Firebase Messaging not available");
-          setIsRegistering(false);
-          return;
-        }
-
-        // Register push token
-        const success = await registerPushToken(userId, userRole);
-        setIsRegistered(success);
-
-        if (success) {
-          console.log(`FCM registered for ${userRole}: ${userId}`);
-        }
-      } catch (error) {
-        console.error("Error registering FCM:", error);
-      } finally {
-        setIsRegistering(false);
-      }
-    };
-
-    // Delay registration to not block initial render
-    const timeout = setTimeout(registerFCM, 2000);
+    if (!enabled || !userId || !pushSupported() || Notification.permission !== "granted") return;
+    // Re-register on every open: the token can change, and the device may belong to someone else now.
+    const timeout = setTimeout(() => {
+      void registerPushToken(userId, userRole).then(setIsRegistered);
+    }, 2000);
     return () => clearTimeout(timeout);
-  }, [enabled, userId, userRole]);
+  }, [enabled, userId, userRole, language]);
 
-  // Foreground message handler — logging only.
-  // Notification display is handled by the Service Worker push event handler.
+  // Foreground messages are shown by the service worker; nothing to do here.
   useEffect(() => {
     if (!isRegistered) return;
-
-    const unsubscribe = onForegroundMessage((payload) => {
-      console.log("FCM foreground message received:", payload.title);
-      // Notification is shown by SW push handler, no need to call showNotification() here
-    });
-
-    return unsubscribe;
+    return onForegroundMessage(() => {});
   }, [isRegistered]);
 
-  return {
-    isRegistered,
-    isRegistering
-  };
+  return { isRegistered };
 };

@@ -1,9 +1,11 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { latestSubmissionForPurchase, recordVerificationEvent } from '../_shared/purchase.ts'
-import { getServiceKey } from '../_shared/keys.ts'
+import { buyerProductState, paymentDecision, TRIAL_PRODUCT_COLUMNS } from '../_shared/trial.ts'
+import { newBuyerText, pushToSeller } from '../_shared/sellerPush.ts'
+import { serve } from '../_shared/serve.ts'
 
-const MAX_BYTES = 4_194_304
+const MAX_BYTES = 20 * 1024 * 1024
 const ALLOWED_MIME = new Set([
   'image/jpeg',
   'image/jpg',
@@ -22,7 +24,7 @@ function ok(body: Record<string, unknown>, status = 200) {
   return json({ ok: true, ...body }, status)
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -72,14 +74,18 @@ Deno.serve(async (req) => {
       return fail('file_validation', 'EMPTY_FILE', 'Файл пустой. Выберите другой чек.', 400)
     }
     if (parsed.bytes.byteLength > MAX_BYTES) {
-      return fail('file_validation', 'FILE_TOO_LARGE', 'Файл слишком большой (макс. 4 МБ).', 413)
+      return fail('file_validation', 'FILE_TOO_LARGE', 'Файл слишком большой (макс. 20 МБ).', 413)
     }
 
-    const { data: product } = await supabase
+    const { data: product, error: productError } = await supabase
       .from('products')
-      .select('id, title, creator_account_id')
+      .select(TRIAL_PRODUCT_COLUMNS)
       .eq('id', purchase.product_id)
       .maybeSingle()
+    if (productError) return fail('product_status', 'PRODUCT_LOOKUP_FAILED', 'Не удалось проверить доступ к оплате.', 500)
+    if (!product) return fail('product_status', 'PRODUCT_NOT_FOUND', 'Продукт недоступен.', 404)
+    const eligibility = paymentDecision(await buyerProductState(supabase, product, user.userId))
+    if (!eligibility.ok) return fail('product_status', eligibility.code.toUpperCase(), eligibility.error, 409)
 
     const fileSha = await sha256Hex(parsed.bytes)
     const fingerprint = `sha256:${fileSha}`
@@ -166,8 +172,19 @@ Deno.serve(async (req) => {
       notes: rejectionReason,
     })
 
-    if (decision === 'manual_review') {
-      await notifySellerAboutReceipt(purchase.id, product?.title ?? null, Number(purchase.amount))
+    const needsReview = decision === 'manual_review'
+    if (!needsReview || !purchase.seller_notified_at) {
+      const { error: reminderError } = await supabase
+        .from('simple_purchases')
+        .update({
+          seller_notified_at: needsReview ? new Date().toISOString() : null,
+          seller_reminders_sent: 0,
+        })
+        .eq('id', purchase.id)
+      if (reminderError) console.error('seller reminder was not scheduled', reminderError)
+
+      const sellerAccountId = (product as { creator_account_id?: string | null }).creator_account_id
+      if (needsReview && sellerAccountId) await pushToSeller(sellerAccountId, newBuyerText(), purchase.id)
     }
 
     const submission = await latestSubmissionForPurchase(supabase, purchase.id)
@@ -282,32 +299,6 @@ function dbMessage(raw: string): string {
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes))
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-/** Пуш продавцу: «Новая покупка!» — по клику открывается раздел «Пользователи». */
-async function notifySellerAboutReceipt(purchaseId: string, productTitle: string | null, amount: number) {
-  try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const serviceRoleKey = getServiceKey()
-    if (!supabaseUrl || !serviceRoleKey) return
-    const productPart = productTitle ? ` «${productTitle}»` : ''
-    await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${serviceRoleKey}`,
-        apikey: serviceRoleKey,
-      },
-      body: JSON.stringify({
-        targetRole: 'creator',
-        title: 'Новая покупка!',
-        body: `После проверки оплаты, откройте доступ.${productPart} · ${amount}₸`,
-        data: { type: 'payment', purchaseId },
-      }),
-    })
-  } catch (err) {
-    console.error('seller push failed', err)
-  }
 }

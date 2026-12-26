@@ -4,12 +4,14 @@ import type {
   ProductMediaItem,
 } from "@/components/creator/CreatorProductsTab";
 import type { CatalogCategory } from "@/lib/catalog";
+import { emptyTrial } from "@/components/creator/TrialSettings";
 import type { PricingOptionFormItem } from "@/lib/pricingOptions";
 import {
   buildCommonPayload,
   buildCreatePayload,
   buildMediaPayload,
   saveKey,
+  isWelcomeMessageNotReadyError,
   validateProductForm,
 } from "@/lib/productPayload";
 
@@ -38,6 +40,8 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     lessonFormat: "",
     eventStartsAt: "",
     capacity: "",
+    maxBuyers: "inf",
+    trial: emptyTrial(),
     billingPeriod: "",
     title: "SAT Preparation",
     headline: "Интенсив",
@@ -59,6 +63,9 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     trialPreset: "7",
     trialCustomDays: 7,
     pricingOptions: [option()],
+    welcomeMessageEnabled: false,
+    welcomeMessageText: "",
+    welcomeMessageSupported: true,
     ...overrides,
   };
 }
@@ -210,29 +217,25 @@ describe("buildCommonPayload matches what create and update used to send", () =>
     expect(custom(0)).toBe(30);
   });
 
-  it.each([
-    ["3", 3],
-    ["7", 7],
-    ["30", 30],
-  ] as const)("trial preset %s → %i days", (preset, days) => {
-    const p = buildCommonPayload(
-      form({ pricingOptions: [option({ hasFreeTrial: true, trialPreset: preset })] }),
-      categories,
-    );
-    expect(p.has_free_trial).toBe(true);
-    expect(p.trial_days).toBe(days);
+  it("trial is one for the whole product and keeps only a text of the seller's own", () => {
+    const p = (trial: Partial<ReturnType<typeof emptyTrial>>, isPaid = true) =>
+      buildCommonPayload(form({ isPaid, trial: { ...emptyTrial(), ...trial } }), categories);
+    expect(p({ enabled: true, mode: "period", days: 14 })).toMatchObject({
+      has_free_trial: true, trial_mode: "period", trial_days: 14, trial_button_text: null,
+    });
+    expect(p({ enabled: true, mode: "lesson", texts: { lesson: "Пробный урок", period: "" } })).toMatchObject({
+      has_free_trial: true, trial_mode: "lesson", trial_days: null, trial_button_text: "Пробный урок",
+    });
+    expect(p({ enabled: true, mode: "period" }, false)).toMatchObject({ has_free_trial: false, trial_mode: null });
   });
 
-  it("custom trial uses the custom length, falling back to 7", () => {
-    const trial = (days: number) =>
-      buildCommonPayload(
-        form({
-          pricingOptions: [option({ hasFreeTrial: true, trialPreset: "custom", trialCustomDays: days })],
-        }),
-        categories,
-      ).trial_days;
-    expect(trial(21)).toBe(21);
-    expect(trial(0)).toBe(7);
+  it("max buyers: a number, null for no limit; not chosen stops the save", () => {
+    expect(buildCommonPayload(form({ maxBuyers: "12" }), categories).max_buyers).toBe(12);
+    expect(buildCommonPayload(form({ maxBuyers: "inf" }), categories).max_buyers).toBeNull();
+    expect(validateProductForm(form({ maxBuyers: "" }))).toBe("Укажите максимальное число покупателей");
+    expect(validateProductForm(form({ trial: { ...emptyTrial(), enabled: true, mode: "period", days: 0 } }))).toBe(
+      "Укажите длительность пробного",
+    );
   });
 
   it("free product: zero price, one-time, no options, no trial", () => {
@@ -281,6 +284,11 @@ describe("buildCommonPayload matches what create and update used to send", () =>
     expect(p.description).toBeNull();
   });
 
+  it("clearing the description clears the hidden headline too", () => {
+    const p = buildCommonPayload(form({ headline: "Интенсив", description: "" }), categories);
+    expect(p.headline).toBeNull();
+  });
+
   it("lesson category derives group vs individual from the subcategory", () => {
     expect(buildCommonPayload(form({ subcategoryId: "sub-1" }), categories).lesson_format).toBe("group");
     expect(buildCommonPayload(form({ subcategoryId: "sub-2" }), categories).lesson_format).toBe(
@@ -298,6 +306,106 @@ describe("buildCommonPayload matches what create and update used to send", () =>
 });
 
 // AC 16-17: a saved-as-you-type draft must never reach the marketplace by itself.
+describe("welcome message", () => {
+  it("is off and empty by default", () => {
+    expect(buildCommonPayload(form(), categories)).toMatchObject({
+      welcome_message_enabled: false,
+      welcome_message_text: null,
+    });
+  });
+
+  it("sends the trimmed text when it is on", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "  Спасибо за покупку!  " }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Спасибо за покупку!" });
+  });
+
+  it("keeps the text when it is off, so turning it back on restores it", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: false, welcomeMessageText: "Спасибо!" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: false, welcome_message_text: "Спасибо!" });
+  });
+
+  // Nothing would be sent anyway; saving it as off keeps the editor honest after a reload.
+  it("saves as off when it is on but the text is blank", () => {
+    const p = buildCommonPayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "   " }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: false, welcome_message_text: null });
+  });
+
+  it("is sent for free products too", () => {
+    const p = buildCommonPayload(
+      form({ isPaid: false, welcomeMessageEnabled: true, welcomeMessageText: "Добро пожаловать" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Добро пожаловать" });
+  });
+
+  it("is part of what create sends", () => {
+    const p = buildCreatePayload(
+      form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }),
+      categories,
+    );
+    expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Спасибо!" });
+  });
+
+  // The site may go live before the database gets the new columns. Until then, a product
+  // must still save as long as the seller has not touched the auto message.
+  describe("before the database has the auto message", () => {
+    const notReady = { welcomeMessageSupported: false };
+
+    it("is not sent when the seller has not turned it on", () => {
+      const p = buildCommonPayload(form(notReady), categories);
+      expect(p).not.toHaveProperty("welcome_message_enabled");
+      expect(p).not.toHaveProperty("welcome_message_text");
+      expect(buildCreatePayload(form(notReady), categories)).not.toHaveProperty("welcome_message_enabled");
+    });
+
+    it("is sent once the seller turns it on", () => {
+      const p = buildCommonPayload(
+        form({ ...notReady, welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }),
+        categories,
+      );
+      expect(p).toMatchObject({ welcome_message_enabled: true, welcome_message_text: "Спасибо!" });
+    });
+  });
+
+  it("is always sent once the database has it, so turning it off is saved too", () => {
+    const p = buildCommonPayload(form({ welcomeMessageEnabled: false, welcomeMessageText: "" }), categories);
+    expect(p).toMatchObject({ welcome_message_enabled: false, welcome_message_text: null });
+  });
+
+  it("changes the save key, so autosave picks it up", () => {
+    const base = saveKey(form(), categories);
+    expect(saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }), categories)).not.toBe(base);
+    expect(
+      saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо!" }), categories),
+    ).not.toBe(saveKey(form({ welcomeMessageEnabled: true, welcomeMessageText: "Спасибо, друг!" }), categories));
+  });
+});
+
+describe("isWelcomeMessageNotReadyError", () => {
+  it("recognises the database not having the auto message columns yet", () => {
+    expect(
+      isWelcomeMessageNotReadyError(
+        "Could not find the 'welcome_message_enabled' column of 'products' in the schema cache",
+      ),
+    ).toBe(true);
+    expect(isWelcomeMessageNotReadyError('column "welcome_message_text" of relation "products" does not exist')).toBe(true);
+  });
+
+  it("leaves every other error alone", () => {
+    expect(isWelcomeMessageNotReadyError("network down")).toBe(false);
+    expect(isWelcomeMessageNotReadyError(undefined)).toBe(false);
+  });
+});
+
 describe("buildCreatePayload", () => {
   it("creates the product private", () => {
     expect(buildCreatePayload(form(), categories).is_published).toBe(false);

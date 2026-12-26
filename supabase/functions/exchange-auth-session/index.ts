@@ -13,6 +13,9 @@ import {
   publicProfiles,
 } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
+import { serve } from '../_shared/serve.ts'
+
+const MODERATOR_EMAIL = 'dostup.support@gmail.com'
 
 function bearerToken(req: Request): string {
   const header = req.headers.get('authorization') || req.headers.get('Authorization') || ''
@@ -26,7 +29,7 @@ function accessTokenFrom(req: Request, body: Record<string, unknown>): string {
   return bearerToken(req)
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {
@@ -47,6 +50,13 @@ Deno.serve(async (req) => {
     const email = normalizeEmail(user.email)
     if (!email) {
       return json({ success: false, error: 'Email is required' }, 400)
+    }
+
+    if (email === MODERATOR_EMAIL) {
+      const moderatorToken = crypto.randomUUID()
+      const { error } = await supabase.from('moderator_sessions').insert({ token: moderatorToken })
+      if (error) throw error
+      return json({ success: true, moderatorToken })
     }
 
     const displayName = (() => {
@@ -95,4 +105,4 @@ Deno.serve(async (req) => {
     console.error('exchange-auth-session error:', error)
     return json({ error: 'Internal server error' }, 500)
   }
-})
+}, 'session')

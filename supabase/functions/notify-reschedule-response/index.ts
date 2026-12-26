@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { addressTokens, creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { json } from "../_shared/http.ts";
+import { isInternalRequest } from "../_shared/internal.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -59,6 +62,8 @@ async function getAccessToken(): Promise<string> {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  if (!(await isInternalRequest(req))) return json({ error: "Unauthorized" }, 401);
+
   try {
     const { type, record } = await req.json();
     console.log(`Reschedule response notification: ${type}`, record);
@@ -104,7 +109,8 @@ serve(async (req) => {
         targetRole = "teacher";
         targetLink = "/teacher";
       } else {
-        targetUserId = null;
+        // The seller who owns the product, and only them.
+        targetUserId = await creatorAccountForSchedule(supabase, record.schedule_id);
         targetRole = "creator";
         targetLink = "/creator";
       }
@@ -130,14 +136,16 @@ serve(async (req) => {
       body += `. ${record.response_comment}`;
     }
 
-    if (!targetUserId && targetRole !== "creator") {
+    if (!targetUserId) {
       return new Response(JSON.stringify({ success: true, message: "No target to notify" }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    const query = supabase.from("push_tokens").select("id, fcm_token").eq("user_role", targetRole);
-    if (targetUserId) query.eq("user_id", targetUserId);
-    const { data: tokens } = await query;
+    const { data: tokens } = await addressTokens(
+      supabase.from("push_tokens").select("id, fcm_token").eq("user_role", targetRole),
+      targetUserId,
+      targetRole,
+    );
 
     if (!tokens?.length) {
       console.log(`No tokens for ${targetRole} ${targetUserId || "all"}`);

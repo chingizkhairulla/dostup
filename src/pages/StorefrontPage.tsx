@@ -1,10 +1,9 @@
-import StorefrontContent from "@/components/marketplace/StorefrontContent";
 import { Loader2 } from "lucide-react";
 import { useParams } from "react-router-dom";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import BackButton from "@/components/marketplace/BackButton";
 import PublicContainer from "@/components/marketplace/PublicContainer";
-import PublicFooter from "@/components/layout/PublicFooter";
+import StorefrontContent from "@/components/marketplace/StorefrontContent";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSellerStorefront } from "@/hooks/useSellerStorefront";
 
@@ -15,8 +14,9 @@ const StorefrontPage = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <MarketplaceHeader below={<BackButton />} />
-      <PublicContainer as="main" className="flex-1 pb-16 pt-8">
+      <MarketplaceHeader />
+      <PublicContainer as="main" className="flex-1 pb-16 pt-4">
+        <div className="-ml-2 mb-3"><BackButton compactOnMobile /></div>
         {isLoading ? (
           <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
         ) : !seller ? (
@@ -25,7 +25,6 @@ const StorefrontPage = () => {
           <StorefrontContent seller={seller} />
         )}
       </PublicContainer>
-      <PublicFooter />
     </div>
   );
 };

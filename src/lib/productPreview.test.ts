@@ -6,7 +6,9 @@ import {
   PREVIEW_TOP_GAP,
   PREVIEW_VIEWPORT,
   previewFrameMetrics,
+  previewScrollbarZoom,
   readyMessage,
+  scaleMessage,
 } from "@/lib/productPreview";
 
 function messageEvent(data: unknown, origin = window.location.origin) {
@@ -153,5 +155,26 @@ describe("previewFrameMetrics on a narrow pane", () => {
 
     expect(m.displayWidth).toBeLessThan(966);
     expect(m.displayWidth).toBeGreaterThan(966 * 0.9);
+  });
+});
+
+// Customer report: the preview's scrollbar did not match the editor's. The frame is drawn
+// scaled, and its scrollbar with it, so the page inside draws it 1/scale as thick.
+describe("preview scrollbar", () => {
+  it("tells the frame how much it is scaled", () => {
+    expect(scaleMessage(0.5)).toEqual({ source: "dostup-preview", type: "scale", scale: 0.5 });
+    expect(isPreviewMessage(messageEvent(scaleMessage(0.5)))).toBe(true);
+  });
+
+  it("thickens the scrollbar inside a shrunk frame and thins it inside an enlarged one", () => {
+    expect(previewScrollbarZoom(0.5)).toBe(2);
+    expect(previewScrollbarZoom(1.25)).toBe(0.8);
+    expect(previewScrollbarZoom(1)).toBe(1);
+  });
+
+  it("falls back to no correction for a scale it cannot use", () => {
+    expect(previewScrollbarZoom(0)).toBe(1);
+    expect(previewScrollbarZoom(Number.NaN)).toBe(1);
+    expect(previewScrollbarZoom(-1)).toBe(1);
   });
 });

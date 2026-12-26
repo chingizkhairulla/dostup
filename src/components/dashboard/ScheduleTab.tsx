@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useSimplePurchases, useSimpleSchedules, useCreateSimpleBooking, useCancelSimpleBooking, type SimpleTimeSlot } from "@/hooks/useSimplePurchases";
 import { useScheduleNow } from "@/hooks/useScheduleNow";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -8,11 +9,11 @@ import { format, parseISO } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import ProductSwitcher from "@/components/creator/ProductSwitcher";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
-import { openLink } from "@/lib/safeLink";
+import { safeHref } from "@/lib/safeLink";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import CancellationReasonDialog from "@/components/CancellationReasonDialog";
@@ -23,12 +24,15 @@ import { lessonTone } from "@/components/schedule/lessonTone";
 import { BuyerSlotDetailsDialog } from "@/components/schedule/SlotDetailsDialog";
 import { fromInstant, overlaps, slotInterval } from "../../../supabase/functions/_shared/lessonMove";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const ScheduleTab = () => {
   const { data: purchases = [], isLoading: purchasesLoading } = useSimplePurchases();
   const { data: schedules = [], isLoading: schedulesLoading } = useSimpleSchedules();
   const { t, language } = useLanguage();
+  const tr = (ruText: string, kkText: string, enText: string) =>
+    language === "kk" ? kkText : language === "en" ? enText : ruText;
   const { timezone, formatSlotTime } = useTimezone();
   const { user } = useSimpleAuth();
   const now = useScheduleNow();
@@ -44,6 +48,9 @@ const ScheduleTab = () => {
   const [bookingToCancel, setBookingToCancel] = useState<string | null>(null);
   const [rejectingRequestId, setRejectingRequestId] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<MoveLessonTarget | null>(null);
+  // On a "period" trial: the product to pay for to book a slot after the trial ends.
+  const [trialEndsProductId, setTrialEndsProductId] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const cancelRescheduleRequest = useMutation({
     mutationFn: async (requestId: string) => {
@@ -54,7 +61,7 @@ const ScheduleTab = () => {
       });
     },
     onSuccess: () => {
-      toast.success(language === "ru" ? "Запрос отменён" : "Сұраныс болдырмалды");
+      toast.success(tr("Запрос отменён", "Сұраныс болдырмалды", "Request cancelled"));
       queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
     },
   });
@@ -86,10 +93,10 @@ const ScheduleTab = () => {
       queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
       queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
       queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
-      toast.success(language === "ru" ? "Перенос подтверждён" : "Ауыстыру расталды");
+      toast.success(tr("Перенос подтверждён", "Ауыстыру расталды", "Move confirmed"));
     },
     onError: () => {
-      toast.error(language === "ru" ? "Ошибка при подтверждении" : "Растау қатесі");
+      toast.error(tr("Ошибка при подтверждении", "Растау қатесі", "Failed to confirm"));
     },
   });
 
@@ -106,10 +113,10 @@ const ScheduleTab = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
       setRejectingRequestId(null);
-      toast.success(language === "ru" ? "Запрос отклонён" : "Сұраныс қабылданбады");
+      toast.success(tr("Запрос отклонён", "Сұраныс қабылданбады", "Request declined"));
     },
     onError: () => {
-      toast.error(language === "ru" ? "Ошибка" : "Қате");
+      toast.error(tr("Ошибка", "Қате", "Error"));
     },
   });
 
@@ -219,10 +226,20 @@ const ScheduleTab = () => {
     if (!entry.available || bookInProgress.current) return;
     bookInProgress.current = true;
     try {
-      await createBooking.mutateAsync({ timeSlotId: entry.slot.id, scheduleId: entry.slot.schedule_id });
-      toast.success(t("bookingConfirmed"));
-    } catch {
+      const result = await createBooking.mutateAsync({ timeSlotId: entry.slot.id, scheduleId: entry.slot.schedule_id });
+      toast.success(t(result.moved ? "trialBookingMoved" : "bookingConfirmed"));
+    } catch (error) {
       await queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
+      const message = error instanceof Error ? error.message : "";
+      // On a "period" trial a slot after the trial ends needs the product paid first.
+      if (/пробный доступ закончится/i.test(message)) {
+        setTrialEndsProductId((!allProducts && product?.id) || scheduleById.get(entry.slot.schedule_id)?.product_id || null);
+        return;
+      }
+      if (/только на один слот/i.test(message)) {
+        toast.error(t("trialOneSlot"));
+        return;
+      }
       toast.error(t("bookingFailed"));
     } finally {
       bookInProgress.current = false;
@@ -250,7 +267,6 @@ const ScheduleTab = () => {
         <LessonCard
           timeLabel={entry.formatted.timeRange}
           title={entry.title}
-          compactTitle={allProducts}
           isGroup={entry.isGroup}
           capacity={entry.capacity}
           bookedCount={entry.booked}
@@ -259,8 +275,8 @@ const ScheduleTab = () => {
           openLabel={entry.isMine ? t("scheduleLessonDetails") : t("scheduleBook")}
           onOpen={entry.isMine ? () => setDetails(slot) : entry.available ? () => void book(entry) : undefined}
           hasLink={!!slot.lesson_link}
-          linkDisabled={!slot.lesson_link}
-          onLink={bookingId ? () => { openLink(slot.lesson_link); } : undefined}
+          linkHref={bookingId ? safeHref(slot.lesson_link) : undefined}
+          onLink={bookingId ? () => toast(t("lessonLinkMissing")) : undefined}
           onMove={bookingId && !entry.isGroup && future ? () => setMoveTarget({ bookingId, date: slot.date, startTime: slot.start_time, endTime: slot.end_time }) : undefined}
           onDelete={bookingId && future ? () => setBookingToCancel(bookingId) : undefined}
           deleteLabel={t("scheduleCancelBooking")}
@@ -277,7 +293,9 @@ const ScheduleTab = () => {
               return (
                 <div className="mt-2 p-3 rounded-lg border border-orange-300 bg-orange-50 dark:bg-orange-950/30 dark:border-orange-700 space-y-2">
                   <div className="text-orange-600 dark:text-orange-400 text-sm font-medium">
-                    {language === "ru"
+                    {language === "en"
+                      ? `The teacher asks to move it to ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)}`
+                      : language === "ru"
                       ? `Преподаватель просит перенести на ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)}`
                       : `Мұғалім ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`}
                   </div>
@@ -296,7 +314,7 @@ const ScheduleTab = () => {
                       {approveIncomingReschedule.isPending ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <><Check className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Подтвердить" : "Растау"}</>
+                        <><Check className="w-3.5 h-3.5 mr-1" />{tr("Подтвердить", "Растау", "Confirm")}</>
                       )}
                     </Button>
                     <Button
@@ -306,7 +324,7 @@ const ScheduleTab = () => {
                       disabled={approveIncomingReschedule.isPending || rejectIncomingReschedule.isPending}
                       className="h-7 text-xs px-3 text-destructive border-destructive/30"
                     >
-                      <X className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Отклонить" : "Қабылдамау"}
+                      <X className="w-3.5 h-3.5 mr-1" />{tr("Отклонить", "Қабылдамау", "Decline")}
                     </Button>
                   </div>
                 </div>
@@ -317,7 +335,9 @@ const ScheduleTab = () => {
             return (
               <div className="mt-2 flex items-center gap-2">
                 <span className="text-orange-500 text-sm font-medium">
-                  {language === "ru"
+                  {language === "en"
+                    ? `Waiting for the move to ${pendingReq.new_time?.slice(0, 5)} to be confirmed`
+                    : language === "ru"
                     ? `Ожидание подтверждения переноса на ${pendingReq.new_time?.slice(0, 5)}`
                     : `Ауыстыруды растауды күтуде: ${pendingReq.new_time?.slice(0, 5)}`}
                 </span>
@@ -325,7 +345,7 @@ const ScheduleTab = () => {
                   onClick={() => cancelRescheduleRequest.mutate(pendingReq.id)}
                   disabled={cancelRescheduleRequest.isPending}
                   className="text-orange-500 hover:text-destructive transition-colors p-0.5 rounded-full hover:bg-muted"
-                  title={language === "ru" ? "Отменить запрос" : "Сұранысты болдырмау"}
+                  title={tr("Отменить запрос", "Сұранысты болдырмау", "Cancel request")}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -344,7 +364,7 @@ const ScheduleTab = () => {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-lg font-semibold text-foreground">{t("schedule")}</h2>
+      <SectionHeader title={t("schedule")} />
       {product && (
         <div className="flex min-w-0 items-center gap-2">
           <ProductSwitcher products={products} selectedId={product.id} className="min-w-0 max-w-full" alwaysDropdown
@@ -416,12 +436,29 @@ const ScheduleTab = () => {
           <div className="space-y-2">{groupEntries.map(renderSlot)}</div>
         </DialogContent>
       </Dialog>
+      <Dialog open={!!trialEndsProductId} onOpenChange={(open) => !open && setTrialEndsProductId(null)}>
+        <DialogContent hideCloseButton className="w-[calc(100%-2rem)] max-w-sm gap-4 rounded-2xl">
+          <DialogTitle className="sr-only">{t("trialAccessTitle")}</DialogTitle>
+          <DialogDescription className="text-sm text-foreground">{t("trialEndsBeforeSlot")}</DialogDescription>
+          <button
+            type="button"
+            onClick={() => {
+              const productId = trialEndsProductId;
+              setTrialEndsProductId(null);
+              if (productId) navigate(`/checkout/${productId}`);
+            }}
+            className="h-11 w-full rounded-xl bg-[#FF6B00] text-sm font-semibold text-white transition-transform hover:scale-[1.02]"
+          >
+            {t("buy")}
+          </button>
+        </DialogContent>
+      </Dialog>
       <BuyerSlotDetailsDialog slot={details} onClose={() => setDetails(null)} />
       <CancellationReasonDialog isOpen={!!bookingToCancel} onClose={() => setBookingToCancel(null)} onConfirm={handleCancelBooking} isPending={cancelBooking.isPending} />
-      <MoveLessonDialog target={moveTarget} creds={studentCreds()} onClose={() => setMoveTarget(null)} onMoved={() => {
-        void queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
-        void queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
-      }} />
+      <MoveLessonDialog target={moveTarget} creds={studentCreds()} onClose={() => setMoveTarget(null)} onMoved={() => Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["simple-bookings"] }),
+        queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] }),
+      ])} />
       <RejectRescheduleDialog isOpen={!!rejectingRequestId} onClose={() => setRejectingRequestId(null)} onConfirm={(comment) => {
         if (rejectingRequestId) rejectIncomingReschedule.mutate({ requestId: rejectingRequestId, comment });
       }} isPending={rejectIncomingReschedule.isPending} />

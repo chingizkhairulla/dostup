@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { SellerStorefront } from "@/lib/catalog";
 
@@ -43,15 +44,17 @@ function seller(overrides: Partial<SellerStorefront> = {}): SellerStorefront {
 function renderStorefront(data: SellerStorefront | null, isLoading = false) {
   storefront.mockReturnValue({ data, isLoading });
   return render(
-    <LanguageProvider>
-      <InstallPromptProvider>
-        <MemoryRouter initialEntries={["/s/sat-academy"]}>
-          <Routes>
-            <Route path="/s/:handle" element={<StorefrontPage />} />
-          </Routes>
-        </MemoryRouter>
-      </InstallPromptProvider>
-    </LanguageProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <LanguageProvider>
+        <InstallPromptProvider>
+          <MemoryRouter initialEntries={["/s/sat-academy"]}>
+            <Routes>
+              <Route path="/s/:handle" element={<StorefrontPage />} />
+            </Routes>
+          </MemoryRouter>
+        </InstallPromptProvider>
+      </LanguageProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -88,7 +91,10 @@ describe("seller storefront",()=>{
   });
   it("shares the seller storefront URL",()=>{
     renderStorefront(seller());
-    fireEvent.click(screen.getByRole("button",{name:"Поделиться"}));
+    expect(screen.getByRole("button", { name: "Написать" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Другие действия" }));
+    expect(screen.getByRole("button", { name: "Пожаловаться" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Поделиться" }));
     expect(screen.getByRole("textbox",{name:"Ссылка"})).toHaveValue(window.location.origin+"/s/sat-academy");
   });
   it("has a history-aware back button",()=>{

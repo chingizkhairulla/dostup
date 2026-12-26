@@ -1,6 +1,6 @@
 import { json, optionsResponse } from './http.ts'
 import { authorizeUpload, deleteDraftUpload, presignPut } from './s3.ts'
-import { resolveSessionProfileId } from './profiles.ts'
+import { isBlockedSeller, resolveSessionProfileId } from './profiles.ts'
 import { serviceClient } from './session.ts'
 import { materialRelayKey, MAX_MATERIAL_PROXY_BYTES } from './materialUploadPolicy.ts'
 import { getPublicKey } from './keys.ts'
@@ -65,6 +65,8 @@ async function handleAvatarUpload(body: Record<string, unknown>, req?: Request):
   }
 
   if (!profileId) return json({ error: 'Unauthorized' }, 401)
+  const { data: profile } = await supabase.from('profiles').select('id, type').eq('id', profileId).maybeSingle()
+  if (!profile || await isBlockedSeller(supabase, profile)) return json({ error: 'Unauthorized' }, 401)
 
   const file = body.file
   const fileName = asString(body.fileName) || (file instanceof File ? file.name : 'avatar.jpg')

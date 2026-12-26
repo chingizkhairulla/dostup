@@ -16,6 +16,7 @@ import {
   HeaderSupportButton,
 } from "@/components/layout/HeaderControls";
 import { readAuthEmail } from "@/lib/creatorAuth";
+import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { needsDisplayNamePrompt } from "@/lib/displayName";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -28,6 +29,7 @@ const SchoolDashboard = () => {
   const [notificationsOpen,setNotificationsOpen] = useState(false);
   const {data: moderation} = useModerationStatus();
   const { t } = useLanguage();
+  const { profileType: activeProfileType } = useSimpleAuth();
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [needsDisplayName, setNeedsDisplayName] = useState(false);
@@ -65,7 +67,7 @@ const SchoolDashboard = () => {
       setNeedsDisplayName(needsDisplayNamePrompt(displayName, email));
       setIsLoading(false);
     });
-  }, [navigate]);
+  }, [navigate, activeProfileType]);
 
   const features = [
     { icon: Users, label: t("schoolFeatureStudents") },

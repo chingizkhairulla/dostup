@@ -1,9 +1,10 @@
 import { getServiceKey } from "../_shared/keys.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { getSignedUrl } from "https://deno.land/x/aws_s3_presign@2.2.1/mod.ts";
 
 import { materialResponseSize } from "../_shared/materialSize.ts";
-import { escapeIlike } from "../_shared/profiles.ts";
+import { parseS3Path, presignGet } from "../_shared/s3.ts";
+import { resolveCreator } from "../_shared/session.ts";
+import { serve } from "../_shared/serve.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,7 +18,7 @@ interface Body {
   creatorName: string;
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -35,30 +36,18 @@ Deno.serve(async (req) => {
       getServiceKey(),
     );
 
-    const { data: session } = await supabase
-      .from("creator_sessions")
-      .select("creator_name")
-      .eq("token", token)
-      .eq("creator_name", creatorName)
-      .gt("expires_at", new Date().toISOString())
-      .maybeSingle();
-    if (!session) {
+    const creator = await resolveCreator(supabase, token, creatorName);
+    if (!creator) {
       return new Response(JSON.stringify({ error: "unauthorized" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const { data: account } = await supabase
-      .from("creator_accounts")
-      .select("id")
-      .ilike("login", escapeIlike(creatorName))
-      .maybeSingle();
-
     const { data: products } = await supabase
       .from("products")
       .select("id")
-      .eq("creator_account_id", account?.id ?? "00000000-0000-0000-0000-000000000000");
+      .eq("creator_account_id", creator.accountId);
     const productIds = (products ?? []).map((p) => p.id);
     if (productIds.length === 0) {
       return new Response(JSON.stringify({ updated: 0, total: 0 }), {
@@ -87,20 +76,9 @@ Deno.serve(async (req) => {
     const list = rows ?? [];
 
     const head = async (file_url: string): Promise<number | null> => {
-      const withoutPrefix = file_url.substring(5);
-      const slashIndex = withoutPrefix.indexOf("/");
-      if (slashIndex < 0) return null;
-      const bucket = withoutPrefix.substring(0, slashIndex);
-      const key = withoutPrefix.substring(slashIndex + 1);
-      if (!accessKeyId || !secretAccessKey || !region) return null;
-      const url = getSignedUrl({
-        accessKeyId,
-        secretAccessKey,
-        bucket,
-        key: "/" + key,
-        region,
-        expiresIn: 300,
-      });
+      const parsed = parseS3Path(file_url);
+      if (!parsed || !accessKeyId || !secretAccessKey || !region) return null;
+      const url = presignGet(parsed.bucket, parsed.key, false, 300);
       try {
         const resp = await fetch(url, {
           method: "GET",

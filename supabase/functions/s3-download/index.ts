@@ -1,2 +1,3 @@
 import { handleTokenizedDownload } from '../_shared/tokenized-download.ts'
-Deno.serve(handleTokenizedDownload)
+import { serveFiles } from '../_shared/serve.ts'
+serveFiles(handleTokenizedDownload)

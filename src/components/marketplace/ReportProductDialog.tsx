@@ -1,28 +1,42 @@
 import { useId, useState } from "react";
-import { useLanguage } from "@/contexts/LanguageContext";
-import { Flag, Loader2, X } from "lucide-react";
+import { Flag, Loader2 } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
-  DialogClose,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import UnsavedCloseButton from "@/components/ui/unsaved-close-button";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
+import { loginPath, loginState } from "@/lib/loginModal";
 import { invokeApi, sessionCreds } from "@/lib/sessionApi";
-import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
+// The first item is what the server stores; every item is [ru, en, kk].
 const REASONS = [
   ["Продукт не соответствует описанию", "Product does not match its description", "Өнім сипаттамасына сай емес"],
   ["Неприемлемый контент", "Inappropriate content", "Орынсыз мазмұн"],
   ["Выдаёт себя за другого человека", "Impersonation", "Өзін басқа адам ретінде көрсету"],
   ["Другая", "Other", "Басқа"],
 ];
-interface Props {
+
+const ERRORS = [
+  ["Ваша жалоба уже находится на проверке", "Your report is already being reviewed", "Шағымыңыз тексеріліп жатыр"],
+  ["Нельзя пожаловаться на свой профиль", "You cannot report your own profile", "Өз профиліңізге шағымдана алмайсыз"],
+  ["Войдите в аккаунт, чтобы подать жалобу", "Sign in to submit a report", "Шағым жіберу үшін аккаунтқа кіріңіз"],
+  ["Продавец недоступен", "The seller is unavailable", "Сатушы қолжетімсіз"],
+  ["Продавец не найден", "Seller not found", "Сатушы табылмады"],
+  ["Продукт не найден", "Product not found", "Өнім табылмады"],
+];
+
+interface ReportProductDialogProps {
   productId?: string;
   productTitle: string;
   sellerHandle?: string;
@@ -30,39 +44,46 @@ interface Props {
   size?: "default" | "sm" | "icon";
   className?: string;
 }
-export function ReportProductDialog(
-  {
-    productId,
-    productTitle,
-    sellerHandle,
-    variant = "ghost",
-    size = "sm",
-    className,
-  }: Props,
-) {
+
+export function ReportProductDialog({
+  productId,
+  productTitle,
+  sellerHandle,
+  variant = "ghost",
+  size = "sm",
+  className,
+}: ReportProductDialogProps) {
+  const { status } = useSimpleAuth();
   const { language } = useLanguage();
-  const tr = (ru: string, en: string, kk: string) =>
-    language === "ru" ? ru : language === "kk" ? kk : en;
+  const navigate = useNavigate();
+  const location = useLocation();
+  const tr = (ru: string, en: string, kk: string) => (language === "ru" ? ru : language === "kk" ? kk : en);
   const commentId = useId();
-  const [discardArmed, setDiscardArmed] = useState(false);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const needsComment = reason === "Другая";
   const canSubmit = !!reason && (!needsComment || !!comment.trim());
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy || !canSubmit) return;
-    const credentials = sessionCreds();
-    if (!credentials.sessionToken) {
-      toast.error(tr("Войдите в аккаунт, чтобы подать жалобу", "Sign in to submit a report", "Шағым жіберу үшін аккаунтқа кіріңіз"));
+
+  const changeOpen = (next: boolean) => {
+    if (busy) return;
+    if (next && status !== "authenticated") {
+      navigate(loginPath(location.pathname + location.search), { state: loginState(location) });
       return;
     }
+    setOpen(next);
+    setReason("");
+    setComment("");
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy || !canSubmit) return;
     setBusy(true);
     try {
       await invokeApi("support-api", {
-        ...credentials,
+        ...sessionCreds(),
         action: sellerHandle ? "report_account" : "report_product",
         product_id: productId,
         seller_handle: sellerHandle,
@@ -71,74 +92,45 @@ export function ReportProductDialog(
       }, 0);
       toast.success(tr("Жалоба отправлена", "Report submitted", "Шағым жіберілді"));
       setOpen(false);
-      setDiscardArmed(false);
-      setReason("");
-      setComment("");
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "";
-      const schemaUnavailable = message === "REPORTS_UNAVAILABLE" ||
-        message.includes("Could not find the table 'public.product_reports' in the schema cache");
-      toast.error(
-        schemaUnavailable
-          ? tr(
-            "Отправка жалоб временно недоступна. Попробуйте позже.",
-            "Reporting is temporarily unavailable. Please try again later.",
-            "Шағым жіберу уақытша қолжетімсіз. Кейінірек қайталап көріңіз.",
-          )
-          : message || tr("Не удалось отправить жалобу", "Could not submit the report", "Шағым жіберілмеді"),
-      );
+    } catch (error) {
+      console.error("Report error:", error);
+      const known = ERRORS.find(([text]) => error instanceof Error && error.message.includes(text));
+      toast.error(known
+        ? tr(known[0], known[1], known[2])
+        : tr("Не удалось отправить жалобу", "Could not submit the report", "Шағым жіберілмеді"));
     } finally {
       setBusy(false);
     }
-  }
+  };
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (busy) return;
-        if (!next && !discardArmed) {
-          setDiscardArmed(true);
-          return;
-        }
-        setDiscardArmed(false);
-        setOpen(next);
-        if (!next) {
-          setReason("");
-          setComment("");
-        }
-      }}
-    >
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button
           type="button"
           variant={variant}
           size={size}
-          className={className}
+          className={cn("bg-background text-destructive hover:bg-destructive/10 hover:text-destructive", className)}
         >
-          <Flag className="w-3.5 h-3.5 text-destructive mr-1.5" />{tr("Пожаловаться", "Report", "Шағымдану")}
+          <Flag className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+          <span className="truncate">{tr("Пожаловаться", "Report", "Шағымдану")}</span>
         </Button>
       </DialogTrigger>
       <DialogContent
         hideCloseButton
-        className="max-h-[90dvh] overflow-y-auto rounded-xl sm:max-w-lg"
+        className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl p-5 sm:rounded-2xl sm:p-6"
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => event.preventDefault()}
       >
-        <DialogClose disabled={busy} aria-label={tr("Закрыть", "Close", "Жабу")}
-          className="group absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full hover:bg-muted">
-          <X className="h-4 w-4" />
-          <span role="tooltip" className="pointer-events-none absolute right-full hidden whitespace-nowrap rounded-lg bg-foreground px-3 py-2 text-xs text-background [@media(hover:hover)]:group-hover:block">
-            {tr("Изменения не сохранятся", "Changes will be lost", "Өзгерістер сақталмайды")}
-          </span>
-        </DialogClose>
-        <form onSubmit={submit} className="space-y-5">
-          <DialogHeader className="pr-7">
-            <DialogTitle>
+        <UnsavedCloseButton disabled={busy} />
+        <form onSubmit={submit} className="min-w-0 space-y-5">
+          <DialogHeader className="px-8 text-center sm:text-center">
+            <DialogTitle className="leading-snug">
               {sellerHandle
                 ? tr("Пожаловаться на продавца", "Report seller", "Сатушыға шағымдану")
                 : tr("Пожаловаться на продукт", "Report product", "Өнімге шағымдану")}
             </DialogTitle>
-            <DialogDescription>{productTitle}</DialogDescription>
+            <DialogDescription className="line-clamp-2 [overflow-wrap:anywhere]">{productTitle}</DialogDescription>
           </DialogHeader>
           <fieldset className="space-y-2">
             <legend className="mb-2 text-sm font-semibold">
@@ -147,18 +139,19 @@ export function ReportProductDialog(
             {REASONS.map(([text, en, kk]) => (
               <label
                 key={text}
-                className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${
+                className={cn(
+                  "flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm transition-colors",
                   reason === text
-                    ? "border-primary bg-primary/5"
-                    : "border-border"
-                }`}
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
               >
                 <input
                   type="radio"
                   name={`${commentId}-reason`}
-                  required
+                  className="h-4 w-4 shrink-0 accent-primary"
                   checked={reason === text}
-                  onChange={() => { setDiscardArmed(false); setReason(text); }}
+                  onChange={() => setReason(text)}
                 />
                 {tr(text, en, kk)}
               </label>
@@ -166,25 +159,24 @@ export function ReportProductDialog(
           </fieldset>
           <div className="space-y-2">
             <label htmlFor={commentId} className="text-sm font-semibold">
-              {needsComment ? tr("Опишите, что произошло (обязательно)", "Describe what happened (required)", "Не болғанын сипаттаңыз (міндетті)") : tr("Комментарий (необязательно)", "Comment (optional)", "Пікір (міндетті емес)")}
+              {needsComment
+                ? tr("Опишите, что произошло (обязательно)", "Describe what happened (required)", "Не болғанын сипаттаңыз (міндетті)")
+                : tr("Комментарий (необязательно)", "Comment (optional)", "Пікір (міндетті емес)")}
             </label>
             <Textarea
               id={commentId}
-              required={needsComment}
               value={comment}
-              onChange={(e) => { setDiscardArmed(false); setComment(e.target.value); }}
+              onChange={(event) => setComment(event.target.value)}
               maxLength={4000}
-              rows={7}
-              className="min-h-[180px] resize-y rounded-xl"
+              className="min-h-[120px] resize-none rounded-xl text-base sm:text-sm"
             />
           </div>
-          <DialogFooter>
-            <Button disabled={busy || !canSubmit}>
-              {busy &&
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {tr("Отправить жалобу", "Submit report", "Шағым жіберу")}
+          <div className="flex justify-center">
+            <Button type="submit" disabled={busy || !canSubmit} className="min-w-0 max-w-full">
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+              <span className="truncate">{tr("Отправить жалобу", "Submit report", "Шағым жіберу")}</span>
             </Button>
-          </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

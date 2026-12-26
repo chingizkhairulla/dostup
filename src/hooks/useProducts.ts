@@ -32,10 +32,19 @@ export interface Product {
   access_duration_days: number | null;
   is_paused?: boolean;
   paused_message?: string | null;
+  /** The seller ended sales: nobody can buy or pay again. */
+  sales_closed?: boolean;
+  /** Paid buyers allowed at once; null means no limit. */
+  max_buyers?: number | null;
+  /** Every seat is taken (from the catalog; the buyer's own exemption is asked separately). */
+  seats_full?: boolean;
+  trial_mode?: "lesson" | "period" | null;
+  trial_button_text?: string | null;
   author_name?: string | null;
   seller_handle?: string | null;
   seller_avatar_url?: string | null;
   /** Editor preview only: fields showing a placeholder label instead of real text. Never stored. */
+  preview_is_paid?: boolean;
   preview_placeholders?: Array<"title" | "headline" | "description">;
   seller_type?: string | null;
   category_id?: string;
@@ -50,6 +59,9 @@ export interface Product {
   has_free_trial?: boolean;
   trial_days?: number | null;
   pricing_options?: ProductPricingOption[] | null;
+  /** Seller-only: auto message every new buyer gets in their personal chat. */
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export interface ProductPricingOption {
@@ -59,10 +71,10 @@ export interface ProductPricingOption {
   price: number;
   recurring_interval?: string | null;
   recurring_custom_days?: number | null;
+  access_duration_days?: number | null;
   has_free_trial: boolean;
   trial_preset?: "3" | "7" | "30" | "custom";
   trial_days?: number | null;
-  access_duration_days?: number | null;
   kaspi_link?: string | null;
   kaspi_phone?: string | null;
   /** Card number, digits grouped in fours. Lives only in pricing_options, no column. */
@@ -193,6 +205,9 @@ interface CreateProductInput {
   trial_days?: number | null;
   pricing_options?: ProductPricingOption[] | null;
   topic?: string | null;
+  max_buyers?: number | null;
+  welcome_message_enabled?: boolean;
+  welcome_message_text?: string | null;
 }
 
 export const useCreateProduct = () => {

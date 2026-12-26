@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { json } from "../_shared/http.ts";
+import { isInternalRequest } from "../_shared/internal.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -24,6 +27,8 @@ serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+
+  if (!(await isInternalRequest(req))) return json({ error: "Unauthorized" }, 401);
 
   try {
     console.log("Starting reminder check...");
@@ -144,37 +149,19 @@ async function sendReminderPush(
   };
 
   if (reminder.target_role === "creator") {
-    // Creator tokens have user_id = NULL, query push_tokens directly
-    const { data: tokens, error: tokensError } = await supabase
-      .from("push_tokens")
-      .select("id, fcm_token")
-      .is("user_id", null)
-      .eq("user_role", "creator");
-
-    if (tokensError || !tokens || tokens.length === 0) {
-      console.log(`No creator push tokens found`);
+    // Only the seller who owns the product, by account.
+    const { data: booking } = await supabase
+      .from("simple_bookings")
+      .select("schedule_id")
+      .eq("id", reminder.booking_id)
+      .maybeSingle();
+    const creatorAccountId = await creatorAccountForSchedule(supabase, booking?.schedule_id);
+    if (!creatorAccountId) {
+      console.log(`No seller account for reminder ${reminder.id}`);
       return false;
     }
-
-    // Send to all creator tokens via send-push-notification won't work (user_id is null)
-    // Instead, invoke for each token directly — but send-push-notification expects userId
-    // We need to send FCM directly. Let's use the first token approach via invoke with a workaround:
-    // Actually, let's just call send-push-notification for each token by using a special flag
-    // Simplest: query tokens here and call the edge function per token... but that's wasteful.
-    // Better: send to ALL creator tokens by invoking send-push-notification with a special identifier.
-    
-    // Since send-push-notification queries by user_id and creator has user_id=NULL,
-    // we pass userId=null and rely on targetRole to filter. But the function requires userId.
-    // Let's just call it with a dummy and targetRole, then fix the function... 
-    // Actually simplest fix: call send-push-notification with userId="__creator__" and handle in that function.
-    // But that requires changing send-push-notification too. 
-    
-    // Simplest approach: directly send FCM from here for creator tokens.
-    // But we don't have FCM logic here. Let's invoke send-push-notification differently.
-    
-    // Best approach: pass targetRole=creator and let send-push-notification handle null user_id
     const { error: pushError } = await supabase.functions.invoke("send-push-notification", {
-      body: { userId: null, title, body, data, targetRole: "creator" }
+      body: { creatorAccountId, title, body, data, targetRole: "creator" }
     });
 
     if (pushError) {

@@ -28,7 +28,7 @@ vi.mock("@/lib/sessionApi", () => ({
 import ProductPreviewRoute from "@/pages/ProductPreviewRoute";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { InstallPromptProvider } from "@/contexts/InstallPromptContext";
-import { dataMessage } from "@/lib/productPreview";
+import { dataMessage, scaleMessage } from "@/lib/productPreview";
 
 const draft = {
   id: "preview",
@@ -72,6 +72,20 @@ describe("ProductPreviewRoute", () => {
       { source: "dostup-preview", type: "ready" },
       window.location.origin,
     );
+  });
+
+  // The preview draws the same scrollbar as the editor beside it.
+  it("uses the editor's scrollbar, sized for how much the frame is scaled", async () => {
+    renderRoute();
+    expect(document.documentElement).toHaveClass("editor-scroll");
+
+    window.dispatchEvent(
+      new MessageEvent("message", { data: scaleMessage(0.5), origin: window.location.origin }),
+    );
+
+    await waitFor(() => {
+      expect(document.documentElement.style.getPropertyValue("--scrollbar-zoom")).toBe("2");
+    });
   });
 
   it("starts empty and renders the draft once the parent sends it", async () => {

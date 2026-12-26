@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { addressTokens, creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { json } from "../_shared/http.ts";
+import { isInternalRequest } from "../_shared/internal.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,6 +79,8 @@ async function getAccessToken(): Promise<string> {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  if (!(await isInternalRequest(req))) return json({ error: "Unauthorized" }, 401);
+
   try {
     const { type, record } = await req.json();
     console.log(`Reschedule request notification: ${type}`, record);
@@ -131,6 +136,8 @@ serve(async (req) => {
           targetRole = "teacher";
         }
       }
+      // Without a teacher it goes to the seller who owns the product, and only to them.
+      if (targetRole === "creator") targetUserId = await creatorAccountForSchedule(supabase, record.schedule_id);
 
       targetLink = targetRole === "teacher" ? "/teacher" : "/creator";
 
@@ -138,8 +145,8 @@ serve(async (req) => {
       let totalSent = 0;
 
       const sendToRole = async (userId: string | null, role: string) => {
-        const query = supabase.from("push_tokens").select("id, fcm_token").eq("user_role", role);
-        if (userId) query.eq("user_id", userId);
+        const query = addressTokens(supabase.from("push_tokens").select("id, fcm_token").eq("user_role", role), userId, role);
+        if (!query) return 0;
         const { data: tokens } = await query;
         if (!tokens?.length) return 0;
 
@@ -178,9 +185,6 @@ serve(async (req) => {
       };
 
       totalSent = await sendToRole(targetUserId, targetRole);
-      if (!targetUserId && targetRole === "creator") {
-        totalSent += await sendToRole(null, "creator");
-      }
 
       console.log(`Reschedule request (from student): sent ${totalSent} notifications`);
       return new Response(JSON.stringify({ success: true, sent: totalSent }),

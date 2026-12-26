@@ -20,6 +20,7 @@ self.addEventListener('push', (event) => {
       icon: "/icon-192.png",
       badge: "/icon-192.png",
       tag: data.type || "default",
+      renotify: data.type === "payment",
       data: data,
       vibrate: [200, 100, 200],
       requireInteraction: true
@@ -35,7 +36,7 @@ self.addEventListener('notificationclick', (event) => {
   let targetUrl = '/';
 
   if (data.type === 'payment') {
-    targetUrl = '/creator?tab=users';
+    targetUrl = '/creator?tab=users&products=all';
   } else if (data.type === 'booking' || data.type === 'cancellation') {
     targetUrl = '/creator';
   } else if (data.type === 'creator_cancellation' || data.type === 'reminder' || data.type === 'material_unlocked') {

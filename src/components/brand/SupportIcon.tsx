@@ -2,7 +2,7 @@ import type { SVGProps } from "react";
 
 /**
  * Support: a round smiley face wearing a headset — the band over the head, ear cushions on both
- * sides, the microphone boom from the right ear down past the chin. Spans y 2–22 like the bell and
+ * sides, the microphone boom from the right ear down past the chin, with a round mouthpiece. Spans y 2–22 like the bell and
  * the gear beside it in the header, so their top and bottom edges line up.
  */
 const SupportIcon = ({ strokeWidth = 1.75, ...props }: SVGProps<SVGSVGElement>) => (
@@ -26,8 +26,9 @@ const SupportIcon = ({ strokeWidth = 1.75, ...props }: SVGProps<SVGSVGElement>) 
     {/* Ear cushions, just outside the face */}
     <rect x="1.75" y="10.5" width="3.75" height="6.25" rx="1.75" />
     <rect x="18.5" y="10.5" width="3.75" height="6.25" rx="1.75" />
-    {/* Microphone boom and mouthpiece: its bottom sits on y=22, the bell's bottom line */}
-    <path d="M20.375 16.75v2.25a3 3 0 0 1-3 3H15" />
+    {/* Microphone boom ending in a round mouthpiece; its bottom sits on y=22, the bell's bottom line */}
+    <path d="M20.375 16.75v1.25a3 3 0 0 1-3 3h-0.9" />
+    <circle cx="15.5" cy="21" r="1" fill="currentColor" />
   </svg>
 );
 

@@ -4,8 +4,11 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
+// `bg-clip-padding`: the fill stops at the inside of the border. Otherwise a translucent
+// hover border is drawn over the translucent fill, and on Windows at 125–150% scaling
+// the rounded corners come out darker than the sides, in visible pixel steps.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 motion-safe:active:scale-[0.98] min-h-[44px] touch-manipulation",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-clip-padding text-sm font-semibold ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 motion-safe:active:scale-[0.98] min-h-[44px] touch-manipulation",
   {
     variants: {
       variant: {

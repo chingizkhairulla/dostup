@@ -1,21 +1,19 @@
 import { checkSignals } from '../_shared/moderation.ts'
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
-  escapeIlike,
-  findOrCreateProfile,
   issueAppSession,
   issueOnboardingSession,
   listProfiles,
   loadAccountForProfile,
-  parseOnboardingAuthUserId,
+  onboardingAuthUserId,
   pickUsableProfile,
   PROFILE_COLUMNS,
-  profileTypeForAccount,
   publicProfiles,
+  resolveSessionProfileId,
   type ProfileRow,
 } from '../_shared/profiles.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { serve, wantsCookie } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -30,9 +28,9 @@ serve(async (req) => {
 
   try {
     const body = await req.json()
-    const { token } = body
+    const { token, moderatorToken, action } = body
 
-    if (!token) {
+    if (!token && action !== 'logout') {
       return new Response(
         JSON.stringify({ valid: false }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
@@ -44,7 +42,17 @@ serve(async (req) => {
       getServiceKey(),
     )
 
+    if (action === 'logout') {
+      if (token) await supabase.from('creator_sessions').delete().eq('token', token)
+      if (moderatorToken) await supabase.from('moderator_sessions').delete().eq('token', moderatorToken)
+      return new Response(
+        JSON.stringify({ ok: true, ...(token && { token: '' }), ...(moderatorToken && { moderatorToken: '' }) }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      )
+    }
+
     if (!(await checkSignals(supabase, req, body))) return new Response(JSON.stringify({ valid: false }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+
     const { data: session, error } = await supabase
       .from('creator_sessions')
       .select('*')
@@ -52,8 +60,13 @@ serve(async (req) => {
       .gt('expires_at', new Date().toISOString())
       .maybeSingle()
 
+    const profileId = session && !onboardingAuthUserId(session)
+      ? await resolveSessionProfileId(supabase, session)
+      : null
+    const account = profileId ? await loadAccountForProfile(supabase, profileId) : null
+
     // --- JWT fallback: if token not in DB, try Authorization header ---
-    if (error || !session) {
+    if (error || !session || account?.is_blocked) {
       const authHeader = req.headers.get('authorization') || ''
       const jwt = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
       let authUserId: string | null = null
@@ -122,45 +135,18 @@ serve(async (req) => {
       )
     }
 
-    const onboardingAuthId = parseOnboardingAuthUserId(session.creator_name)
-    if (onboardingAuthId) {
+    const renewed = wantsCookie(req) ? { newToken: session.token } : {}
+    if (onboardingAuthUserId(session)) {
       return new Response(
         JSON.stringify({
           valid: true,
           needsOnboarding: true,
           creatorName: session.creator_name,
           profiles: [],
+          ...renewed,
         }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
       )
-    }
-
-    let profileId = session.profile_id
-    if (!profileId) {
-      if (typeof session.creator_name === 'string' && session.creator_name.startsWith('buyer:')) {
-        profileId = session.creator_name.slice(6)
-      } else if (session.creator_name) {
-        const { data: acc } = await supabase
-          .from('creator_accounts')
-          .select('profile_id, auth_user_id, display_name, account_type')
-          .ilike('login', escapeIlike(session.creator_name))
-          .maybeSingle()
-        if (acc?.profile_id) {
-          profileId = acc.profile_id
-        } else if (acc?.auth_user_id) {
-          const type = profileTypeForAccount(acc.account_type)
-          const p = await findOrCreateProfile(
-            supabase,
-            acc.auth_user_id,
-            type,
-            acc.display_name || session.creator_name,
-          )
-          if (p) profileId = p.id
-        }
-      }
-      if (profileId) {
-        await supabase.from('creator_sessions').update({ profile_id: profileId }).eq('token', token)
-      }
     }
 
     let profile: ProfileRow | null = null
@@ -173,7 +159,6 @@ serve(async (req) => {
       profile = (data as ProfileRow | null) ?? null
     }
 
-    const account = profile ? await loadAccountForProfile(supabase, profile.id) : null
     const profiles = profile?.auth_user_id
       ? publicProfiles(await listProfiles(supabase, profile.auth_user_id))
       : profile
@@ -198,6 +183,7 @@ serve(async (req) => {
         accountType: account?.account_type ?? null,
         createdAt: profile?.created_at ?? session.created_at,
         profiles,
+        ...renewed,
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
@@ -208,4 +194,4 @@ serve(async (req) => {
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
   }
-})
+}, 'session')

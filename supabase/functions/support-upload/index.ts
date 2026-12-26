@@ -1,8 +1,9 @@
-import { supportIdentity } from '../_shared/moderation.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { presignPut } from '../_shared/s3.ts'
 import { presignChatVideo } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
+import { openSupportThread, resolveSupportUser, type SupportUser } from '../_shared/supportThread.ts'
+import { serve } from '../_shared/serve.ts'
 
 // Multipart sibling of support-api: takes one file for a support thread and puts it in the
 // private support-attachments bucket. It returns a storage path, never a public URL — the
@@ -38,7 +39,7 @@ const ALLOWED = new Set([
 const kindOf = (mime: string): 'image' | 'video' | 'file' =>
   mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
@@ -49,8 +50,10 @@ Deno.serve(async (req) => {
     const form = isJson ? null : await req.formData()
     const field = (key: string) => String((body ? body[key] : form!.get(key)) || '')
     const file = form ? form.get('file') as File | null : null
+    const presignVideo = body?.action === 'presign_video'
     const moderatorToken = field('moderatorToken')
-    let threadId: string
+    let threadId = ''
+    let user: SupportUser | null = null
     if (moderatorToken) {
       const { data: session } = await supabase.from('moderator_sessions')
         .select('id').eq('token', moderatorToken).gt('expires_at', new Date().toISOString()).maybeSingle()
@@ -60,18 +63,13 @@ Deno.serve(async (req) => {
       if (!thread) return json({ error: 'Thread not found' }, 404)
       threadId = thread.id
     } else {
-      const who = await supportIdentity(supabase, body || {
-        token: field('token'), sessionToken: field('sessionToken'),
-        creatorToken: field('creatorToken'), creatorName: field('creatorName'),
+      user = await resolveSupportUser(supabase, {
+        creatorToken: field('creatorToken'),
+        creatorName: field('creatorName'),
+        sessionToken: field('sessionToken'),
       })
-      if (!who) return json({ error: 'Unauthorized' }, 401)
-      const { data: thread, error } = await supabase.from('support_threads')
-        .upsert({ user_type: who.userType, user_ref: who.userRef, display_name: who.displayName || who.userRef },
-          { onConflict: 'user_type,user_ref' }).select('id').single()
-      if (error) return json({ error: error.message }, 500)
-      threadId = thread.id
+      if (!user) return json({ error: 'Unauthorized' }, 401)
     }
-    const presignVideo = body?.action === 'presign_video'
 
     if (!presignVideo) {
       if (!file) return json({ error: 'No file' }, 400)
@@ -79,6 +77,9 @@ Deno.serve(async (req) => {
       const mime = file.type || 'application/octet-stream'
       if (!ALLOWED.has(mime)) return json({ error: `Unsupported type: ${mime}` }, 415)
     }
+
+    // Same thread resolution as support-api, so the first file can open a thread.
+    if (user) threadId = (await openSupportThread(supabase, user)).id
 
     if (presignVideo) {
       const result = await presignChatVideo('support', threadId, field('file_name'), field('file_type'), Number(body?.file_size) || 0)

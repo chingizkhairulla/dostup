@@ -1,3 +1,7 @@
+import { Link } from "react-router-dom";
+import { usePriceNotifications } from "@/hooks/usePriceNotifications";
+import { marketplaceText } from "@/lib/marketplaceText";
+import { formatPriceTenge } from "@/lib/catalog";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +16,7 @@ import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePur
 import { buildPaymentReminders, type PaymentReminderItem } from "@/lib/paymentReminders";
 import { format, formatDistanceToNow } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
+import { AppNotificationCard, useAppNotifications, type AppNotification } from "@/components/notifications/AppNotificationsList";
 import LessonMovedNotice, { type LessonMovedRecord } from "@/components/schedule/LessonMovedNotice";
 
 interface BookingCancellation {
@@ -32,6 +37,8 @@ interface ConfirmedPurchase {
   product_id: string;
   confirmed_at: string;
   product_title: string;
+  is_trial: boolean;
+  trial_lesson: boolean;
 }
 
 interface MaterialUnlock {
@@ -77,6 +84,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
   const { user } = useSimpleAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { data: priceNotifications = [], isLoading: loadingPrices } = usePriceNotifications(user?.id);
+  const priceCopy = marketplaceText(language);
 
   const { data: subscriptions = [] } = useSimpleSubscriptions();
   const { data: myPurchases = [] } = useSimplePurchases();
@@ -122,6 +131,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
         product_id: string;
         created_at?: string;
         confirmed_at?: string | null;
+        is_trial?: boolean | null;
+        trial_lesson?: boolean;
         product?: { title?: string } | null;
       }[] }>("checkout", {
         action: "list_my_purchases",
@@ -134,6 +145,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
           product_id: p.product_id,
           confirmed_at: p.confirmed_at || p.created_at || "",
           product_title: p.product?.title || "",
+          is_trial: Boolean(p.is_trial),
+          trial_lesson: Boolean(p.trial_lesson),
         }))
         .filter((p) => !!p.confirmed_at)
         .sort((a, b) => new Date(b.confirmed_at).getTime() - new Date(a.confirmed_at).getTime())
@@ -271,7 +284,10 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
 
   const locale = { en: enUS, kk, ru }[language];
 
-  const isLoading = loadingCancellations || loadingPurchases || loadingUnlocks || loadingRejected || loadingIncoming || loadingMoved;
+  const { data: appNotifications = [] } = useAppNotifications("buyer", !!user);
+
+  const isLoading = loadingPrices || loadingCancellations || loadingPurchases || loadingUnlocks ||
+    loadingRejected || loadingIncoming || loadingMoved;
 
   if (isLoading) {
     return (
@@ -283,20 +299,24 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
 
   // Merge all notifications into a single timeline
   type NotificationItem = 
+    | { type: "price_change"; date: string; data: (typeof priceNotifications)[number] }
     | { type: "cancellation"; date: string; data: BookingCancellation }
     | { type: "purchase_confirmed"; date: string; data: ConfirmedPurchase }
     | { type: "material_unlock"; date: string; data: MaterialUnlock }
     | { type: "reschedule_rejected"; date: string; data: RejectedReschedule }
     | { type: "incoming_reschedule"; date: string; data: IncomingReschedule }
+    | { type: "app"; date: string; data: AppNotification }
     | { type: "lesson_moved"; date: string; data: LessonMovedRecord }
     | { type: "payment_reminder"; date: string; data: PaymentReminderItem };
 
   const allNotifications: NotificationItem[] = [
+    ...priceNotifications.map(n => ({ type: "price_change" as const, date: n.created_at, data: n })),
     ...cancellations.map(c => ({ type: "cancellation" as const, date: c.cancelled_at, data: c })),
     ...confirmedPurchases.map(p => ({ type: "purchase_confirmed" as const, date: p.confirmed_at, data: p })),
     ...materialUnlocks.map(u => ({ type: "material_unlock" as const, date: u.unlocked_at, data: u })),
     ...rejectedReschedules.map(r => ({ type: "reschedule_rejected" as const, date: r.responded_at, data: r })),
     ...incomingReschedules.map(r => ({ type: "incoming_reschedule" as const, date: r.created_at, data: r })),
+    ...appNotifications.map(n => ({ type: "app" as const, date: n.created_at, data: n })),
     ...movedLessons.map(r => ({ type: "lesson_moved" as const, date: r.created_at, data: r })),
     ...paymentReminders.map(r => ({ type: "payment_reminder" as const, date: r.triggerDate, data: r })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -326,6 +346,27 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
       ) : (
         <div className="space-y-3">
           {allNotifications.map((item) => {
+            if (item.type === "price_change") {
+              const notice = item.data;
+              return (
+                <Card key={notice.id}>
+                  <CardContent className="flex items-start gap-3 p-4">
+                    <Bell className="mt-1 h-5 w-5 shrink-0 text-primary" aria-hidden />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="font-medium">{priceCopy.priceChange}</p>
+                      <Link className="block break-words text-sm text-primary hover:underline"
+                        to={`/checkout/${encodeURIComponent(notice.product_id)}`}>
+                        {notice.product_title}
+                      </Link>
+                      <p className="text-sm text-muted-foreground">{priceCopy.renewalNotice(formatPriceTenge(notice.price))}</p>
+                      <p className="text-xs text-muted-foreground">{format(new Date(notice.created_at), "d MMM, HH:mm", { locale })}</p>
+                    </div>
+                    {isNew(notice.created_at) && <Badge>{t("new")}</Badge>}
+                  </CardContent>
+                </Card>
+              );
+            }
+            if (item.type === "app") return <AppNotificationCard key={`app-${item.data.id}`} item={item.data} />;
             if (item.type === "payment_reminder") {
               const reminder = item.data as PaymentReminderItem;
               const dueText =
@@ -448,7 +489,11 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-base font-medium text-foreground">
-                          {language === "ru" ? "Оплата подтверждена" : "Төлем расталды"}
+                          {!purchase.is_trial
+                            ? t("notifPaymentConfirmed")
+                            : purchase.trial_lesson
+                              ? t("notifTrialLessonBooked")
+                              : t("notifTrialPeriodOpened")}
                         </p>
                         <p className="text-sm text-muted-foreground mt-1">
                           {purchase.product_title}

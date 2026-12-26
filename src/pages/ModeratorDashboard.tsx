@@ -2,7 +2,8 @@ import ModeratorReportsPanel from "@/components/moderator/ModeratorReportsPanel"
 import { useLanguage } from "@/contexts/LanguageContext";
 import MessengerLayout from "@/components/messages/MessengerLayout";
 import type { ProductReport } from "@/lib/moderationTypes";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { FUNCTIONS_URL } from "@/lib/functionsApi";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -38,7 +39,7 @@ import {
   BookOpen,
   Lightbulb,
   AlertTriangle,
-  MessageSquare,
+  MessageCircle,
   MessageSquarePlus,
   Check,
   X,
@@ -48,7 +49,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import SupportChat from "@/components/SupportChat";
 import { AppLogoLink } from "@/components/auth/AuthMark";
-import { clearAppSession } from "@/lib/creatorAuth";
+import { clearAppSession, endModeratorSession, exchangeCreatorSession } from "@/lib/creatorAuth";
 import { useFCMRegistration } from "@/hooks/useFCMRegistration";
 import { cn } from "@/lib/utils";
 
@@ -118,10 +119,9 @@ const ModeratorDashboard = () => {
     { key: "sellers", label: sellerTitle, icon: Users },
     { key: "topic_suggestions", label: tr("Новые темы", "New topics", "Жаңа тақырыптар"), icon: Lightbulb },
     { key: "reports", label: tr("Жалобы", "Reports", "Шағымдар"), icon: AlertTriangle },
-    { key: "support", label: t("messages"), icon: MessageSquare },
+    { key: "support", label: t("messages"), icon: MessageCircle },
   ];
   const navigate = useNavigate();
-  const baseUrl = import.meta.env.VITE_SUPABASE_URL as string;
   const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
   const [token, setToken] = useState<string>(() =>
     typeof window !== "undefined" ? localStorage.getItem("moderator_token") || "" : ""
@@ -134,8 +134,14 @@ const ModeratorDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [creators, setCreators] = useState<CreatorRow[]>([]);
   const [totals, setTotals] = useState<Totals>({ students: 0 });
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const [loadedThreads, setThreads] = useState<Thread[]>([]);
   const [selectedThread, setSelectedThread] = useState<Thread | null>(null);
+  // The chat on the screen is being read, whatever the last loaded list says.
+  const readingId = activeSection === "support" ? selectedThread?.id : undefined;
+  const threads = useMemo(
+    () => loadedThreads.map((thread) => (thread.id === readingId ? { ...thread, unread_for_moderator: 0 } : thread)),
+    [loadedThreads, readingId],
+  );
 
   const [topicSuggestions, setTopicSuggestions] = useState<TopicSuggestion[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
@@ -178,7 +184,7 @@ const ModeratorDashboard = () => {
         overrideToken ??
         token ??
         (typeof window !== "undefined" ? localStorage.getItem("moderator_token") || "" : "");
-      const resp = await fetch(`${baseUrl}/functions/v1/moderator-api`, {
+      const resp = await fetch(`${FUNCTIONS_URL}/moderator-api`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -189,7 +195,7 @@ const ModeratorDashboard = () => {
       });
       return resp.json();
     },
-    [baseUrl, anonKey, token]
+    [anonKey, token]
   );
 
   const loadStats = useCallback(
@@ -203,19 +209,25 @@ const ModeratorDashboard = () => {
     [call]
   );
 
+  // Opening a chat reads it: its counter goes away at once and does not come back on leaving.
+  const openThread = useCallback((thread: Thread | null) => {
+    setSelectedThread(thread);
+    setThreads((prev) => prev.map((item) =>
+      item.id === thread?.id || item.id === readingId ? { ...item, unread_for_moderator: 0 } : item));
+  }, [readingId]);
+
+  const linkedThreadId = useRef(new URLSearchParams(window.location.search).get("thread"));
   const loadThreads = useCallback(
     async (overrideToken?: string) => {
       const data = await call({ action: "support_list_threads" }, overrideToken);
       if (data?.success) {
         setThreads(data.threads);
-        const params = new URLSearchParams(window.location.search);
-        const threadId = params.get("thread");
-        if (threadId && data.threads) {
-          const match = data.threads.find((t: Thread) => t.id === threadId);
-          if (match) {
-            setSelectedThread(match);
-            setActiveSection("support");
-          }
+        // A notification link opens its chat once; the list reloads every few seconds.
+        const linked = data.threads.find((t: Thread) => t.id === linkedThreadId.current);
+        if (linked) {
+          linkedThreadId.current = null;
+          setSelectedThread(linked);
+          setActiveSection("support");
         }
       }
     },
@@ -377,12 +389,12 @@ const ModeratorDashboard = () => {
 
       try {
         const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (user?.email?.trim().toLowerCase() === "dostup.support@gmail.com") {
-          const { data: claimedToken, error } = await supabase.rpc("claim_moderator_session");
-          if (!error && claimedToken && typeof claimedToken === "string") {
-            localStorage.setItem("moderator_token", claimedToken);
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (session?.user.email?.trim().toLowerCase() === "dostup.support@gmail.com") {
+          await exchangeCreatorSession(session);
+          const claimedToken = localStorage.getItem("moderator_token");
+          if (claimedToken) {
             if (!active) return;
             setToken(claimedToken);
             await Promise.all([
@@ -436,6 +448,7 @@ const ModeratorDashboard = () => {
   }, [loadTopicSuggestions, loadStats, token]);
 
   const logout = async () => {
+    await endModeratorSession();
     localStorage.removeItem("moderator_token");
     setToken("");
     clearAppSession();
@@ -900,7 +913,7 @@ const ModeratorDashboard = () => {
             </div>
           )}
 
-          {activeSection === "reports" && <ModeratorReportsPanel reports={reports} loading={loadingReports} failed={reportsFailed} call={call} onChange={async () => { await Promise.all([loadReports(),loadStats(),loadThreads()]); }} onThread={thread => { setSelectedThread(thread); setActiveSection('support'); void loadThreads(); }} />}
+          {activeSection === "reports" && <ModeratorReportsPanel reports={reports} loading={loadingReports} failed={reportsFailed} call={call} onChange={async () => { await Promise.all([loadReports(),loadStats(),loadThreads()]); }} onThread={thread => { openThread(thread); setActiveSection('support'); void loadThreads(); }} />}
 
           {activeSection === "improvements" && (
             <div className="space-y-6">
@@ -930,7 +943,7 @@ const ModeratorDashboard = () => {
               categories={[{
                 key: "support",
                 label: t("messages"),
-                icon: MessageSquare,
+                icon: MessageCircle,
                 emptyText: tr("Чатов пока нет", "No chats yet", "Әзірге чаттар жоқ"),
                 items: threads.map((thread) => ({
                   id: thread.id,
@@ -941,8 +954,8 @@ const ModeratorDashboard = () => {
                 })),
               }]}
               selectedId={selectedThread?.id ?? null}
-              onSelect={(id) => setSelectedThread(threads.find((thread) => thread.id === id) ?? null)}
-              onBack={() => setSelectedThread(null)}
+              onSelect={(id) => openThread(threads.find((thread) => thread.id === id) ?? null)}
+              onBack={() => openThread(null)}
               header={<div className="truncate font-semibold">{selectedThread?.display_name}</div>}
             >
               {selectedThread && (

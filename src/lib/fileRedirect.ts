@@ -1,3 +1,4 @@
+import { fileCredential, FUNCTIONS_URL } from "@/lib/functionsApi";
 import { sessionCreds } from './sessionApi';
 
 /**
@@ -38,10 +39,10 @@ export function buildS3RedirectUrl(
   params.set('role', role);
   if (userId) params.set('userId', userId);
   if (downloadFileName) params.set('download', downloadFileName);
-  for (const [key, value] of Object.entries(sessionCreds())) if (value) params.set(key, value);
+  for (const [key, value] of Object.entries(sessionCreds())) if (value) params.set(key, fileCredential(value));
   // Add apikey for edge function auth
   params.set('apikey', SUPABASE_KEY);
-  return `${SUPABASE_URL}/functions/v1/s3-redirect?${params.toString()}`;
+  return `${SUPABASE_URL}${FUNCTIONS_URL}/s3-redirect?${params.toString()}`;
 }
 
 /**
@@ -55,9 +56,9 @@ export function buildStorageRedirectUrl(
   const params = new URLSearchParams();
   params.set('path', path);
   if (downloadFileName) params.set('download', downloadFileName);
-  for (const [key, value] of Object.entries(sessionCreds())) if (value) params.set(key, value);
+  for (const [key, value] of Object.entries(sessionCreds())) if (value) params.set(key, fileCredential(value));
   params.set('apikey', SUPABASE_KEY);
-  return `${SUPABASE_URL}/functions/v1/storage-redirect?${params.toString()}`;
+  return `${SUPABASE_URL}${FUNCTIONS_URL}/storage-redirect?${params.toString()}`;
 }
 
 /**

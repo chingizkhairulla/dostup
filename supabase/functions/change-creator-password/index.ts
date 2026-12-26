@@ -1,7 +1,8 @@
 import { getServiceKey } from '../_shared/keys.ts'
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { forgetLoginAttempt, startLoginAttempt } from '../_shared/loginAttempts.ts'
 import { escapeIlike } from '../_shared/profiles.ts'
+import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -102,6 +103,13 @@ serve(async (req) => {
       })
     }
 
+    const attempt = await startLoginAttempt(supabase, req, account.login.toLowerCase())
+    if (!attempt) {
+      return new Response(JSON.stringify({ error: 'too_many_attempts' }), {
+        status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      })
+    }
+
     const ok = await verifyPassword(currentPassword, account.password_hash)
     if (!ok) {
       return new Response(JSON.stringify({ error: 'wrong_password' }), {
@@ -109,6 +117,7 @@ serve(async (req) => {
       })
     }
 
+    await forgetLoginAttempt(supabase, attempt)
     const newHash = await hashPassword(newPassword)
     const { error: updateError } = await supabase
       .from('creator_accounts')

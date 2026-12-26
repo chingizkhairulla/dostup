@@ -1,4 +1,5 @@
 import { sessionCreds } from "./sessionApi";
+import { FUNCTIONS_URL } from "@/lib/functionsApi";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadMaterialObject } from "./materialUpload";
 
@@ -44,10 +45,9 @@ export async function getS3FileBlob(
   role: 'student' | 'teacher' | 'creator',
   userId?: string
 ): Promise<{ blob: Blob; fileName: string }> {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-  const response = await fetch(`${supabaseUrl}/functions/v1/s3-download-proxy`, {
+  const response = await fetch(`${FUNCTIONS_URL}/s3-download-proxy`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${supabaseKey}`,
@@ -89,7 +89,7 @@ export async function uploadFileToS3(
   }
 ): Promise<string> {
   return uploadMaterialObject(file, {
-    endpoint: `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/s3-presign-upload`,
+    endpoint: `${FUNCTIONS_URL}/s3-presign-upload`,
     publicKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     credentials: {
       productId, role, creatorToken: options.creatorToken, creatorName: options.creatorName,

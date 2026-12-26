@@ -1,3 +1,4 @@
+import { COOKIE_LOGIN_HEADER, FUNCTIONS_URL } from "@/lib/functionsApi";
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Input } from "@/components/ui/input";
@@ -48,11 +49,11 @@ const PasswordLoginScreen = ({ onBack }: PasswordLoginScreenProps) => {
 
     if (loginName.toLowerCase() === "moderator") {
       try {
-        const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/verify-moderator-password`;
+        const url = `${FUNCTIONS_URL}/verify-moderator-password`;
         const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
         const resp = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json", apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+          headers: { "Content-Type": "application/json", apikey: anonKey, Authorization: `Bearer ${anonKey}`, ...COOKIE_LOGIN_HEADER },
           body: JSON.stringify({ login: loginName, password }),
         });
         const data = await resp.json();
@@ -113,7 +114,7 @@ const PasswordLoginScreen = ({ onBack }: PasswordLoginScreenProps) => {
     }
 
     try {
-      const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/verify-creator-password`;
+      const url = `${FUNCTIONS_URL}/verify-creator-password`;
       const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
       const resp = await fetch(url, {
         method: "POST",
@@ -121,6 +122,7 @@ const PasswordLoginScreen = ({ onBack }: PasswordLoginScreenProps) => {
           "Content-Type": "application/json",
           apikey: anonKey,
           Authorization: `Bearer ${anonKey}`,
+          ...COOKIE_LOGIN_HEADER,
         },
         body: JSON.stringify({ password, creatorName: loginName }),
       });

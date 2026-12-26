@@ -19,6 +19,7 @@ export function useAccessibleProducts() {
         product_id: s.product_id,
         product: s.product,
         created_at: s.current_period_start,
+        is_trial: false,
       }));
     return [...oneTime, ...fromSubs];
   }, [purchases, subscriptions]);
@@ -28,5 +29,10 @@ export function useAccessibleProducts() {
     [accessiblePurchases],
   );
 
-  return { accessiblePurchases, productIds, isLoading: purchasesLoading || subsLoading };
+  const paidProductIds = useMemo(
+    () => [...new Set(accessiblePurchases.filter((purchase) => !purchase.is_trial).map((purchase) => purchase.product_id))],
+    [accessiblePurchases],
+  );
+
+  return { accessiblePurchases, productIds, paidProductIds, isLoading: purchasesLoading || subsLoading };
 }

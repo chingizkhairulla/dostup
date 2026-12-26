@@ -1,8 +1,9 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveCreator, serviceClient } from '../_shared/session.ts'
 import { completePurchase, recordVerificationEvent } from '../_shared/purchase.ts'
+import { serve } from '../_shared/serve.ts'
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

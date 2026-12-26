@@ -1,3 +1,4 @@
+import { COOKIE_LOGIN_HEADER, FUNCTIONS_URL } from "@/lib/functionsApi";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Input } from "@/components/ui/input";
@@ -55,7 +56,7 @@ const CreatorLoginForm = ({ onBack }: CreatorLoginFormProps) => {
 
   const verifyPasswordViaEdgeFunction = async (password: string, name: string): Promise<boolean> => {
     try {
-      const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/verify-creator-password`;
+      const url = `${FUNCTIONS_URL}/verify-creator-password`;
       const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
       const resp = await fetch(url, {
         method: "POST",
@@ -63,6 +64,7 @@ const CreatorLoginForm = ({ onBack }: CreatorLoginFormProps) => {
           "Content-Type": "application/json",
           apikey: anonKey,
           Authorization: `Bearer ${anonKey}`,
+          ...COOKIE_LOGIN_HEADER,
         },
         body: JSON.stringify({ password, creatorName: name }),
       });

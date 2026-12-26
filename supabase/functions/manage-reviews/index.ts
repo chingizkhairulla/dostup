@@ -1,6 +1,7 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { buyerCanReviewProduct } from '../_shared/subscription.ts'
+import { serve } from '../_shared/serve.ts'
 
 const MAX_COMMENT_LENGTH = 2000
 
@@ -12,7 +13,7 @@ function ratingSummary(rows: Array<{ rating: number }>) {
   return { avgRating, reviewCount }
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
 
   try {

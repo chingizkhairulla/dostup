@@ -1,3 +1,4 @@
+import { usePriceNotifications } from "@/hooks/usePriceNotifications";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -9,6 +10,7 @@ import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
 import { HeaderAccountControl, HeaderNotificationsButton, HeaderSupportButton } from "@/components/layout/HeaderControls";
 import NotificationsTab from "@/components/dashboard/NotificationsTab";
+import PushPermissionCard from "@/components/notifications/PushPermissionCard";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import HomeTab from "@/components/dashboard/HomeTab";
 import MessagesTab from "@/components/dashboard/MessagesTab";
@@ -30,6 +32,7 @@ import { cn } from "@/lib/utils";
 const Dashboard = () => {
   const [lastViewedAt, setLastViewedAt] = useState<Date | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const { user, status, profileType } = useSimpleAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -157,6 +160,7 @@ const Dashboard = () => {
     enabled: !!user?.id,
   });
 
+  const { data: priceNotifications } = usePriceNotifications(user?.id);
   const { data: subscriptions = [] } = useSimpleSubscriptions();
   const { data: myPurchases = [] } = useSimplePurchases();
   const { data: pendingProductIds = [] } = useQuery({
@@ -184,9 +188,10 @@ const Dashboard = () => {
     const newUnlocks = materialUnlocks.filter((u) => new Date(u.unlocked_at) > compareDate).length;
     const newRejections = rejectedReschedules.filter((r) => r.responded_at && new Date(r.responded_at) > compareDate).length;
     const newIncoming = incomingReschedules.filter((r) => r.created_at && new Date(r.created_at) > compareDate).length;
+    const newPrices = priceNotifications?.filter((n) => new Date(n.created_at) > compareDate).length ?? 0;
     const newPaymentReminders = paymentReminders.filter((r) => new Date(r.triggerDate) > compareDate).length;
-    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming + newPaymentReminders;
-  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, paymentReminders, lastViewedAt]);
+    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming + newPrices + newPaymentReminders;
+  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, priceNotifications, paymentReminders, lastViewedAt]);
 
   useRealtimeStudentNotifications(user?.id, !!user, newNotificationsCount, purchasedProductIds);
 
@@ -239,36 +244,50 @@ const Dashboard = () => {
     <BuyerAppShell
       activeSection={isAccountView ? undefined : buyerSection}
       mobileNav={
-        <BuyerMobileNav
-          activeTab={isAccountView ? "account" : notificationsOpen ? "notifications" : buyerSection}
-        />
+        isMessages && mobileChatOpen ? undefined : (
+          <BuyerMobileNav
+            activeTab={isAccountView ? "account" : notificationsOpen ? "notifications" : buyerSection}
+          />
+        )
       }
     >
       <div
         className={cn(
           isMessages
-            ? "flex h-[100dvh] flex-col overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0"
+            ? cn(
+                "flex h-[100dvh] flex-col overflow-hidden md:pb-0",
+                mobileChatOpen ? "pb-0" : "pb-[calc(4rem+env(safe-area-inset-bottom))]",
+              )
             : "min-h-screen pb-20 md:pb-6",
         )}
       >
         <AppHeader>
-          <HeaderSupportButton mobileNav={(close) => <BuyerMobileNav onNavigate={close} />} />
+          <HeaderSupportButton />
           <HeaderNotificationsButton
             active={notificationsOpen}
             count={newNotificationsCount}
             onClick={() => setNotificationsOpen(true)}
           />
-          <HeaderAccountControl mobileNav={<BuyerMobileNav onNavigate={closeOverlays} />} />
+          <HeaderAccountControl
+            mobileNav={(close) => (
+              <BuyerMobileNav
+                onNavigate={() => {
+                  close();
+                  closeOverlays();
+                }}
+              />
+            )}
+          />
         </AppHeader>
 
         {/* The messenger runs edge to edge and owns its own scrolling. */}
-        <main className={isMessages ? "min-h-0 flex-1" : "px-4 py-6 md:px-6"}>
+        <main className={isMessages ? "min-h-0 flex-1" : "mx-auto w-full max-w-5xl px-4 pt-1 pb-6 md:px-6"}>
           {isAccountView ? (
             <div className="mx-auto max-w-5xl">
               <AccountTab />
             </div>
           ) : isMessages ? (
-            <MessagesTab onBrowseCourses={() => navigate("/")} />
+            <MessagesTab onBrowseCourses={() => navigate("/")} onMobileChatOpenChange={setMobileChatOpen} />
           ) : buyerSection === "schedule" ? (
             <ScheduleTab />
           ) : buyerSection === "materials" ? (
@@ -284,6 +303,7 @@ const Dashboard = () => {
         onOpenChange={setNotificationsOpen}
         mobileNav={<BuyerMobileNav onNavigate={closeOverlays} />}
       >
+        <PushPermissionCard userId={user.id || undefined} role="student" />
         <NotificationsTab
           lastViewedAt={lastViewedAt}
           purchasedProductIds={purchasedProductIds}
