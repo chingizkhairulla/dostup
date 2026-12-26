@@ -1,5 +1,5 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { onPurchaseCompleted } from './subscription.ts'
+import { getSubscription, onPurchaseCompleted } from './subscription.ts'
 import { afterPaidPurchase } from './trial.ts'
 import { applyAccessPeriod } from './accessPeriod.ts'
 
@@ -24,7 +24,7 @@ export async function completePurchase(
   if (data) {
     const { data: purchase } = await supabase
       .from('simple_purchases')
-      .select('product_id, buyer_profile_id, simple_user_id, amount, is_trial')
+      .select('product_id, buyer_profile_id, simple_user_id, amount, is_trial, pricing_option_id, pricing_payment_type, pricing_interval, pricing_days')
       .eq('id', purchaseId)
       .maybeSingle()
     if (purchase) {
@@ -37,12 +37,14 @@ export async function completePurchase(
 
   const { data: existing } = await supabase
     .from('simple_purchases')
-    .select('status, product_id, buyer_profile_id, simple_user_id, amount')
+    .select('status, product_id, buyer_profile_id, simple_user_id, amount, is_trial, pricing_option_id, pricing_payment_type, pricing_interval, pricing_days')
     .eq('id', purchaseId)
     .maybeSingle()
 
   if (existing?.status === 'completed') {
-    await onPurchaseCompleted(supabase, existing)
+    const activated = existing.is_trial || !existing.buyer_profile_id
+      || await getSubscription(supabase, existing.buyer_profile_id, existing.product_id)
+    if (!activated) await onPurchaseCompleted(supabase, existing)
     return { ok: true, already: true }
   }
   return { ok: false, error: 'Purchase is not pending' }

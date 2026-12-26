@@ -80,6 +80,7 @@ const categories = [
     ],
   },
   { id: "cat-2", slug: "materials", subcategories: [{ id: "sub-3", slug: "files" }] },
+  { id: "cat-3", slug: "subscriptions", subcategories: [{ id: "sub-4", slug: "club" }] },
 ] as unknown as CatalogCategory[];
 
 describe("validateProductForm", () => {
@@ -297,6 +298,20 @@ describe("buildCommonPayload matches what create and update used to send", () =>
     expect(
       buildCommonPayload(form({ categoryId: "cat-2", subcategoryId: "sub-3" }), categories).lesson_format,
     ).toBeNull();
+  });
+
+  it("keeps the billing period of a subscription", () => {
+    const period = (interval: string, overrides = {}) => buildCommonPayload(form({
+      categoryId: "cat-3",
+      subcategoryId: "sub-4",
+      pricingOptions: [option({ paymentType: "recurring", recurringInterval: interval })],
+      ...overrides,
+    } as Partial<ProductDraftFormData>), categories).billing_period;
+    expect(["1m", "3m", "1y"].map((interval) => period(interval))).toEqual(["month", "quarter", "year"]);
+    // The products table allows only those three.
+    expect(["7d", "custom"].map((interval) => period(interval))).toEqual([null, null]);
+    expect(period("1m", { isPaid: false })).toBeNull();
+    expect(period("1m", { categoryId: "cat-2", subcategoryId: "sub-3" })).toBeNull();
   });
 
   it("always includes the taxonomy ids", () => {

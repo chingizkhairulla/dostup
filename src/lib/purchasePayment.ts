@@ -3,6 +3,8 @@ import { differenceInCalendarDays } from "date-fns";
 /** Access that ends within this many days shows «Скоро». */
 export const RENEW_SOON_DAYS = 7;
 
+const FOREVER_YEAR = 2999;
+
 export type RenewUrgency = "far" | "soon" | "expired";
 
 /** What the «Доступ» column says. */
@@ -58,6 +60,8 @@ const SUBSCRIPTION_PERIODS: Record<string, { interval: string; days: number }> =
   month: { interval: "1m", days: 30 },
   quarter: { interval: "3m", days: 90 },
   year: { interval: "1y", days: 365 },
+  "7d": { interval: "7d", days: 7 },
+  "14d": { interval: "14d", days: 14 },
 };
 
 export function renewPayment(end: Date, hasAccess: boolean, now = new Date()): PaymentState {
@@ -98,13 +102,20 @@ export function buildPurchaseRows(
     );
 
     if (sub) {
-      const period = SUBSCRIPTION_PERIODS[sub.billing_period];
+      const amount = Number(sub.price) || Number(latest?.amount) || 0;
+      const end = new Date(sub.current_period_end);
+      if (sub.has_access && end.getFullYear() >= FOREVER_YEAR) {
+        return { productId, purchasedAt, amount, access: { kind: "forever" }, payment: { kind: "paid" } };
+      }
+      const period = sub.billing_period === "custom"
+        ? { interval: "custom", days: differenceInCalendarDays(end, new Date(sub.current_period_start)) }
+        : SUBSCRIPTION_PERIODS[sub.billing_period];
       return {
         productId,
         purchasedAt,
-        amount: Number(sub.price) || Number(latest?.amount) || 0,
+        amount,
         access: period ? { kind: "period", ...period } : { kind: "forever" },
-        payment: renewPayment(new Date(sub.current_period_end), sub.has_access, now),
+        payment: renewPayment(end, sub.has_access, now),
       };
     }
 

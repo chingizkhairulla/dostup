@@ -19,7 +19,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import AnnouncementFeed from "@/components/announcements/AnnouncementFeed";
 import MessengerLayout, { type ChatCategory } from "@/components/messages/MessengerLayout";
-import DirectChat, { useDirectContacts, type DirectContact } from "@/components/messages/DirectChat";
+import DirectChat from "@/components/messages/DirectChat";
+import { useDirectContacts, type DirectContact } from "@/hooks/useDirectContacts";
 import AnnouncementComposer from "./AnnouncementComposer";
 import { parseAnnouncement } from "@/components/announcements/parseAnnouncement";
 import { DIRECT_PREFIX, previewOf } from "@/components/messages/chatPreview";

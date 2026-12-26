@@ -69,7 +69,7 @@ import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymen
 import { isWelcomeMessageNotReadyError, parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { productPricePeriod } from "@/lib/productPricePeriod";
-import { marketplaceText } from "@/lib/marketplaceText";
+import { marketplaceText, priceOrFree } from "@/lib/marketplaceText";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
@@ -2614,7 +2614,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
           });
           if (sessionRef.current !== session) return;
           if ((buyerCount ?? count) > 0) {
-            setPriceConfirmation({ kind, count, changes: recurringChanges, applyToExisting: false });
+            // Nobody pays regularly right now, so there is no one to choose a price for.
+            setPriceConfirmation({
+              kind: kind === "recurring" && count === 0 ? "one_time" : kind,
+              count, changes: recurringChanges, applyToExisting: false,
+            });
             return;
           }
         }
@@ -2993,7 +2997,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                       )}
                     </div>
                     <span className={`font-bold text-primary whitespace-nowrap ${isMobile ? "text-sm" : "text-base"}`}>
-                      {formatPriceTenge(Number(product.price))}
+                      {priceOrFree(Number(product.price), language)}
                     </span>
                   </div>
 

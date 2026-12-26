@@ -5,7 +5,7 @@ import { buyerInitial } from "@/lib/nickname";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Clock, Loader2, X, Check, ChevronRight, ChevronDown, Download } from "lucide-react";
-import { formatPriceTenge } from "@/lib/catalog";
+import { priceOrFree } from "@/lib/marketplaceText";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { creatorCreds, invokeApi, fetchCreatorReceiptBlob } from "@/lib/sessionApi";
 import { needsCreatorReview } from "@/lib/paymentReview";
@@ -214,7 +214,7 @@ export default function CreatorPendingPayments({
                           <span className="shrink-0">·</span>
                         </>
                       )}
-                      <span className="shrink-0 text-warning font-medium">{formatPriceTenge(Number(purchase.amount))}</span>
+                      <span className="shrink-0 text-warning font-medium">{priceOrFree(Number(purchase.amount), language)}</span>
                       <span className="shrink-0">·</span>
                       {purchase.latest_submission?.id ? (
                         <span className="shrink-0 text-xs text-muted-foreground">{t("viewReceipt")}</span>
@@ -258,7 +258,7 @@ export default function CreatorPendingPayments({
                           <span className="shrink-0">·</span>
                         </>
                       )}
-                      <span className="shrink-0 text-success font-medium">{formatPriceTenge(Number(purchase.amount))}</span>
+                      <span className="shrink-0 text-success font-medium">{priceOrFree(Number(purchase.amount), language)}</span>
                       <span className="shrink-0">·</span>
                       {purchase.latest_submission?.id ? (
                         <button
