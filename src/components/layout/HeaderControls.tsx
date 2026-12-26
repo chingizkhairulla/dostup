@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { BadgeCheck, Bell, Loader2, LogOut, MessageCircle, Settings, UserRound } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import AccountSheet from "@/components/layout/BuyerAccountSheet";
-import AccountSettingsDialog from "@/components/account/AccountSettingsDialog";
+import AccountSettingsDialog, { setAccountSettingsOpenState } from "@/components/account/AccountSettingsDialog";
 import { SettingsSectionKey } from "@/components/account/AccountSettingsView";
 import DostupMark from "@/components/brand/DostupMark";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
@@ -248,22 +248,57 @@ export function ActiveProfileAvatar({ className }: { className?: string }) {
 export function HeaderAccountControl({
   mobileNav,
 }: {
-  mobileNav?: ReactNode | ((close: () => void) => ReactNode);
+  mobileNav?: boolean | ReactNode | ((close: () => void) => ReactNode);
 } = {}) {
   const { t } = useLanguage();
   const { user, profileType, profiles } = useSimpleAuth();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [initialSection, setInitialSection] = useState<SettingsSectionKey | undefined>(undefined);
+  const [initialReopen] = useState<SettingsSectionKey | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return sessionStorage.getItem("dostup_reopen_settings") as SettingsSectionKey | null;
+    } catch {
+      return null;
+    }
+  });
+  const [settingsOpen, setSettingsOpen] = useState(Boolean(initialReopen));
+  const [initialSection, setInitialSection] = useState<SettingsSectionKey | undefined>(initialReopen ?? undefined);
+  const [skipOpenAnimation, setSkipOpenAnimation] = useState(Boolean(initialReopen));
+
+  useLayoutEffect(() => {
+    setAccountSettingsOpenState(settingsOpen);
+  }, [settingsOpen]);
 
   useEffect(() => {
+    return () => {
+      setAccountSettingsOpenState(false);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (initialReopen) {
+      try {
+        sessionStorage.removeItem("dostup_reopen_settings");
+      } catch {
+        // private mode
+      }
+    }
     const handleOpenSettings = (e: Event) => {
       const customEvent = e as CustomEvent<{ section?: SettingsSectionKey }>;
+      setSkipOpenAnimation(false);
       setInitialSection(customEvent.detail?.section);
       setSettingsOpen(true);
     };
+    const handleCloseSettings = () => {
+      setSkipOpenAnimation(false);
+      setSettingsOpen(false);
+    };
     window.addEventListener("open-account-settings", handleOpenSettings);
-    return () => window.removeEventListener("open-account-settings", handleOpenSettings);
-  }, []);
+    window.addEventListener("close-account-settings", handleCloseSettings);
+    return () => {
+      window.removeEventListener("open-account-settings", handleOpenSettings);
+      window.removeEventListener("close-account-settings", handleCloseSettings);
+    };
+  }, [initialReopen]);
 
   const activeProfileId = typeof window !== "undefined" ? localStorage.getItem("profile_id") : null;
   const currentUserId = typeof window !== "undefined" ? localStorage.getItem("simple_user_id") || "" : "";
@@ -278,6 +313,7 @@ export function HeaderAccountControl({
       <button
         type="button"
         onClick={() => {
+          setSkipOpenAnimation(false);
           setInitialSection(undefined);
           setSettingsOpen(true);
         }}
@@ -293,9 +329,13 @@ export function HeaderAccountControl({
         </span>
       </button>
       <AccountSettingsDialog
-        mobileNav={typeof mobileNav === "function" ? mobileNav(() => setSettingsOpen(false)) : mobileNav}
+        mobileNav={Boolean(mobileNav)}
         open={settingsOpen}
-        onOpenChange={setSettingsOpen}
+        instant={skipOpenAnimation}
+        onOpenChange={(next) => {
+          if (!next) setSkipOpenAnimation(false);
+          setSettingsOpen(next);
+        }}
         role={profileType || "buyer"}
         displayName={shownName}
         userId={effectiveUserId}
