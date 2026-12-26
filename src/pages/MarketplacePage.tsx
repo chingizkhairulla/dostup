@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { Loader2, PackageSearch, Search } from "lucide-react";
 import ShowMoreButton from "@/components/marketplace/ShowMoreButton";
 import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
 import CategoryMenu from "@/components/marketplace/CategoryMenu";
+import FormatSelector from "@/components/marketplace/FormatSelector";
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
 import MarketplaceHeader from "@/components/marketplace/MarketplaceHeader";
 import PublicContainer from "@/components/marketplace/PublicContainer";
@@ -16,97 +17,377 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useHideScrollbar } from "@/hooks/useHideScrollbar";
+import { useCatalogPreferences } from "@/hooks/useCatalogPreferences";
 import {
+  useBestsellersProducts,
   useCatalogSearch,
   useCatalogTaxonomy,
+  useCategoryPriceBounds,
+  useForYouProducts,
   useNewProducts,
-  useTopRatedProducts,
   usePagedCatalog,
-  type CatalogSort,
+  useTopRatedProducts,
 } from "@/hooks/useCatalogSearch";
-import { categoryLabel } from "@/lib/catalog";
+import {
+  categoryLabel,
+  computeVisibleCategories,
+  promoteCategoryToFirst,
+  VISIBLE_CATEGORY_COUNT,
+  type CatalogProduct,
+} from "@/lib/catalog";
 import { profileHomePath } from "@/lib/creatorAuth";
+import { matchInterestFromSearch } from "@/lib/taxonomyData";
 import { cn } from "@/lib/utils";
+
+const EMPTY_PRODUCTS: CatalogProduct[] = [];
 
 const MarketplacePage = () => {
   const { t, language } = useLanguage();
   useHideScrollbar();
   const { status, profileType, sessionToken } = useSimpleAuth();
   const signedIn = status === "authenticated" && Boolean(sessionToken && profileType);
+  const {
+    prefs,
+    loadedRemote,
+    setLastCategorySlug,
+    setFormat,
+    setSort,
+    recordInterest,
+  } = useCatalogPreferences();
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  // The chosen category lives in the address, so «Смотреть все» and «Назад» come back to it.
   const [searchParams, setSearchParams] = useSearchParams();
   const categorySlug = searchParams.get("category") ?? "";
   const subcategorySlug = searchParams.get("subcategory") ?? "";
-  const sort: CatalogSort = "newest";
+  const topic = searchParams.get("topic") ?? "";
+
+  const [priceMin, setPriceMin] = useState<number | null>(null);
+  const [priceMax, setPriceMax] = useState<number | null>(null);
+  const [pinnedSlugs, setPinnedSlugs] = useState<string[] | null>(null);
+  const lastRemoteAppliedRef = useRef(false);
+  const userInteractedRef = useRef(false);
+  const lastCategoryRef = useRef(categorySlug);
 
   useEffect(() => {
     const id = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
     return () => window.clearTimeout(id);
   }, [query]);
 
-  const taxonomy = useCatalogTaxonomy();
-  // Every category and subcategory shows, even before it has products.
+  useEffect(() => {
+    if (lastCategoryRef.current !== categorySlug) {
+      setPriceMin(null);
+      setPriceMax(null);
+      lastCategoryRef.current = categorySlug;
+    }
+  }, [categorySlug]);
+
+  const taxonomy = useCatalogTaxonomy(true, prefs.format);
   const categories = taxonomy.data ?? [];
 
-  // Three views: the rails (nothing chosen), one list for a chosen category, search results.
+  useEffect(() => {
+    if (categories.length === 0) return;
+    if (pinnedSlugs === null) {
+      const initial = computeVisibleCategories(
+        categories,
+        categorySlug || prefs.lastCategorySlug,
+        VISIBLE_CATEGORY_COUNT,
+      );
+      setPinnedSlugs(initial.map((cat) => cat.slug));
+      return;
+    }
+    if (loadedRemote && !lastRemoteAppliedRef.current) {
+      lastRemoteAppliedRef.current = true;
+      if (!userInteractedRef.current) {
+        const updated = computeVisibleCategories(
+          categories,
+          categorySlug || prefs.lastCategorySlug,
+          VISIBLE_CATEGORY_COUNT,
+        );
+        setPinnedSlugs(updated.map((cat) => cat.slug));
+      }
+    }
+  }, [categories, pinnedSlugs, loadedRemote, prefs.lastCategorySlug, categorySlug]);
+
+  const visibleCategories = useMemo(() => {
+    if (categories.length === 0) return [];
+    if (!pinnedSlugs) {
+      return computeVisibleCategories(categories, categorySlug || prefs.lastCategorySlug, VISIBLE_CATEGORY_COUNT);
+    }
+    const bySlug = new Map(categories.map((cat) => [cat.slug, cat]));
+    const resolved = pinnedSlugs.map((slug) => bySlug.get(slug)).filter((cat): cat is NonNullable<typeof cat> => Boolean(cat));
+    if (resolved.length < Math.min(VISIBLE_CATEGORY_COUNT, categories.length)) {
+      return computeVisibleCategories(categories, categorySlug || prefs.lastCategorySlug, VISIBLE_CATEGORY_COUNT);
+    }
+    return resolved;
+  }, [categories, pinnedSlugs, categorySlug, prefs.lastCategorySlug]);
+
+  useEffect(() => {
+    if (!debouncedQuery || categories.length === 0) return;
+    const matched = matchInterestFromSearch(debouncedQuery, categories);
+    if (matched) {
+      recordInterest(matched);
+    }
+  }, [debouncedQuery, categories, recordInterest]);
+
   const isSearch = Boolean(debouncedQuery);
   const isCategory = !isSearch && Boolean(categorySlug);
   const showRails = !isSearch && !isCategory;
+
+  const isMobile = useIsMobile();
+  const railSize = isMobile ? 3 : 8;
+  const pageSize = isMobile ? 8 : 16;
+
+  const priceBounds = useCategoryPriceBounds(categorySlug, prefs.format, isCategory);
+  const minBound = priceBounds.data?.minPrice ?? 0;
+  const maxBound = priceBounds.data?.maxPrice ?? 0;
+  const hasPriceProducts = priceBounds.data?.hasProducts ?? false;
 
   const search = useCatalogSearch(
     {
       q: debouncedQuery,
       categorySlug,
       subcategorySlug,
-      sort,
+      topic,
+      format: prefs.format,
+      sort: prefs.sort,
     },
     isSearch,
   );
-  const isMobile = useIsMobile();
-  const railSize = isMobile ? 3 : 8;
-  const pageSize = isMobile ? 8 : 16;
-  const newProducts = useNewProducts(showRails);
-  const topRatedProducts = useTopRatedProducts(showRails);
-  // «Все продукты»: from the first published product to the latest; the rest is on /all.
-  const allProducts = useCatalogSearch({ sort: "oldest" }, showRails, railSize);
-  // A chosen category: newest first, with no rail titles.
+
+  const scope = { format: prefs.format };
+  const forYouProducts = useForYouProducts(prefs.lastInterest, showRails, prefs.format, railSize);
+  const bestsellersProducts = useBestsellersProducts(showRails, scope);
+  const newProducts = useNewProducts(showRails, scope);
+  const topRatedProducts = useTopRatedProducts(showRails, scope);
+  const allProducts = useCatalogSearch({ ...scope, sort: "oldest" }, showRails, railSize);
+
   const categoryProducts = usePagedCatalog(
-    { categorySlug, subcategorySlug, sort: "newest" },
+    {
+      categorySlug,
+      subcategorySlug,
+      topic,
+      format: prefs.format,
+      minPrice: priceMin,
+      maxPrice: priceMax,
+      sort: prefs.sort,
+    },
     isCategory,
     pageSize,
     pageSize,
   );
-  // "Popular" and "Trending" rails (usePopularProducts / useTrendingProducts) come back once the
-  // catalog is big enough for sales rankings to mean something — see docs/marketplace-roadmap.md.
 
+  const hasForYouInterest = Boolean(prefs.lastInterest && (prefs.lastInterest.topic || prefs.lastInterest.categorySlug));
+  const visibleForYou = (forYouProducts.data ?? []).slice(0, railSize);
+  const visibleBestsellers = (bestsellersProducts.data ?? []).slice(0, railSize);
   const visibleNewProducts = (newProducts.data ?? []).slice(0, railSize);
   const visibleTopRatedProducts = (topRatedProducts.data ?? []).slice(0, railSize);
   const allProductsList = allProducts.data ?? [];
-  const categoryProductsList = categoryProducts.data ?? [];
-
+  const categoryProductsList = categoryProducts.data ?? EMPTY_PRODUCTS;
   const products = search.data ?? [];
+  const categoryFilterKey = `${categorySlug}:${subcategorySlug}:${topic}`;
+  const categoryViewKey = `${categoryFilterKey}:${categoryProductsList.length === 0 ? "empty" : "list"}`;
+  const [displayedCategoryView, setDisplayedCategoryView] = useState<{
+    key: string;
+    filterKey: string;
+    products: CatalogProduct[];
+  } | null>(null);
+  const [viewPhase, setViewPhase] = useState<"visible" | "exiting">("visible");
+  const exitTimerRef = useRef<number | null>(null);
+  const exitStartedAtRef = useRef<number | null>(null);
+  const enterRafRef = useRef<number | null>(null);
+  const enterRafInnerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const clearTimers = () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      if (enterRafRef.current !== null) {
+        window.cancelAnimationFrame(enterRafRef.current);
+        enterRafRef.current = null;
+      }
+      if (enterRafInnerRef.current !== null) {
+        window.cancelAnimationFrame(enterRafInnerRef.current);
+        enterRafInnerRef.current = null;
+      }
+    };
+
+    const scheduleEnter = () => {
+      enterRafRef.current = window.requestAnimationFrame(() => {
+        enterRafRef.current = null;
+        enterRafInnerRef.current = window.requestAnimationFrame(() => {
+          enterRafInnerRef.current = null;
+          setViewPhase("visible");
+        });
+      });
+    };
+
+    clearTimers();
+
+    if (!isCategory) {
+      exitStartedAtRef.current = null;
+      setDisplayedCategoryView(null);
+      setViewPhase("visible");
+      return clearTimers;
+    }
+
+    if (categoryProducts.isLoading && !categoryProducts.isPlaceholderData) {
+      return clearTimers;
+    }
+
+    if (!displayedCategoryView) {
+      if (!categoryProducts.isPlaceholderData) {
+        exitStartedAtRef.current = null;
+        setDisplayedCategoryView({
+          key: categoryViewKey,
+          filterKey: categoryFilterKey,
+          products: categoryProductsList,
+        });
+        setViewPhase("visible");
+      }
+      return clearTimers;
+    }
+
+    if (categoryProducts.isPlaceholderData) {
+      if (displayedCategoryView.filterKey !== categoryFilterKey) {
+        if (exitStartedAtRef.current === null) {
+          exitStartedAtRef.current = Date.now();
+        }
+        setViewPhase("exiting");
+      }
+      return clearTimers;
+    }
+
+    if (displayedCategoryView.key === categoryViewKey) {
+      exitStartedAtRef.current = null;
+      if (displayedCategoryView.products !== categoryProductsList) {
+        setDisplayedCategoryView({
+          key: categoryViewKey,
+          filterKey: categoryFilterKey,
+          products: categoryProductsList,
+        });
+      }
+      if (viewPhase !== "visible") {
+        scheduleEnter();
+      }
+      return clearTimers;
+    }
+
+    if (exitStartedAtRef.current === null) {
+      exitStartedAtRef.current = Date.now();
+    }
+    setViewPhase("exiting");
+    const elapsed = Date.now() - exitStartedAtRef.current;
+    const remaining = Math.max(0, 180 - elapsed);
+
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      exitStartedAtRef.current = null;
+      setDisplayedCategoryView({
+        key: categoryViewKey,
+        filterKey: categoryFilterKey,
+        products: categoryProductsList,
+      });
+    }, remaining);
+
+    return clearTimers;
+  }, [
+    isCategory,
+    categoryProducts.isLoading,
+    categoryProducts.isPlaceholderData,
+    categoryProductsList,
+    categoryFilterKey,
+    categoryViewKey,
+    displayedCategoryView,
+    viewPhase,
+  ]);
+
+  const activeCategoryProducts = displayedCategoryView?.products ?? categoryProductsList;
+
   const loading = showRails
-    ? newProducts.isLoading || topRatedProducts.isLoading || allProducts.isLoading || taxonomy.isLoading
+    ? bestsellersProducts.isLoading ||
+      newProducts.isLoading ||
+      topRatedProducts.isLoading ||
+      allProducts.isLoading ||
+      taxonomy.isLoading
     : isCategory
-      ? categoryProducts.isLoading || taxonomy.isLoading
+      ? (categoryProducts.isLoading && !categoryProducts.isPlaceholderData) || taxonomy.isLoading
       : search.isLoading || taxonomy.isLoading;
 
-  const setScope = (category: string, subcategory: string) => {
+  const setScope = (category: string, subcategory: string, nextTopic = "") => {
     const next = new URLSearchParams(searchParams);
     if (category) next.set("category", category);
     else next.delete("category");
     if (subcategory) next.set("subcategory", subcategory);
     else next.delete("subcategory");
+    if (nextTopic) next.set("topic", nextTopic);
+    else next.delete("topic");
     setSearchParams(next, { replace: true });
   };
 
-  const selectCategory = (slug: string) => setScope(categorySlug === slug ? "" : slug, "");
-  const selectFromMenu = (catSlug: string, subSlug: string) => setScope(catSlug, subSlug);
+  const selectVisibleCategory = (slug: string) => {
+    userInteractedRef.current = true;
+    if (categorySlug === slug) {
+      setPriceMin(null);
+      setPriceMax(null);
+      setScope("", "", "");
+      return;
+    }
+    setPriceMin(null);
+    setPriceMax(null);
+    setLastCategorySlug(slug);
+    recordInterest({ categorySlug: slug, subcategorySlug: null, topic: null });
+    setScope(slug, "", "");
+  };
 
-  // Rail title opens the full list: a link without underline that grows slightly on hover.
+  const selectFromMoreMenu = (catSlug: string, subSlug: string, nextTopic: string) => {
+    userInteractedRef.current = true;
+    if (catSlug !== categorySlug) {
+      setPriceMin(null);
+      setPriceMax(null);
+    }
+    setLastCategorySlug(catSlug);
+    setPinnedSlugs((prev) => {
+      const current = prev ?? visibleCategories.map((c) => c.slug);
+      return promoteCategoryToFirst(current, catSlug, categories, VISIBLE_CATEGORY_COUNT);
+    });
+    recordInterest({
+      categorySlug: catSlug || null,
+      subcategorySlug: subSlug || null,
+      topic: nextTopic || null,
+    });
+    setScope(catSlug, subSlug, nextTopic);
+  };
+
+  const handleSubcategoryChange = (nextSubSlug: string) => {
+    setScope(categorySlug, nextSubSlug, topic);
+    if (nextSubSlug || topic) {
+      recordInterest({
+        categorySlug: categorySlug || null,
+        subcategorySlug: nextSubSlug || null,
+        topic: topic || null,
+      });
+    } else if (categorySlug) {
+      recordInterest({ categorySlug, subcategorySlug: null, topic: null });
+    }
+  };
+
+  const handleTopicChange = (nextTopic: string) => {
+    setScope(categorySlug, subcategorySlug, nextTopic);
+    recordInterest({
+      categorySlug: categorySlug || null,
+      subcategorySlug: subcategorySlug || null,
+      topic: nextTopic || null,
+    });
+  };
+
+  const handlePriceChange = (nextMin: number | null, nextMax: number | null) => {
+    setPriceMin(nextMin);
+    setPriceMax(nextMax);
+  };
+
   const railTitle = (to: string, label: string) => (
     <Link
       to={to}
@@ -116,16 +397,15 @@ const MarketplacePage = () => {
     </Link>
   );
 
-  const emptyCatalog = (
+  const emptySearchState = (
     <EmptyState
       icon={PackageSearch}
-      title={t("catalogEmpty")}
+      title={t("catalogNothingFound")}
       hint={t("catalogEmptyHint")}
       className="rounded-2xl border border-border py-16"
     />
   );
 
-  // Sellers have their own home; checked after the hooks so they always run in the same order.
   if (signedIn && profileType !== "buyer") {
     return <Navigate to={profileHomePath(profileType)} replace />;
   }
@@ -135,54 +415,60 @@ const MarketplacePage = () => {
       <MarketplaceHeader />
       <main className="flex flex-1 flex-col pb-0 pt-0 md:pb-16">
         <PublicContainer>
-        <section className="text-center">
-          <h1 className="hero-headline mx-auto pt-20 pb-14">
-            {t("marketplaceHeadline")}
-          </h1>
+          <section className="text-center">
+            <h1 className="hero-headline mx-auto pt-20 pb-14">
+              {t("marketplaceHeadline")}
+            </h1>
 
-          <div className="relative mx-auto flex w-full max-w-[760px] items-center rounded-[10px] bg-[#F6F7F8]">
-            <Search
-              className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9AA0A6]"
-              aria-hidden
-            />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("searchCatalogPlaceholder")}
-              aria-label={t("searchCatalogPlaceholder")}
-              className="h-[62px] min-w-0 flex-1 rounded-l-[10px] border-0 bg-transparent pl-[52px] pr-3 text-base text-[#1F2328] placeholder:text-[#9AA0A6] focus-ring"
-              type="search"
-              autoComplete="off"
-            />
-            <CategoryMenu categories={categories} onSelect={selectFromMenu} />
-          </div>
-
-          {categories.length >= 3 && (
-            <div className="mx-auto mt-10 flex max-w-4xl flex-wrap justify-center gap-4">
-              {categories.map((category) => {
-                const active = categorySlug === category.slug;
-                return (
-                  <button
-                    key={category.slug}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => selectCategory(category.slug)}
-                    className={cn(
-                      "inline-flex h-11 items-center gap-2 rounded-full border px-6 text-[15px] font-medium transition-colors focus-ring",
-                      active
-                        ? "border-[#FF6B00]/30 bg-[#FF6B00]/10 text-[#1F2328]"
-                        : "border-[#E3E5E8] bg-white text-[#1F2328] hover:border-[#D0D3D8]",
-                    )}
-                  >
-                    {category.emoji && <span aria-hidden>{category.emoji}</span>}
-                    {categoryLabel(category, language)}
-                  </button>
-                );
-              })}
+            <div className="relative mx-auto flex w-full max-w-[760px] items-center rounded-[10px] bg-[#F6F7F8] transition-shadow focus-within:ring-2 focus-within:ring-[#FF6B00]/40">
+              <Search
+                className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9AA0A6]"
+                aria-hidden
+              />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("searchCatalogPlaceholder")}
+                aria-label={t("searchCatalogPlaceholder")}
+                className="h-[62px] min-w-0 flex-1 rounded-l-[10px] border-0 bg-transparent pl-[52px] pr-3 text-base text-[#1F2328] outline-none placeholder:text-[#9AA0A6] focus-visible:outline-none"
+                type="search"
+                autoComplete="off"
+              />
+              <FormatSelector value={prefs.format} onChange={setFormat} />
             </div>
-          )}
 
-        </section>
+            {visibleCategories.length > 0 && (
+              <div className="mx-auto mt-10 flex max-w-4xl flex-wrap justify-center gap-3 sm:gap-4">
+                {visibleCategories.map((category) => {
+                  const active = categorySlug === category.slug;
+                  return (
+                    <button
+                      key={category.slug}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => selectVisibleCategory(category.slug)}
+                      className={cn(
+                        "inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full border px-5 sm:px-6 text-[15px] font-medium transition-colors focus-ring",
+                        active
+                          ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
+                          : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                      )}
+                    >
+                      {category.emoji && <span aria-hidden>{category.emoji}</span>}
+                      <span>{categoryLabel(category, language)}</span>
+                    </button>
+                  );
+                })}
+                <CategoryMenu
+                  categories={categories}
+                  selectedCategorySlug={categorySlug}
+                  selectedSubcategorySlug={subcategorySlug}
+                  selectedTopic={topic}
+                  onSelect={selectFromMoreMenu}
+                />
+              </div>
+            )}
+          </section>
         </PublicContainer>
 
         {showRails ? (
@@ -193,51 +479,84 @@ const MarketplacePage = () => {
               </div>
             ) : (
               <>
-                {visibleNewProducts.length > 0 && (
-                  <div>
+                {hasForYouInterest && visibleForYou.length > 0 && (
+                  <div data-testid="rail-for-you">
                     <CatalogSectionHeader
-                      title={railTitle("/new", `🆕 ${t("newProductsHeading")}`)}
+                      title={railTitle("/for-you", `💫 ${t("forYouHeading")}`)}
                     />
+                    <CatalogGrid products={visibleForYou} />
+                  </div>
+                )}
+
+                <div data-testid="rail-bestsellers">
+                  <CatalogSectionHeader
+                    title={railTitle("/bestsellers", `🔥 ${t("bestsellersHeading")}`)}
+                  />
+                  {visibleBestsellers.length > 0 ? (
+                    <CatalogGrid products={visibleBestsellers} />
+                  ) : (
+                    <p className="py-8 text-center text-sm text-[#6B7280]">{t("emptyBestsellers")}</p>
+                  )}
+                </div>
+
+                <div data-testid="rail-new">
+                  <CatalogSectionHeader
+                    title={railTitle("/new", `🆕 ${t("newProductsHeading")}`)}
+                  />
+                  {visibleNewProducts.length > 0 ? (
                     <CatalogGrid products={visibleNewProducts} />
-                  </div>
-                )}
+                  ) : (
+                    <p className="py-8 text-center text-sm text-[#6B7280]">{t("emptyNewProducts")}</p>
+                  )}
+                </div>
 
-                {visibleTopRatedProducts.length > 0 && (
-                  <div>
-                    <CatalogSectionHeader
-                      title={railTitle("/top-rated", `⭐ ${t("topRatedHeading")}`)}
-                    />
+                <div data-testid="rail-top-rated">
+                  <CatalogSectionHeader
+                    title={railTitle("/top-rated", `⭐ ${t("topRatedHeading")}`)}
+                  />
+                  {visibleTopRatedProducts.length > 0 ? (
                     <CatalogGrid products={visibleTopRatedProducts} />
-                  </div>
-                )}
+                  ) : (
+                    <p className="py-8 text-center text-sm text-[#6B7280]">{t("emptyTopRated")}</p>
+                  )}
+                </div>
 
-                {allProductsList.length > 0 ? (
-                  <div>
-                    <CatalogSectionHeader
-                      title={railTitle("/all", t("allCatalogProducts"))}
-                    />
+                <div data-testid="rail-all">
+                  <CatalogSectionHeader
+                    title={railTitle("/all", `🗃️ ${t("allCatalogProducts")}`)}
+                  />
+                  {allProductsList.length > 0 ? (
                     <CatalogGrid products={allProductsList} />
-                  </div>
-                ) : (
-                  emptyCatalog
-                )}
+                  ) : (
+                    <p className="py-8 text-center text-sm text-[#6B7280]">{t("emptyAllProducts")}</p>
+                  )}
+                </div>
               </>
             )}
           </section>
         ) : (
-          <section className="mx-auto mt-[140px] w-full max-w-[1600px] px-6 pb-16">
+          <section className="mx-auto mt-[140px] w-full max-w-[1600px] px-4 sm:px-6 pb-16">
             {categorySlug ? (
-              // The subcategories take the place of the title above the list.
               <CatalogFilterRow
                 categories={categories}
                 categorySlug={categorySlug}
                 subcategorySlug={subcategorySlug}
-                onSubcategoryChange={(slug) => setScope(categorySlug, slug)}
+                topic={topic}
+                sort={prefs.sort}
+                minBound={minBound}
+                maxBound={maxBound}
+                hasPriceProducts={hasPriceProducts}
+                minPrice={priceMin}
+                maxPrice={priceMax}
+                onSubcategoryChange={handleSubcategoryChange}
+                onTopicChange={handleTopicChange}
+                onSortChange={setSort}
+                onPriceChange={handlePriceChange}
                 className="mb-6"
               />
             ) : (
-              <h2 className="mb-6 text-[26px] font-bold tracking-tight text-[#1F2328]">
-                {t("allCatalogProducts")}
+              <h2 className="mb-6 text-center text-[26px] font-bold tracking-tight text-[#1F2328]">
+                {`🗃️ ${t("allCatalogProducts")}`}
               </h2>
             )}
 
@@ -246,16 +565,27 @@ const MarketplacePage = () => {
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
               </div>
             ) : isCategory ? (
-              categoryProductsList.length === 0 ? (
-                <p className="py-16 text-center text-lg font-medium text-foreground">{t("noProducts")}</p>
-              ) : (
-                <>
-                  <CatalogGrid products={categoryProductsList} />
-                  <ShowMoreButton list={categoryProducts} />
-                </>
-              )
+              <div
+                className={cn(
+                  "transform-gpu transition-[opacity,transform] duration-200 ease-out will-change-[opacity,transform] motion-reduce:transition-none",
+                  viewPhase === "exiting"
+                    ? "pointer-events-none translate-y-2 opacity-0"
+                    : categoryProducts.isFetching && categoryProducts.isPlaceholderData
+                      ? "translate-y-0 opacity-60"
+                      : "translate-y-0 opacity-100",
+                )}
+              >
+                {activeCategoryProducts.length === 0 ? (
+                  <p className="py-16 text-center text-lg font-medium text-[#6B7280]">{t("catalogNothingFound")}</p>
+                ) : (
+                  <>
+                    <CatalogGrid products={activeCategoryProducts} />
+                    <ShowMoreButton list={categoryProducts} />
+                  </>
+                )}
+              </div>
             ) : products.length === 0 ? (
-              emptyCatalog
+              emptySearchState
             ) : (
               <CatalogGrid products={products} />
             )}
@@ -284,4 +614,5 @@ const MarketplacePage = () => {
 
   return page;
 };
+
 export default MarketplacePage;

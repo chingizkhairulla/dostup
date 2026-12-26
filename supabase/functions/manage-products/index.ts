@@ -21,7 +21,7 @@ const EDITABLE_FIELDS = new Set([
   'title', 'headline', 'description', 'topic', 'faq', 'slug', 'media', 'image_url', 'video_url',
   'price', 'pricing_options', 'payment_type', 'recurring_interval', 'billing_period', 'access_duration_days',
   'reprice_renewals', 'kaspi_link', 'kaspi_phone', 'telegram_link', 'group_link_label',
-  'category_id', 'subcategory_id', 'lesson_format', 'event_starts_at', 'capacity', 'has_schedule',
+  'category_id', 'subcategory_id', 'lesson_format', 'product_format', 'event_starts_at', 'capacity', 'has_schedule',
   'has_free_trial', 'trial_mode', 'trial_days', 'trial_button_text',
   'max_buyers', 'sales_closed', 'waitlist_auto_open', 'waitlist_pay_days',
   'is_active', 'is_published', 'is_paused', 'paused_message', 'materials_sort_mode',
@@ -74,8 +74,20 @@ serve(async (req) => {
       if (caller.kind !== 'creator') return forbidden()
       const product = body.product && typeof body.product === 'object' ? body.product as Record<string, unknown> : null
       if (!product?.title) return json({ error: 'Missing title' }, 400)
-      if (!product.category_id || !product.subcategory_id) {
+      if (!product.category_id) {
         return json({ error: 'Missing category' }, 400)
+      }
+      const { data: catSubcats } = await supabase
+        .from('subcategories')
+        .select('id')
+        .eq('category_id', product.category_id)
+        .limit(1)
+      const needsSubcategory = Array.isArray(catSubcats) && catSubcats.length > 0
+      const resolvedSubcategoryId = typeof product.subcategory_id === 'string' && product.subcategory_id.trim()
+        ? product.subcategory_id.trim()
+        : null
+      if (needsSubcategory && !resolvedSubcategoryId) {
+        return json({ error: 'Missing subcategory' }, 400)
       }
       if (!hasAllowedProductLinks(product)) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase
@@ -89,7 +101,6 @@ serve(async (req) => {
           telegram_link: product.telegram_link || null,
           has_schedule: product.has_schedule || false,
           is_active: product.is_active ?? true,
-          // New products are always private; publishing is a separate, explicit step.
           is_published: false,
           image_url: product.image_url || null,
           video_url: product.video_url || null,
@@ -101,8 +112,9 @@ serve(async (req) => {
           kaspi_phone: product.kaspi_phone ?? null,
           access_duration_days: product.access_duration_days ?? null,
           category_id: product.category_id,
-          subcategory_id: product.subcategory_id,
+          subcategory_id: resolvedSubcategoryId,
           lesson_format: product.lesson_format ?? null,
+          product_format: product.product_format === 'offline' ? 'offline' : 'online',
           event_starts_at: product.event_starts_at ?? null,
           capacity: product.capacity ?? null,
           billing_period: product.billing_period ?? null,
@@ -133,6 +145,17 @@ serve(async (req) => {
       const input = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
       if (!id || !input) return json({ error: 'Bad input' }, 400)
       const updates = Object.fromEntries(Object.entries(input).filter(([field]) => EDITABLE_FIELDS.has(field)))
+      if ('subcategory_id' in updates) {
+        updates.subcategory_id =
+          typeof updates.subcategory_id === 'string' && updates.subcategory_id.trim()
+            ? updates.subcategory_id.trim()
+            : null
+      }
+      if ('product_format' in updates) {
+        if (updates.product_format !== 'online' && updates.product_format !== 'offline') {
+          updates.product_format = 'online'
+        }
+      }
       if (!Object.keys(updates).length) return json({ error: 'Bad input' }, 400)
       if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()

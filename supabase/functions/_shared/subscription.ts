@@ -60,7 +60,7 @@ export async function isSubscriptionProduct(
   productId: string,
 ): Promise<boolean> {
   const slug = await productCategorySlug(supabase, productId)
-  return slug === 'subscriptions'
+  return slug === 'memberships'
 }
 
 export async function getSubscription(

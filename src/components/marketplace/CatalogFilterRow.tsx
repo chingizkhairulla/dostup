@@ -1,77 +1,419 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import CatalogFiltersPanel from "@/components/marketplace/CatalogFiltersPanel";
+import SubcategoryModal from "@/components/marketplace/SubcategoryModal";
+import TopicModal from "@/components/marketplace/TopicModal";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { subcategoryLabel, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
+import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  getActiveTopicsForScope,
+  reorderWithSelectedFirst,
+  subcategoryEmoji,
+  subcategoryLabel,
+  type CatalogCategory,
+  type CatalogSortMode,
+} from "@/lib/catalog";
+import { localizeTopicLabel, normalizeTopicKey } from "@/lib/taxonomyData";
 import { cn } from "@/lib/utils";
 
 type CatalogFilterRowProps = {
   categories: CatalogCategory[];
   categorySlug: string;
   subcategorySlug: string;
-  lessonFormat?: LessonFormat | "";
+  topic: string;
+  sort: CatalogSortMode;
+  minBound: number;
+  maxBound: number;
+  hasPriceProducts: boolean;
+  minPrice: number | null;
+  maxPrice: number | null;
   onSubcategoryChange: (slug: string) => void;
-  onLessonFormatChange?: (format: LessonFormat | "") => void;
+  onTopicChange: (topic: string) => void;
+  onSortChange: (sort: CatalogSortMode) => void;
+  onPriceChange: (minPrice: number | null, maxPrice: number | null) => void;
   className?: string;
 };
 
-const activeClass = "bg-[#FF6B00]/10 text-[#1F2328]";
+function useIsOverflowing(ref: React.RefObject<HTMLElement | null>, depKey: string) {
+  const [overflowing, setOverflowing] = useState(false);
 
-/**
- * «Все подкатегории» on its own, then the subcategories joined into one segmented control
- * like the week / month switch in the schedule: a white track with the chosen one light orange,
- * the same tint as «Все подкатегории» (#FF6B00 at 10% over white).
- * Pressing the chosen button again keeps it chosen, the same as «Все подкатегории».
- */
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) {
+      setOverflowing(false);
+      return;
+    }
+    const measure = () => {
+      setOverflowing(el.scrollWidth > el.clientWidth + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [ref, depKey]);
+
+  return overflowing;
+}
+
 const CatalogFilterRow = ({
   categories,
   categorySlug,
   subcategorySlug,
+  topic,
+  sort,
+  minBound,
+  maxBound,
+  hasPriceProducts,
+  minPrice,
+  maxPrice,
   onSubcategoryChange,
+  onTopicChange,
+  onSortChange,
+  onPriceChange,
   className,
 }: CatalogFilterRowProps) => {
   const { t, language } = useLanguage();
+  const isMobile = useIsMobile();
+  const [subModalOpen, setSubModalOpen] = useState(false);
+  const [topicModalOpen, setTopicModalOpen] = useState(false);
+  const [hideFilterLabel, setHideFilterLabel] = useState(false);
+
+  const subScrollRef = useRef<HTMLDivElement | null>(null);
+  const topicScrollRef = useRef<HTMLDivElement | null>(null);
+  const mobileRowRef = useRef<HTMLDivElement | null>(null);
 
   const category = categories.find((item) => item.slug === categorySlug);
-  if (!category || category.subcategories.length === 0) return null;
 
-  return (
-    <div className={cn("flex flex-wrap items-center gap-3", className)}>
-      <button
-        type="button"
-        aria-pressed={!subcategorySlug}
-        onClick={() => onSubcategoryChange("")}
-        className={cn(
-          "inline-flex h-9 items-center rounded-full border px-4 text-sm font-medium transition-colors focus-ring",
-          !subcategorySlug
-            ? cn("border-[#FF6B00]/30", activeClass)
-            : "border-[#E3E5E8] bg-white text-[#1F2328] hover:border-[#D0D3D8]",
-        )}
-      >
-        {t("allSubcategories")}
-      </button>
+  const subcategories = useMemo(
+    () => category?.subcategories ?? [],
+    [category?.subcategories],
+  );
 
-      <div
-        role="group"
-        className="inline-flex h-9 max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-[#E3E5E8] bg-white p-0.5 no-scrollbar"
-      >
-        {category.subcategories.map((subcategory) => {
-          const active = subcategorySlug === subcategory.slug;
-          return (
+  const orderedSubcategories = useMemo(
+    () => reorderWithSelectedFirst(subcategories, subcategorySlug, (sub) => sub.slug),
+    [subcategories, subcategorySlug],
+  );
+
+  const activeTopics = useMemo(
+    () => getActiveTopicsForScope(category, subcategorySlug),
+    [category, subcategorySlug],
+  );
+
+  const orderedTopics = useMemo(
+    () => reorderWithSelectedFirst(activeTopics, topic, (item) => item.name),
+    [activeTopics, topic],
+  );
+
+  const hasSubcategories = subcategories.length > 0;
+  const hasTopics = orderedTopics.length > 0;
+  const [renderTopics, setRenderTopics] = useState(hasTopics);
+  const [topicsExpanded, setTopicsExpanded] = useState(hasTopics);
+  const [lastTopics, setLastTopics] = useState(orderedTopics);
+
+  useEffect(() => {
+    if (hasTopics) {
+      setLastTopics(orderedTopics);
+      setRenderTopics(true);
+      const id = window.requestAnimationFrame(() => setTopicsExpanded(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+    setTopicsExpanded(false);
+    const timer = window.setTimeout(() => setRenderTopics(false), 250);
+    return () => window.clearTimeout(timer);
+  }, [hasTopics, orderedTopics]);
+
+  const displayedTopics = hasTopics ? orderedTopics : lastTopics;
+  const subOverflow = useIsOverflowing(subScrollRef, `${subcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
+  const showSubDropdown = subcategories.length > 2 || subOverflow;
+  const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}:${topicsExpanded}`);
+  const showTopicDropdown = topicsExpanded && topicOverflow;
+  const selectedSub = hasSubcategories
+    ? subcategories.find((sub) => sub.slug === subcategorySlug)
+    : undefined;
+
+  useEffect(() => {
+    const el = subScrollRef.current;
+    if (el && typeof el.scrollTo === "function") {
+      el.scrollTo({ left: 0, behavior: "smooth" });
+    }
+  }, [subcategorySlug]);
+
+  useEffect(() => {
+    const el = topicScrollRef.current;
+    if (el && typeof el.scrollTo === "function") {
+      el.scrollTo({ left: 0, behavior: "smooth" });
+    }
+  }, [topic]);
+  const selectedTopicItem = hasTopics
+    ? orderedTopics.find((item) => normalizeTopicKey(item.name) === normalizeTopicKey(topic) && normalizeTopicKey(topic) !== "")
+    : undefined;
+
+  useEffect(() => {
+    if (!isMobile) {
+      setHideFilterLabel(false);
+      return;
+    }
+    if (selectedSub || selectedTopicItem) {
+      setHideFilterLabel(true);
+      return;
+    }
+    const row = mobileRowRef.current;
+    if (!row) {
+      setHideFilterLabel(false);
+      return;
+    }
+    const check = () => {
+      setHideFilterLabel(row.scrollWidth > row.clientWidth + 1);
+    };
+    setHideFilterLabel(false);
+    const id = window.requestAnimationFrame(check);
+    return () => window.cancelAnimationFrame(id);
+  }, [isMobile, selectedSub, selectedTopicItem, hasSubcategories, hasTopics, language]);
+
+  if (!category) return null;
+
+  const filtersControl = (
+    <CatalogFiltersPanel
+      sort={sort}
+      onSortChange={onSortChange}
+      minBound={minBound}
+      maxBound={maxBound}
+      hasProducts={hasPriceProducts}
+      minPrice={minPrice}
+      maxPrice={maxPrice}
+      onPriceChange={onPriceChange}
+      hideLabelOnMobile={isMobile && hideFilterLabel}
+    />
+  );
+
+  if (isMobile) {
+    const subButtonLabel = selectedSub
+      ? `${subcategoryEmoji(selectedSub, category.slug) ? `${subcategoryEmoji(selectedSub, category.slug)} ` : ""}${subcategoryLabel(selectedSub, language)}`
+      : t("catalogSubcategoryLabel");
+
+    const topicButtonLabel = selectedTopicItem
+      ? localizeTopicLabel(selectedTopicItem.name, language).full
+      : t("catalogTopicLabel");
+
+    return (
+      <div className={className}>
+        <div
+          ref={mobileRowRef}
+          className="flex w-full items-center justify-start gap-2"
+        >
+          {hasSubcategories && (
             <button
-              key={subcategory.slug}
               type="button"
-              aria-pressed={active}
-              onClick={() => onSubcategoryChange(subcategory.slug)}
+              onClick={() => setSubModalOpen(true)}
+              aria-pressed={Boolean(selectedSub)}
               className={cn(
-                "inline-flex h-full shrink-0 items-center whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors focus-ring",
-                active
-                  ? "bg-[#FFF0E6] text-[#1F2328] shadow-sm"
-                  : "text-[#6B7280] hover:text-[#1F2328]",
+                "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-ring",
+                selectedSub
+                  ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
+                  : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
               )}
             >
-              {subcategoryLabel(subcategory, language)}
+              <span className="truncate">{subButtonLabel}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
             </button>
-          );
-        })}
+          )}
+
+          {hasTopics && (
+            <button
+              type="button"
+              onClick={() => setTopicModalOpen(true)}
+              aria-pressed={Boolean(selectedTopicItem)}
+              className={cn(
+                "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-ring",
+                selectedTopicItem
+                  ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
+                  : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+              )}
+            >
+              <span className="truncate">{topicButtonLabel}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
+            </button>
+          )}
+
+          <div className="ml-auto shrink-0">{filtersControl}</div>
+        </div>
+
+        {hasSubcategories && (
+          <SubcategoryModal
+            open={subModalOpen}
+            onOpenChange={setSubModalOpen}
+            categorySlug={category.slug}
+            subcategories={subcategories}
+            selectedSubcategorySlug={subcategorySlug}
+            onSelect={onSubcategoryChange}
+          />
+        )}
+
+        {hasTopics && (
+          <TopicModal
+            open={topicModalOpen}
+            onOpenChange={setTopicModalOpen}
+            categorySlug={category.slug}
+            topics={activeTopics}
+            selectedTopic={topic}
+            onSelect={onTopicChange}
+          />
+        )}
       </div>
+    );
+  }
+
+  return (
+    <div className={className}>
+      <div data-testid="catalog-filter-row" className="flex w-full items-center gap-3">
+        <div data-testid="catalog-filter-left" className="flex min-w-0 flex-1 items-center">
+          {hasSubcategories && (
+            <div
+              className={cn(
+                "flex h-11 min-w-0 items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5 transition-[max-width,margin] duration-200 ease-out",
+                renderTopics && topicsExpanded ? "mr-3" : "mr-0",
+                hasTopics ? "w-auto max-w-[min(520px,46%)] shrink-0" : "w-auto max-w-full",
+              )}
+            >
+              {showSubDropdown ? (
+                <button
+                  type="button"
+                  onClick={() => setSubModalOpen(true)}
+                  aria-expanded={subModalOpen}
+                  aria-haspopup="dialog"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40"
+                >
+                  <span>{t("catalogSubcategoryLabel")}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
+                </button>
+              ) : (
+                <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+                  <span>{t("catalogSubcategoryLabel")}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
+                </span>
+              )}
+              <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
+              <div
+                ref={subScrollRef}
+                role="group"
+                className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2.5 no-scrollbar"
+              >
+                {orderedSubcategories.map((sub) => {
+                  const active = subcategorySlug === sub.slug;
+                  const emoji = subcategoryEmoji(sub, category.slug);
+                  return (
+                    <button
+                      key={sub.slug}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onSubcategoryChange(active ? "" : sub.slug)}
+                      className={cn(
+                        "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40",
+                        active
+                          ? "bg-[#FFF0E6] text-[#FF6B00]"
+                          : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                      )}
+                    >
+                      {emoji && <span aria-hidden>{emoji}</span>}
+                      <span>{subcategoryLabel(sub, language)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {renderTopics && (
+            <div
+              aria-hidden={!topicsExpanded}
+              className={cn(
+                "min-w-0 overflow-hidden transition-[max-width,opacity] duration-200 ease-out",
+                topicsExpanded ? "max-w-full opacity-100" : "pointer-events-none max-w-0 opacity-0",
+              )}
+            >
+              <div className="flex h-11 min-w-0 flex-initial items-center overflow-hidden rounded-full border border-[#E3E5E8] bg-white px-1.5">
+                {showTopicDropdown ? (
+                  <button
+                    type="button"
+                    onClick={() => setTopicModalOpen(true)}
+                    aria-expanded={topicModalOpen}
+                    aria-haspopup="dialog"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40"
+                  >
+                    <span>{t("catalogTopicLabel")}</span>
+                    <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
+                  </button>
+                ) : (
+                  <span className="inline-flex h-full shrink-0 cursor-default select-none items-center gap-1 whitespace-nowrap px-3 text-sm font-medium text-[#6B7280]">
+                    <span>{t("catalogTopicLabel")}</span>
+                    <ChevronRight className="h-3.5 w-3.5 text-[#9AA0A6]" aria-hidden />
+                  </span>
+                )}
+                <div className="h-5 w-px shrink-0 bg-[#E3E5E8]" aria-hidden />
+                <div
+                  ref={topicScrollRef}
+                  role="group"
+                  className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 no-scrollbar"
+                >
+                  {displayedTopics.map((item) => {
+                    const localized = localizeTopicLabel(item.name, language);
+                    const active =
+                      normalizeTopicKey(topic) !== "" &&
+                      normalizeTopicKey(item.name) === normalizeTopicKey(topic);
+                    return (
+                      <button
+                        key={item.normalized_name}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onTopicChange(active ? "" : item.name)}
+                        className={cn(
+                          "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40",
+                          active
+                            ? "bg-[#FFF0E6] text-[#FF6B00]"
+                            : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                        )}
+                      >
+                        <span>{localized.full}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div data-testid="catalog-filter-right" className="shrink-0">
+          {filtersControl}
+        </div>
+      </div>
+
+      {hasSubcategories && (
+        <SubcategoryModal
+          open={subModalOpen}
+          onOpenChange={setSubModalOpen}
+          categorySlug={category.slug}
+          subcategories={subcategories}
+          selectedSubcategorySlug={subcategorySlug}
+          onSelect={onSubcategoryChange}
+        />
+      )}
+
+      {hasTopics && (
+        <TopicModal
+          open={topicModalOpen}
+          onOpenChange={setTopicModalOpen}
+          categorySlug={category.slug}
+          topics={activeTopics}
+          selectedTopic={topic}
+          onSelect={onTopicChange}
+        />
+      )}
     </div>
   );
 };

@@ -40,9 +40,13 @@ const LoginPage = () => {
 
   const applyAuthRedirect = useCallback(
     async (path: string) => {
+      if (path === ONBOARDING_PATH) {
+        navigate(ONBOARDING_PATH, { replace: true, state: location.state });
+        return;
+      }
       window.location.href = path;
     },
-    [],
+    [location.state, navigate],
   );
 
   const auth = useEmailAuth({ onAuthRedirect: applyAuthRedirect });
@@ -76,7 +80,7 @@ const LoginPage = () => {
     if (status === "loading") return;
     if (screen === "code") return;
     if (needsOnboarding && sessionToken) {
-      navigate(ONBOARDING_PATH, { replace: true });
+      navigate(ONBOARDING_PATH, { replace: true, state: location.state });
       return;
     }
     if (signedIn) {
@@ -86,7 +90,7 @@ const LoginPage = () => {
           : profileHomePath(profileType || "buyer", localStorage.getItem("creator_account_type"));
       window.location.href = destination;
     }
-  }, [navigate, needsOnboarding, nextPath, profileType, screen, sessionToken, signedIn, status]);
+  }, [location.state, navigate, needsOnboarding, nextPath, profileType, screen, sessionToken, signedIn, status]);
 
   const handleContinue = async (e: FormEvent) => {
     e.preventDefault();
