@@ -7,6 +7,7 @@ export type RenewUrgency = "far" | "soon" | "expired";
 
 /** What the «Доступ» column says. */
 export type AccessTerm =
+  | { kind: "pending" }
   | { kind: "forever" }
   /** Bought for a period: «7d», «14d», «1m», «3m», «1y» or «custom» with its number of days. */
   | { kind: "period"; interval: string; days: number }
@@ -19,8 +20,10 @@ export type AccessTerm =
 export type PaymentState =
   | { kind: "paid" }
   | { kind: "trial"; end: Date | null }
+  | { kind: "waitingReceipt" | "waitingAccess" | "problem" }
   /** A paid period that can be paid again at any time; the urgency names the button. */
   | { kind: "renew"; end: Date; urgency: RenewUrgency };
+
 
 export interface PurchaseLike {
   product_id: string;
@@ -33,6 +36,9 @@ export interface PurchaseLike {
   has_access?: boolean;
   period_days?: number | null;
   period_interval?: string | null;
+  status?: string;
+  has_receipt?: boolean;
+  payment_issue?: boolean;
 }
 
 export interface SubscriptionLike {
@@ -92,6 +98,17 @@ export function buildPurchaseRows(
     const first = rows[0];
     const latest = rows[rows.length - 1];
     const sub = subByProduct.get(productId);
+
+    if (latest?.status === "pending") {
+      return {
+        productId,
+        purchasedAt: new Date(latest.created_at),
+        amount: Number(latest.amount) || 0,
+        access: { kind: "pending" },
+        payment: latest.payment_issue ? { kind: "problem" }
+          : latest.has_receipt ? { kind: "waitingAccess" } : { kind: "waitingReceipt" },
+      };
+    }
 
     const purchasedAt = new Date(
       first?.created_at ?? sub?.created_at ?? sub?.current_period_start ?? now.toISOString(),

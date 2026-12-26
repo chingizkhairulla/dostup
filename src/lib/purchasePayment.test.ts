@@ -97,3 +97,21 @@ test("an expired subscription with no purchase rows still gets a row", () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].payment.kind === "renew" && rows[0].payment.urgency, "expired");
 });
+
+test("a pending payment request appears in purchases with its current receipt state", () => {
+  const request = (overrides: Record<string, unknown> = {}) => ({
+    product_id: "pending",
+    created_at: inDays(-1),
+    amount: 12000,
+    status: "pending",
+    ...overrides,
+  });
+  const rows = [
+    buildPurchaseRows([request()], [], now)[0],
+    buildPurchaseRows([request({ has_receipt: true })], [], now)[0],
+    buildPurchaseRows([request({ payment_issue: true })], [], now)[0],
+  ];
+
+  assert.deepEqual(rows.map((row) => row.payment.kind), ["waitingReceipt", "waitingAccess", "problem"]);
+  assert.ok(rows.every((row) => row.access.kind === "pending"));
+});

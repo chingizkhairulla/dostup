@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Loader2, Upload, CheckCircle2, XCircle, ImagePlus, Info } from "lucide-react";
+import { FileText, Loader2, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { FunctionInvokeError, invokeForm } from "@/lib/sessionApi";
-import { allowsReceiptRetry } from "@/lib/paymentReview";
+import { FunctionInvokeError, invokeApi, invokeForm } from "@/lib/sessionApi";
 import { toast } from "sonner";
 import { RECEIPT_MAX_BYTES, shrinkReceiptImage } from "@/lib/receiptImage";
 
@@ -12,15 +11,16 @@ export type ReceiptSubmission = {
   verification_status: "pending" | "confirmed" | "rejected" | "manual_review" | "payment_qr_or_invoice" | "unreadable" | string
   rejection_reason: string | null
   detected_amount?: number | null
+  receipt_type?: string
+  receipt_mime_type?: string
   created_at?: string
 }
 
-const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,application/pdf"
+const ACCEPT = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"])
 
 type Props = {
   purchaseId: string
   sessionToken: string
-  expectedAmount: number
   submission: ReceiptSubmission | null
   onSubmitted: (result: {
     verification_status: string
@@ -32,62 +32,26 @@ type Props = {
   }) => void
 }
 
-function reasonText(
-  t: (k: string, params?: Record<string, string | number>) => string,
-): string {
-  return t("receiptRejectedGeneric")
-}
-
-const ReceiptUploadCard = ({ purchaseId, sessionToken, expectedAmount, submission, onSubmitted }: Props) => {
+const ReceiptUploadCard = ({ purchaseId, sessionToken, submission, onSubmitted }: Props) => {
   const { t } = useLanguage();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const status = submission?.verification_status;
+  const pasteTarget = useRef<HTMLTextAreaElement>(null);
+  const [pasteError, setPasteError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview);
-    };
-  }, [preview]);
-
-  const takeFile = useCallback(async (picked: File | null) => {
-    if (!picked) return;
-    const next = await shrinkReceiptImage(picked);
-    if (next.size > RECEIPT_MAX_BYTES) {
-      toast.error(t("receiptTooLarge"));
-      return;
-    }
-    if (!ACCEPT.split(",").includes(next.type) && !next.type.startsWith("image/")) {
+  const upload = useCallback(async (picked: File) => {
+    const file = await shrinkReceiptImage(picked);
+    if (!ACCEPT.has(file.type) && !file.type.startsWith("image/")) {
       toast.error(t("receiptUnsupportedType"));
       return;
     }
-    setFile(next);
-    if (preview) URL.revokeObjectURL(preview);
-    if (next.type.startsWith("image/")) setPreview(URL.createObjectURL(next));
-    else setPreview(null);
-  }, [preview, t]);
-
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
-      const blob = item?.getAsFile();
-      if (blob) {
-        e.preventDefault();
-        void takeFile(new File([blob], "pasted-receipt.png", { type: blob.type || "image/png" }));
-      }
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [takeFile]);
-
-  const upload = async () => {
-    if (!file) {
-      toast.error(t("receiptChooseFile"));
+    if (!file.size || file.size > RECEIPT_MAX_BYTES) {
+      toast.error(file.size ? t("receiptTooLarge") : t("receiptUploadFailed"));
       return;
     }
-    setUploading(true);
+
+    setBusy(true);
+    setPasteError(false);
     try {
       const form = new FormData();
       form.append("sessionToken", sessionToken);
@@ -100,111 +64,101 @@ const ReceiptUploadCard = ({ purchaseId, sessionToken, expectedAmount, submissio
         expected_amount?: number
         detected_amount?: number | null
         submission: ReceiptSubmission | null
-      }>("submit-payment-receipt", form, {
-        "x-dostup-session": sessionToken,
-      });
+      }>("submit-payment-receipt", form, { "x-dostup-session": sessionToken });
       onSubmitted(result);
-      setFile(null);
-      if (preview) URL.revokeObjectURL(preview);
-      setPreview(null);
-      if (result.verification_status === "confirmed") toast.success(t("accessGranted"));
-      else if (result.verification_status === "payment_qr_or_invoice") toast.message(t("receiptPayFirstTitle"));
-      else if (result.verification_status === "unreadable") toast.message(t("receiptUnreadableTitle"));
-      else if (result.verification_status === "rejected") {
-        toast.error(reasonText(t));
-      } else if (result.verification_status === "manual_review") toast.success(t("receiptSentToast"));
+      if (result.verification_status === "manual_review") toast.success(t("receiptSentToast"));
+      else if (result.verification_status === "rejected") toast.error(t("receiptRejectedGeneric"));
     } catch (err) {
-      const message = err instanceof FunctionInvokeError
-        ? err.message
-        : err instanceof Error && err.message
-          ? err.message
-          : t("receiptUploadFailed")
-      console.error("receipt upload failed", err)
-      toast.error(message)
+      const message = err instanceof FunctionInvokeError ? err.message : err instanceof Error ? err.message : t("receiptUploadFailed");
+      toast.error(message);
     } finally {
-      setUploading(false);
+      setBusy(false);
+    }
+  }, [onSubmitted, purchaseId, sessionToken, t]);
+
+  const takeClipboardFile = useCallback(async () => {
+    setPasteError(false);
+    if (navigator.clipboard?.read) {
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const mime = item.types.find((type) => ACCEPT.has(type) || type.startsWith("image/"));
+          if (!mime) continue;
+          const blob = await item.getType(mime);
+          await upload(new File([blob], mime === "application/pdf" ? "receipt.pdf" : "receipt.png", { type: mime }));
+          return;
+        }
+        setPasteError(true);
+        return;
+      } catch (error) {
+        console.debug("Clipboard read requires paste fallback", error);
+      }
+    }
+    pasteTarget.current?.focus();
+    pasteTarget.current?.select();
+    setPasteError(false);
+  }, [upload]);
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const items = [...(event.clipboardData?.items ?? [])];
+      const item = items.find((entry) => ACCEPT.has(entry.type) || entry.type.startsWith("image/"));
+      const file = item?.getAsFile();
+      if (!file) {
+        if (event.target === pasteTarget.current) setPasteError(true);
+        return;
+      }
+      event.preventDefault();
+      setPasteError(false);
+      void upload(file);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [upload]);
+
+  const remove = async () => {
+    if (!submission) return;
+    setRemoving(true);
+    try {
+      await invokeApi("checkout", { action: "remove_payment_receipt", purchaseId, submissionId: submission.id, sessionToken });
+      onSubmitted({ verification_status: "pending", purchase_status: "pending", rejection_reason: null, submission: null });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("saveFailed"));
+    } finally {
+      setRemoving(false);
     }
   };
 
-  if (status === "confirmed") {
-    return (
-      <div className="rounded-lg border border-success/30 bg-success/5 p-4 text-left">
-        <div className="flex items-center gap-2 text-success font-medium">
-          <CheckCircle2 className="w-5 h-5" />
-          {t("receiptConfirmedTitle")}
-        </div>
-        <p className="text-sm text-muted-foreground mt-2">{t("receiptConfirmedBody")}</p>
-      </div>
-    );
-  }
-
-  // The page heading above already says the receipt is with the seller.
-  if (status === "manual_review") return null;
-
-  const showRetryBanner = status === "rejected" || status === "payment_qr_or_invoice" || status === "unreadable";
+  const showCard = Boolean(submission && submission.verification_status !== "rejected" && submission.verification_status !== "payment_qr_or_invoice" && submission.verification_status !== "unreadable");
 
   return (
-    <div className="space-y-4 text-left">
-      {showRetryBanner && (
-        <div className={`rounded-lg border p-4 ${
-          status === "rejected"
-            ? "border-destructive/30 bg-destructive/5"
-            : "border-primary/30 bg-primary/5"
-        }`}>
-          <div className={`flex items-center gap-2 font-medium ${
-            status === "rejected" ? "text-destructive" : "text-foreground"
-          }`}>
-            {status === "rejected" ? <XCircle className="w-5 h-5" /> : <Info className="w-5 h-5" />}
-            {status === "payment_qr_or_invoice"
-              ? t("receiptPayFirstTitle")
-              : t("receiptRejectedTitle")}
-          </div>
-          <p className="text-sm text-muted-foreground mt-2">
-            {status === "payment_qr_or_invoice"
-              ? t("receiptPayFirstBody")
-              : reasonText(t)}
-          </p>
+    <div className="space-y-3 text-left">
+      <p className="text-center text-sm font-medium text-foreground">{t("receiptPasteLabel")}</p>
+      <textarea
+        ref={pasteTarget}
+        aria-label={t("receiptPaste")}
+        className="fixed left-1/2 top-1/2 h-px w-px -translate-x-1/2 opacity-0"
+      />
+      {showCard ? (
+        <div className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-background px-3 py-2">
+          <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+            {t("receiptAttached")}{submission?.receipt_mime_type === "application/pdf" ? ".pdf" : ".png"}
+          </span>
+          {submission && (
+            <button type="button" onClick={() => void remove()} disabled={removing || busy} aria-label={t("delete")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
+              {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
+            </button>
+          )}
         </div>
-      )}
-
-      {allowsReceiptRetry(status) && (
-      <div className="rounded-lg border border-dashed border-input bg-muted/30 p-4">
-        <input
-          ref={inputRef}
-          type="file"
-          accept={ACCEPT}
-          className="hidden"
-          onChange={(e) => {
-            void takeFile(e.target.files?.[0] || null);
-            e.target.value = "";
-          }}
-        />
-        {preview && (
-          <img src={preview} alt="" className="w-full max-h-48 object-contain rounded-md mb-3 bg-background" />
-        )}
-        {file && !preview && (
-          <p className="text-xs text-muted-foreground mb-3">{file.name}</p>
-        )}
-        <div className="flex flex-col gap-2">
-          <Button type="button" variant="outline" className="w-full" onClick={() => inputRef.current?.click()}>
-            <ImagePlus className="w-4 h-4 mr-2" />
-            {file ? t("receiptChooseAnother") : t("receiptChooseFile")}
+      ) : (
+        <div className="flex flex-col items-center gap-2">
+          <Button type="button" className="min-w-32" disabled={busy} onClick={() => void takeClipboardFile()}>
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {t("receiptPaste")}
           </Button>
-          <Button type="button" className="w-full" disabled={!file || uploading} onClick={upload}>
-            {uploading ? (
-              <span className="flex items-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {t("receiptProcessing")}
-              </span>
-            ) : (
-              <span className="flex items-center gap-2">
-                <Upload className="w-4 h-4" />
-                {t("uploadPaymentReceipt")}
-              </span>
-            )}
-          </Button>
+          {pasteError && <p className="text-sm text-muted-foreground">{t("receiptNotCopied")}</p>}
         </div>
-      </div>
       )}
     </div>
   );

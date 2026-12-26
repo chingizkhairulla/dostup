@@ -17,6 +17,8 @@ export interface SimplePurchase {
   is_trial?: boolean | null;
   trial_ends_at?: string | null;
   has_access?: boolean;
+  has_receipt?: boolean;
+  payment_issue?: boolean;
   period_days?: number | null;
   period_interval?: string | null;
   can_choose_teacher: boolean | null;
@@ -170,6 +172,7 @@ export const usePurchaseHistory = () => {
         ...studentCreds(),
         status: "completed",
         includeRenewable: true,
+        includePending: true,
       });
       return data.purchases ?? [];
     },

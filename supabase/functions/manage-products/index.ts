@@ -10,7 +10,7 @@ import {
   unauthorized,
   forbidden,
 } from '../_shared/session.ts'
-import { latestSubmissionsForPurchases, recordVerificationEvent } from '../_shared/purchase.ts'
+import { latestSubmissionsForPurchases } from '../_shared/purchase.ts'
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
@@ -199,7 +199,7 @@ serve(async (req) => {
         .from('product_applications')
         .select('id, product_id, buyer_profile_id, status, applied_at, decided_at, pay_until')
         .in('product_id', ids)
-        .in('status', ['pending', 'allowed', 'closed'])
+        .in('status', ['pending', 'allowed', 'closed', 'payment_issue'])
         .order('applied_at', { ascending: true })
       if (error) return json({ error: error.message }, 500)
       const rows = (data ?? []) as { buyer_profile_id: string; product_id: string }[]
@@ -208,10 +208,21 @@ serve(async (req) => {
         ? await supabase.from('profiles').select('id, display_name, avatar_url').in('id', buyerIds)
         : { data: [] }
       const byId = new Map(((profiles ?? []) as { id: string }[]).map((p) => [p.id, p]))
+      const { data: pendingPurchases } = await supabase.from('simple_purchases')
+        .select('id, product_id, buyer_profile_id, buyer_first_name, buyer_last_name').in('product_id', ids).eq('status', 'pending')
+      const purchaseByBuyer = new Map(((pendingPurchases ?? []) as {
+        id: string; product_id: string; buyer_profile_id: string; buyer_first_name?: string | null; buyer_last_name?: string | null
+      }[]).map((p) => [`${p.product_id}:${p.buyer_profile_id}`, p]))
       return json({
         applications: rows.map((r) => {
           const profile = byId.get(r.buyer_profile_id) as { display_name?: string | null; avatar_url?: string | null } | undefined
-          return { ...r, name: profile?.display_name || 'Покупатель', avatar_url: profile?.avatar_url ?? null }
+          const purchase = purchaseByBuyer.get(`${r.product_id}:${r.buyer_profile_id}`)
+          return {
+            ...r,
+            purchase_id: purchase?.id ?? null,
+            name: [purchase?.buyer_first_name, purchase?.buyer_last_name].filter(Boolean).join(' ') || profile?.display_name || 'Покупатель',
+            avatar_url: profile?.avatar_url ?? null,
+          }
         }),
       })
     }
@@ -231,6 +242,7 @@ serve(async (req) => {
       if (!app) return json({ error: 'Not found' }, 404)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, app.product_id))) return forbidden()
       const { data: product } = await supabase.from('products').select('id, title').eq('id', app.product_id).maybeSingle()
+      if (app.status === 'payment_issue') return json({ error: 'Confirm the purchase from the payment issue card' }, 409)
       const title = product?.title ?? ''
       const now = new Date().toISOString()
 
@@ -443,6 +455,11 @@ serve(async (req) => {
         supabase,
         (data ?? []).map((p: { id: string }) => p.id),
       )
+      const { data: paymentIssues } = await supabase.from('product_applications')
+        .select('product_id, buyer_profile_id, status')
+        .in('product_id', ids).eq('status', 'payment_issue')
+      const paymentIssueKeys = new Set(((paymentIssues ?? []) as { product_id: string; buyer_profile_id: string }[])
+        .map((row) => `${row.product_id}:${row.buyer_profile_id}`))
       // Every receipt of a purchase (renewals add more), newest first, for the buyer card.
       const receiptsByPurchase = new Map<string, unknown[]>()
       const purchaseIds = (data ?? []).map((p: { id: string }) => p.id)
@@ -474,6 +491,8 @@ serve(async (req) => {
           id: string
           simple_user_id?: string | null
           buyer_profile_id?: string | null
+          buyer_first_name?: string | null
+          buyer_last_name?: string | null
         }) => {
           const simple = p.simple_user_id ? userMap.get(p.simple_user_id) : null
           const profile = p.buyer_profile_id ? profileMap.get(p.buyer_profile_id) : null
@@ -482,12 +501,13 @@ serve(async (req) => {
             user: simple || (profile
               ? {
                 id: profile.id,
-                name: profile.display_name || '',
+                name: [p.buyer_first_name, p.buyer_last_name].filter(Boolean).join(' ') || profile.display_name || '',
                 phone: '',
                 nickname: (profile.auth_user_id && nicknameByAuth.get(profile.auth_user_id)) || null,
               }
               : null),
             latest_submission: submissions.get(p.id) || null,
+            payment_issue: Boolean(p.buyer_profile_id && paymentIssueKeys.has(`${(p as { product_id?: string }).product_id}:${p.buyer_profile_id}`)),
             receipts: receiptsByPurchase.get(p.id) ?? [],
             subscription: p.buyer_profile_id
               ? subscriptionByKey.get(`${(p as { product_id?: string }).product_id}:${p.buyer_profile_id}`) ?? null
@@ -495,6 +515,46 @@ serve(async (req) => {
           }
         }),
       })
+    }
+
+    if (action === 'report_payment_issue') {
+      if (caller.kind !== 'creator') return forbidden()
+      const purchaseId = String(body.purchaseId || '')
+      const message = typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : ''
+      if (!purchaseId || !message) return json({ error: 'Bad input' }, 400)
+      const { data: purchase } = await supabase.from('simple_purchases')
+        .select('id, product_id, buyer_profile_id, status')
+        .eq('id', purchaseId).maybeSingle()
+      if (!purchase || !purchase.buyer_profile_id) return json({ error: 'Not found' }, 404)
+      if (!(await creatorOwnsProduct(supabase, caller.accountId, purchase.product_id))) return forbidden()
+      if (purchase.status !== 'pending') return json({ error: 'Payment is already closed' }, 409)
+      const { data: existingIssue } = await supabase.from('product_applications').select('status')
+        .eq('product_id', purchase.product_id).eq('buyer_profile_id', purchase.buyer_profile_id).maybeSingle()
+      if (existingIssue?.status === 'payment_issue') return json({ error: 'Payment issue was already reported' }, 409)
+      const now = new Date().toISOString()
+      const { data: updated, error: updateError } = await supabase.from('simple_purchases')
+        .update({ payment_problem_at: now }).eq('id', purchaseId).eq('status', 'pending').select('id').maybeSingle()
+      if (updateError) return json({ error: updateError.message }, 500)
+      if (!updated) return json({ error: 'Payment is already closed' }, 409)
+      const { error: applicationError } = await supabase.from('product_applications').upsert({
+        product_id: purchase.product_id,
+        buyer_profile_id: purchase.buyer_profile_id,
+        status: 'payment_issue',
+        applied_at: now,
+        decided_at: now,
+        pay_until: null,
+      }, { onConflict: 'product_id,buyer_profile_id' })
+      if (applicationError) {
+        if (applicationError.code === 'P0001') return json({ error: 'Payment is already closed' }, 409)
+        return json({ error: applicationError.message }, 500)
+      }
+      const messageSent = await sendSellerMessage(supabase, caller.accountId, purchase.buyer_profile_id, message)
+      if (!messageSent) {
+        await supabase.from('product_applications').update({ status: 'pending', decided_at: null }).eq('product_id', purchase.product_id).eq('buyer_profile_id', purchase.buyer_profile_id).eq('status', 'payment_issue')
+        await supabase.from('simple_purchases').update({ payment_problem_at: null }).eq('id', purchaseId).eq('status', 'pending')
+        return json({ error: 'Could not send the message' }, 500)
+      }
+      return json({ ok: true })
     }
 
     if (action === 'update_purchase') {
@@ -510,49 +570,9 @@ serve(async (req) => {
       if (!purchase) return json({ error: 'Not found' }, 404)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, purchase.product_id))) return forbidden()
       const allowed: Record<string, unknown> = {}
-      if (typeof updates.status === 'string' && updates.status !== 'rejected') allowed.status = updates.status
+      if ('status' in updates) return json({ error: 'Use the payment confirmation action to change purchase status' }, 400)
       if ('assigned_teacher_id' in updates) allowed.assigned_teacher_id = updates.assigned_teacher_id
       if (typeof updates.can_choose_teacher === 'boolean') allowed.can_choose_teacher = updates.can_choose_teacher
-
-      if (updates.status === 'rejected') {
-        const actor = caller.kind === 'creator' ? `creator:${caller.login}` : 'creator'
-        const { data: submission } = await supabase
-          .from('payment_submissions')
-          .select('id')
-          .eq('purchase_id', purchaseId)
-          .in('verification_status', ['manual_review', 'pending'])
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-        if (submission) {
-          await supabase
-            .from('payment_submissions')
-            .update({
-              verification_status: 'rejected',
-              rejection_reason: 'creator_rejected',
-              decided_at: new Date().toISOString(),
-              decided_by: actor,
-            })
-            .eq('id', submission.id)
-          await recordVerificationEvent(supabase, {
-            submissionId: submission.id,
-            purchaseId,
-            actor,
-            decision: 'rejected',
-            checks: { source: 'creator_manual_review' },
-            notes: 'creator_rejected',
-          })
-        } else {
-          const { error } = await supabase
-            .from('simple_purchases')
-            .delete()
-            .eq('id', purchaseId)
-            .eq('status', 'pending')
-          if (error) return json({ error: error.message }, 500)
-        }
-        await supabase.from('simple_purchases').update({ seller_notified_at: null }).eq('id', purchaseId)
-        return json({ ok: true })
-      }
 
       if (!Object.keys(allowed).length) return json({ ok: true })
       const { error } = await supabase.from('simple_purchases').update(allowed).eq('id', purchaseId)
