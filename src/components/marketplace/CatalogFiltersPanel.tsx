@@ -57,6 +57,8 @@ const CatalogFiltersPanel = ({
   const [desktopVisible, setDesktopVisible] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
   const openRafRef = useRef<number | null>(null);
+  const pushedHistoryRef = useRef(false);
+  const closingViaPopRef = useRef(false);
 
   const safeMin = Math.max(0, Math.floor(minBound));
   const safeMax = Math.max(safeMin, Math.ceil(maxBound));
@@ -148,6 +150,29 @@ const CatalogFiltersPanel = ({
         closeTimerRef.current = null;
       }
     };
+  }, [open, isMobile]);
+
+  useEffect(() => {
+    if (!isMobile || !open) {
+      if (pushedHistoryRef.current && !closingViaPopRef.current) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+      }
+      closingViaPopRef.current = false;
+      return;
+    }
+    if (!pushedHistoryRef.current) {
+      window.history.pushState({ catalogFiltersModal: true }, "");
+      pushedHistoryRef.current = true;
+    }
+    const handlePop = () => {
+      if (!pushedHistoryRef.current) return;
+      pushedHistoryRef.current = false;
+      closingViaPopRef.current = true;
+      setOpen(false);
+    };
+    window.addEventListener("popstate", handlePop);
+    return () => window.removeEventListener("popstate", handlePop);
   }, [open, isMobile]);
 
   const applyRange = (nextMin: number, nextMax: number) => {

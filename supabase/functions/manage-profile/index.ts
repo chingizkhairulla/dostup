@@ -28,24 +28,21 @@ function parseDisplayName(raw: unknown): string | null {
 async function sellerProductsForProfile(
   supabase: ReturnType<typeof serviceClient>,
   profileId: string,
-): Promise<{ account: { id: string; login: string | null } | null; products: { id: string; sales_closed: boolean | null }[] }> {
+): Promise<{ account: { id: string } | null; products: { id: string; sales_closed: boolean | null }[] }> {
   const { data: account } = await supabase
     .from('creator_accounts')
-    .select('id, login')
+    .select('id')
     .eq('profile_id', profileId)
     .maybeSingle()
   if (!account) return { account: null, products: [] }
-  const filter = account.login
-    ? `creator_account_id.eq.${account.id},creator_id.eq.${account.login}`
-    : `creator_account_id.eq.${account.id}`
   const { data: products, error } = await supabase
     .from('products')
     .select('id, sales_closed')
-    .or(filter)
+    .eq('creator_account_id', account.id)
     .is('archived_at', null)
   if (error) throw error
   return {
-    account: account as { id: string; login: string | null },
+    account: account as { id: string },
     products: (products ?? []) as { id: string; sales_closed: boolean | null }[],
   }
 }
@@ -420,7 +417,7 @@ serve(async (req) => {
           const { data: prods } = await supabase
             .from('products')
             .select('id')
-            .or(`creator_account_id.eq.${creatorAcc.id},creator_id.eq.${creatorAcc.login}`)
+            .eq('creator_account_id', creatorAcc.id)
 
           if (prods && prods.length > 0) {
             const prodIds = prods.map((p: { id: string }) => p.id)
