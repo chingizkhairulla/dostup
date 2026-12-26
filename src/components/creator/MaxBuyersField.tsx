@@ -32,7 +32,7 @@ const MaxBuyersField = ({ id, value, onChange }: Props) => {
     <div
       id={id}
       tabIndex={-1}
-      className="flex h-11 max-w-xs items-center gap-1.5 rounded-xl border border-input bg-background pl-3 pr-1.5 focus-within:ring-2 focus-within:ring-ring/30"
+      className="flex h-11 max-w-xs items-center gap-1.5 rounded-xl border border-input bg-background bg-clip-padding pl-3 pr-1.5 outline-none transition-colors focus-within:border-primary"
     >
       <input
         type="text"

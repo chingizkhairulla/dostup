@@ -147,7 +147,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
           className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl sm:rounded-2xl"
         >
           <DialogHeader className="text-left">
-            <DialogTitle className="flex items-center gap-3 pr-6 md:pr-0">
+            <DialogTitle className="flex items-center gap-3 pr-6 font-normal md:pr-0">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
                 {buyerInitial(purchase.simple_user.name, purchase.simple_user.nickname)}
               </span>
@@ -171,7 +171,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
                     type="button"
                     onClick={() => setReceiptsOpen((v) => !v)}
                     aria-expanded={receiptsOpen}
-                    className="flex items-center gap-1.5 rounded-sm text-sm font-medium focus-ring"
+                    className="flex items-center gap-1.5 rounded-sm text-sm focus-ring"
                   >
                     <Receipt className="h-4 w-4 text-muted-foreground" />
                     {t("buyerReceipts")}
@@ -202,7 +202,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
                             )}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-medium">
+                            <span className="block text-sm">
                               {format(new Date(receipt.created_at), "d MMMM yyyy, HH:mm", { locale })}
                             </span>
                             <span className="block text-xs text-muted-foreground">
@@ -217,12 +217,12 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
                 )
               }
             >
-              <span className="font-semibold text-foreground">{formatPriceTenge(Number(purchase.amount))}</span>
+              {formatPriceTenge(Number(purchase.amount))}
             </Row>
 
             {/* Row "Доступ:" / "Доступ на:" */}
             <Row icon={Timer} label={accessLabel}>
-              <span className={cn("font-semibold", (isClosed || urgency === "expired") ? "text-destructive" : "text-foreground")}>
+              <span className={cn(isClosed ? "text-destructive" : isExpired && "text-muted-foreground")}>
                 {getGrantedAccessPeriod(purchase, language, { includeExpiredPeriod: true })}
               </span>
             </Row>
@@ -232,7 +232,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
               <Row
                 icon={CalendarClock}
                 label={t("buyerNextPayment")}
-                aside={<UrgencyBadge purchase={purchase} />}
+                aside={<UrgencyBadge purchase={purchase} className="font-normal" />}
               >
                 {end && <span>{fmt(end)}</span>}
               </Row>
@@ -258,7 +258,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
           {teachers.length > 0 && (
             <div className="space-y-2">
-              <p className="flex items-center gap-2 text-sm font-medium">
+              <p className="flex items-center gap-2 text-sm">
                 <Users className="h-4 w-4 text-muted-foreground" />
                 {t("buyerTeacher")}
               </p>
@@ -342,7 +342,7 @@ const Row = ({
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="break-words font-medium text-foreground">{children}</dd>
+            <dd className="break-words text-foreground">{children}</dd>
           </div>
           {aside && <div className="shrink-0">{aside}</div>}
         </div>

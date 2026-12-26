@@ -72,8 +72,10 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            "fixed inset-0 z-[70] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-            isReceipt ? "bg-black/80" : "bg-black/55 backdrop-blur-md",
+            "fixed inset-0 z-[70]",
+            isReceipt
+              ? "bg-black/80"
+              : "bg-black/55 backdrop-blur-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
           )}
         />
         <DialogPrimitive.Content
@@ -86,10 +88,12 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
               : align === "left"
                 ? "left-0 top-0 bottom-0 w-[calc(100%-2.5rem)] sm:w-[480px] sm:max-w-[45vw] rounded-r-2xl rounded-l-none"
                 : "left-3 right-3 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:left-8 sm:right-8 sm:top-8 sm:bottom-8 lg:left-16 lg:right-16 rounded-2xl",
-            "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-            align === "left" && !isReceipt
+            // A receipt just appears and disappears: the animation overrides the transform that centres it.
+            !isReceipt &&
+              "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+            !isReceipt && (align === "left"
               ? "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left"
-              : "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+              : "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"),
           )}
         >
           <DialogPrimitive.Title className="sr-only">{item?.name || t("mediaViewerTitle")}</DialogPrimitive.Title>

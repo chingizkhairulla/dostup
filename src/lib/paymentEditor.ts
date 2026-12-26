@@ -41,7 +41,7 @@ export const createDefaultPricingOption = (
 ): PricingOptionFormItem => ({
   id: id || Math.random().toString(36).slice(2, 10),
   paymentType: "recurring",
-  price: "49000",
+  price: "",
   recurringInterval: "1m",
   recurringCustomDays: 30,
   hasFreeTrial: false,
@@ -121,6 +121,9 @@ export const buildPaymentDetailsUpdate = (
         changes.set(option.id, option);
       }
     } else if (filledPaymentMethods(option).length) {
+      // Details copied from another option by "add option", nothing typed yet: not worth keeping the editor open.
+      const details = JSON.stringify(serializeKaspiFields(option));
+      if (!option.price && current.some((other) => other !== option && JSON.stringify(serializeKaspiFields(other)) === details)) continue;
       if (!(Number(option.price) > 0)) throw new Error("Укажите цену для нового варианта оплаты");
       changes.set(option.id, option);
     }

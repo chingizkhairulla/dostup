@@ -180,12 +180,15 @@ async function pickCover(name = "cover.png") {
   return screen.findByRole("dialog", { name: "Настройка обложки" });
 }
 
+const priceInput = () => document.querySelector<HTMLInputElement>("input[id^='price-']")!;
+
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(document.getElementById("title") as HTMLElement, "SAT Preparation");
   // The category is filled in by the form itself shortly after a title appears.
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   await user.click(screen.getByRole("button", { name: /^Доступ/ }));
   await user.click(screen.getByRole("button", { name: "Без ограничений" }));
+  await user.type(priceInput(), "49000");
   await user.click(screen.getByRole("button", { name: "Ссылка" }));
   const linkInput = (await waitFor(() => {
     const el = document.querySelector<HTMLInputElement>("input[id^='kaspi-link-']");
@@ -476,6 +479,27 @@ describe("a new product is created only by «Создать»", () => {
     await settle(200);
 
     expect(createMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts with an empty price", async () => {
+    renderTab();
+    await openEditor(user);
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+
+    expect(priceInput()).toHaveValue("");
+  });
+
+  it("explains a price the database cannot hold instead of sending it", async () => {
+    renderTab();
+    await openEditor(user);
+    await fillRequired(user);
+    fireEvent.change(priceInput(), { target: { value: "66752674269" } });
+
+    await user.click(submitButton(/^Создать$/));
+    await settle(200);
+
+    expect(toastFn.error).toHaveBeenCalledWith(expect.stringMatching(/Слишком большая цена/));
+    expect(createMutate).not.toHaveBeenCalled();
   });
 
   it("keeps the window open with the data intact when creating fails", async () => {

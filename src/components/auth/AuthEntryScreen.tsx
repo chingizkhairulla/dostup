@@ -8,7 +8,7 @@ import { AuthMark } from "@/components/auth/AuthMark";
 import { getTestAccountEmail } from "@/lib/testAccounts";
 import { LOGIN_CARD_CLASS } from "@/lib/loginModal";
 import { cn } from "@/lib/utils";
-import { Loader2, Mail } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 interface AuthEntryScreenProps {
   email: string;
@@ -35,30 +35,31 @@ const AuthEntryScreen = ({
   return (
     <Card className={cn(LOGIN_CARD_CLASS, "motion-safe:animate-fade-in")}>
       <CardContent className="space-y-5 px-6 pb-6 pt-14">
-        <div className="flex flex-col items-center gap-7 text-center">
+        <div className="flex justify-center pb-2">
           <AuthMark variant="brand" className="h-9 w-auto object-center" />
-          <h1 className="text-2xl font-bold leading-[1.25] tracking-tight">{t("authTagline")}</h1>
+        </div>
+
+        <GoogleSignInButton loading={googleLoading} disabled={sending} onClick={onGoogle} />
+
+        <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          {t("or")}
+          <span className="h-px flex-1 bg-border" />
         </div>
 
         <form onSubmit={onContinue} className="space-y-3">
-          <div className="relative">
-            <Mail
-              className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              id="entryEmail"
-              type="text"
-              autoComplete="username"
-              inputMode="email"
-              placeholder={t("email")}
-              value={email}
-              onChange={(e) => onEmailChange(e.target.value)}
-              className="h-12 rounded-xl pl-11 focus-visible:ring-offset-0"
-              autoFocus
-              disabled={busy}
-            />
-          </div>
+          <Input
+            id="entryEmail"
+            type="text"
+            autoComplete="username"
+            inputMode="email"
+            placeholder={t("email")}
+            value={email}
+            onChange={(e) => onEmailChange(e.target.value)}
+            className="h-12 rounded-xl focus-visible:ring-offset-0"
+            autoFocus
+            disabled={busy}
+          />
           <Button
             type="submit"
             variant="cta"
@@ -76,14 +77,6 @@ const AuthEntryScreen = ({
             )}
           </Button>
         </form>
-
-        <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-muted-foreground">
-          <span className="h-px flex-1 bg-border" />
-          {t("or")}
-          <span className="h-px flex-1 bg-border" />
-        </div>
-
-        <GoogleSignInButton loading={googleLoading} disabled={sending} onClick={onGoogle} />
 
         <p className="text-center text-[12px] leading-relaxed text-[#6B7280]">
           {t("authConsentPrefix")}{" "}
