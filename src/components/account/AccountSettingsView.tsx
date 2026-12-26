@@ -34,7 +34,7 @@ import BuyerNameSettings from "@/components/account/BuyerNameSettings";
 import { invokeApi } from "@/lib/sessionApi";
 import { profileHomePath, type AppProfile, type SessionPayload } from "@/lib/creatorAuth";
 import { format, parseISO } from "date-fns";
-import { ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -250,13 +250,27 @@ export const AccountSettingsView = ({
 
   const formattedDate = useMemo(() => {
     if (!createdAt) return null;
+
     try {
-      const date = typeof createdAt === "string" ? parseISO(createdAt) : createdAt;
-      return format(date, "LLLL yyyy", { locale: ru });
+      const date =
+        typeof createdAt === "string"
+          ? parseISO(createdAt)
+          : createdAt;
+
+      if (language === "kk") {
+        const year = format(date, "yyyy");
+        const month = format(date, "LLLL", { locale: kk });
+
+        return `${year} жылдың ${month} айынан бері мүше`;
+      }
+
+      const locale = language === "ru" ? ru : enUS;
+
+      return `${t("memberSince")} ${format(date, "MMMM yyyy", { locale })}`;
     } catch {
       return null;
     }
-  }, [createdAt]);
+  }, [createdAt, language, t]);
 
   const renderSectionContent = () => {
     switch (activeSection) {
@@ -274,6 +288,8 @@ export const AccountSettingsView = ({
                 </CardHeader>
                 <CardContent className="space-y-5">
                   <AvatarSettings displayName={nameInput || displayName} />
+
+                  <NicknameSettings />
 
                   {isBuyerProfile ? (
                     <BuyerNameSettings />
@@ -319,14 +335,17 @@ export const AccountSettingsView = ({
                   </div>
                   )}
 
-                  {/* Order: name, description, nickname (one nickname for both profiles). */}
-                  {role !== "teacher" && <BioSettingsCard key={activeProfileId || role} embedded storefrontNote={isSeller} />}
-
-                  <NicknameSettings />
+                  {role !== "teacher" && (
+                    <BioSettingsCard
+                      key={activeProfileId || role}
+                      embedded
+                      storefrontNote={isSeller}
+                    />
+                  )}
 
                   {formattedDate && (
                     <p className="text-xs text-muted-foreground pt-1">
-                      {t("memberSince")} {formattedDate}
+                      {formattedDate}
                     </p>
                   )}
                 </CardContent>
@@ -480,20 +499,6 @@ export const AccountSettingsView = ({
             {t("accountSettings")}
           </h2>
         </div>
-
-        {/* Desktop Close Button */}
-        {onClose && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            className="hidden md:flex h-8 w-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-ring"
-            aria-label={t("close")}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        )}
       </header>
 
       {/* 2-column layout (Sidebar + Content) */}

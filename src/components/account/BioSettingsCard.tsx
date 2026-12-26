@@ -90,12 +90,9 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean; storefrontN
 
   const fields = (
     <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <label htmlFor={inputId} className="text-sm font-medium">{t("sellerDescriptionLabel")}</label>
-          <span className="text-xs tabular-nums text-muted-foreground">
-            {value.length} / {BIO_MAX_LENGTH}
-          </span>
-        </div>
+        <label htmlFor={inputId} className="block text-sm font-medium">
+          {t("sellerDescriptionLabel")}
+        </label>
         <AutoResizeTextarea
           id={inputId}
           value={value}
