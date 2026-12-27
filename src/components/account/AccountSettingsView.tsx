@@ -280,13 +280,13 @@ export const AccountSettingsView = ({
             <div className="space-y-4">
               {/* Profile Information & Avatar */}
               <Card>
-                <CardHeader>
+                <CardHeader className="md:hidden">
                   <CardTitle className="text-lg flex items-center gap-2">
                     <User className="w-5 h-5 text-primary" />
                     {t("profile")}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-5">
+                <CardContent className="space-y-5 md:pt-6">
                   <AvatarSettings displayName={nameInput || displayName} />
 
                   <NicknameSettings />
@@ -387,13 +387,13 @@ export const AccountSettingsView = ({
       case "language":
         return (
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-3 md:hidden">
               <CardTitle className="text-base flex items-center gap-2">
                 <Globe className="w-4 h-4 text-primary" />
                 {t("interfaceLanguage")}
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="md:pt-6">
               <LanguageSwitcher />
             </CardContent>
           </Card>
@@ -402,13 +402,13 @@ export const AccountSettingsView = ({
       case "timezone":
         return (
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-3 md:hidden">
               <CardTitle className="text-base flex items-center gap-2">
                 <Clock className="w-4 h-4 text-primary" />
                 {{ en: "Time zone", kk: "Уақыт белдеуі", ru: "Часовой пояс" }[language]}
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="md:pt-6">
               <TimezoneSelector />
             </CardContent>
           </Card>
