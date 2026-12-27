@@ -1,3 +1,4 @@
+import { currentLanguage, tri } from './tri';
 export interface MaterialOrderItem {
   parent_id?: string | null;
   order_index?: number | null;
@@ -19,6 +20,6 @@ export function localMaterialDateTime(date = new Date()): string {
 export function scheduledMaterialDate(enabled: boolean, dateTime: string): string | null {
   if (!enabled) return null;
   const date = new Date(dateTime);
-  if (!dateTime || !Number.isFinite(date.getTime())) throw new Error('Выберите дату и время добавления');
+  if (!dateTime || !Number.isFinite(date.getTime())) throw new Error(tri(currentLanguage(), 'Выберите дату и время добавления', 'Қосу күні мен уақытын таңдаңыз', 'Choose the date and time to add'));
   return date.toISOString();
 }

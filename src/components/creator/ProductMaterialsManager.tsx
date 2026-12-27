@@ -1,3 +1,4 @@
+import { tri } from "@/lib/tri";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import MaterialAddForm from "@/components/materials/MaterialAddForm";
 import MaterialScheduleControl from "@/components/materials/MaterialScheduleControl";
@@ -214,12 +215,12 @@ interface FormData {
 
           await updateMaterial.mutateAsync(updateData);
   
-       toast.success("Изменения сохранены!");
+       toast.success(tri(language, "Изменения сохранены!", "Өзгерістер сақталды!", "Changes saved!"));
         setEditingId(null);
         resetForm();
       } catch (err) {
         console.error(err);
-        toast.error("Ошибка при обновлении");
+        toast.error(tri(language, "Ошибка при обновлении", "Жаңарту кезінде қате", "Could not save changes"));
       }
     };
  
@@ -232,11 +233,11 @@ interface FormData {
          productId: productId,
          file_url: deletingMaterial.file_url,
        });
-       toast.success("Удалено!");
+       toast.success(tri(language, "Удалено!", "Жойылды!", "Deleted!"));
        setDeletingMaterial(null);
      } catch (err) {
        console.error(err);
-       toast.error("Ошибка при удалении");
+       toast.error(tri(language, "Ошибка при удалении", "Жою кезінде қате", "Could not delete"));
      }
    };
  
@@ -267,7 +268,7 @@ interface FormData {
 
   const handleOfficeView = useCallback(async (material: Material) => {
     if (!material.file_url) return;
-    const loadingToast = toast.loading("Подготовка файла...");
+    const loadingToast = toast.loading(tri(language, "Подготовка файла...", "Файл дайындалуда...", "Preparing the file..."));
     try {
       const token = await requestMaterialToken(material.file_url, 'creator');
       const proxyUrl = buildProxyUrl(token);
@@ -276,18 +277,18 @@ interface FormData {
     } catch (err) {
       console.error('Error opening office doc:', err);
       const errMsg = err instanceof Error ? err.message : String(err);
-      toast.error(`Ошибка: ${errMsg}`);
+      toast.error(`${tri(language, "Ошибка", "Қате", "Error")}: ${errMsg}`);
     } finally {
       toast.dismiss(loadingToast);
     }
-  }, []);
+  }, [language]);
 
    const renderEditForm = () => (
      <form onSubmit={handleUpdate} className="space-y-4">
        <div className="space-y-2">
-         <Label>Название <span className="text-primary">*</span></Label>
+         <Label>{tri(language, "Название", "Атауы", "Title")} <span className="text-primary">*</span></Label>
          <Input
-           placeholder={formData.title || "Введите название"}
+           placeholder={formData.title || tri(language, "Введите название", "Атауын енгізіңіз", "Enter a title")}
            value={formData.title}
            onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
            required
@@ -296,11 +297,11 @@ interface FormData {
  
       {formData.itemType === "file" && (
         <div className="space-y-3">
-          <Label>Доступ</Label>
+          <Label>{tri(language, "Доступ", "Қолжетімділік", "Access")}</Label>
           <div className="flex flex-col gap-2">
-            <p className="text-xs font-medium text-muted-foreground">Для покупателя</p>
+            <p className="text-xs font-medium text-muted-foreground">{tri(language, "Для покупателя", "Сатып алушы үшін", "For the buyer")}</p>
             <label className="flex items-center justify-between gap-3 text-sm">
-              <span>Возможность скачать</span>
+              <span>{tri(language, "Возможность скачать", "Жүктеп алу мүмкіндігі", "Allow download")}</span>
               <Switch checked={formData.allow_download} onCheckedChange={checked => setFormData(prev => ({ ...prev, allow_download: checked }))} />
             </label>
            </div>
@@ -309,7 +310,7 @@ interface FormData {
 
       {formData.itemType === "link" && editingId && (
         <div className="space-y-2">
-          <Label>URL ссылки <span className="text-primary">*</span></Label>
+          <Label>{tri(language, "URL ссылки", "Сілтеме URL-і", "Link URL")} <span className="text-primary">*</span></Label>
           <Input
             placeholder="https://..."
             value={formData.linkUrl}
@@ -321,9 +322,9 @@ interface FormData {
 
       {formData.itemType === "text" && editingId && (
         <div className="space-y-2">
-          <Label>Текст *</Label>
+          <Label>{tri(language, "Текст *", "Мәтін *", "Text *")}</Label>
           <Textarea
-            placeholder="Введите текст..."
+            placeholder={tri(language, "Введите текст...", "Мәтін енгізіңіз...", "Enter text...")}
             value={formData.content}
             onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
             rows={4}
@@ -365,7 +366,7 @@ interface FormData {
            {updateMaterial.isPending ? (
              <span className="flex items-center gap-2">
                <Loader2 className="w-4 h-4 animate-spin" />
-               Сохранение...
+               {tri(language, "Сохранение...", "Сақталуда...", "Saving...")}
              </span>
            ) : (
              t("save")
@@ -394,23 +395,26 @@ interface FormData {
         <DialogContent
           mobileFullScreen={!addingMode}
           hideCloseButton
-          onPointerDownOutside={event => event.preventDefault()}
-          onInteractOutside={event => event.preventDefault()}
-          onEscapeKeyDown={event => event.preventDefault()}
+          onInteractOutside={event => {
+            // A click on a notification must not close the window.
+            const onToast = (event.target as Element | null)?.closest?.("[data-sonner-toaster]");
+            if (!addingMode || onToast) event.preventDefault();
+          }}
+          onEscapeKeyDown={event => { if (!addingMode) event.preventDefault(); }}
           className={addingMode
             ? "flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl min-w-0 flex-col overflow-hidden rounded-lg p-4 sm:w-[95vw] sm:p-6"
             : "max-w-3xl sm:w-[95vw]"}
         >
            <div className="group absolute right-3 top-3 z-10">
-             <Button type="button" variant="ghost" size="icon" aria-label="Закрыть окно" disabled={isUploading}
+             <Button type="button" variant="ghost" size="icon" aria-label={tri(language, "Закрыть окно", "Терезені жабу", "Close window")} disabled={isUploading}
                onClick={closeWindow} className="h-8 w-8 min-h-0 hover:bg-primary/15 hover:text-primary"><X className="h-4 w-4" /></Button>
-             {addingMode && !isUploading && <span className="pointer-events-none absolute right-full top-1/2 mr-2 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-popover px-2 py-1 text-xs shadow-md group-hover:block">Изменения не сохранятся</span>}
+             {addingMode && !isUploading && <span className="pointer-events-none absolute right-full top-1/2 mr-2 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-popover px-2 py-1 text-xs shadow-md group-hover:block">{tri(language, "Изменения не сохранятся", "Өзгерістер сақталмайды", "Changes will not be saved")}</span>}
            </div>
            <DialogHeader>
               <DialogTitle className="flex items-center gap-2 pr-8">
                 {addingMode
-                  ? (language === "kk" ? "Материал қосу" : "Добавить материалы")
-                  : (language === "kk" ? "Материалдарды өңдеу" : "Редактировать материалы")}
+                  ? (tri(language, "Добавить материалы", "Материал қосу", "Add materials"))
+                  : (tri(language, "Редактировать материалы", "Материалдарды өңдеу", "Edit materials"))}
                 {addingMode && <span ref={setSettingsTarget} className="inline-flex" />}
               </DialogTitle>
            </DialogHeader>
@@ -430,7 +434,7 @@ interface FormData {
                             className="h-auto p-1"
                           >
                             <ChevronLeft className="w-4 h-4 mr-1" />
-                            Назад
+                            {tri(language, "Назад", "Артқа", "Back")}
                           </Button>
                           <span className="text-muted-foreground">/</span>
                         </>
@@ -447,10 +451,10 @@ interface FormData {
                                   if (!newTitle) return;
                                   try {
                                     await updateMaterial.mutateAsync({ id: folder.id, productId, title: newTitle });
-                                    toast.success(language === "kk" ? "Сақталды" : "Сохранено");
+                                    toast.success(tri(language, "Сохранено", "Сақталды", "Saved"));
                                     setRenamingFolder(false);
                                   } catch {
-                                    toast.error("Ошибка");
+                                    toast.error(tri(language, "Ошибка", "Қате", "Something went wrong"));
                                   }
                                 }}
                                 className="flex items-center gap-1"
@@ -484,7 +488,7 @@ interface FormData {
                                     size="icon"
                                     variant="ghost"
                                     className="h-6 w-6"
-                                    title={language === "kk" ? "Қалтаның атын өзгерту" : "Переименовать папку"}
+                                    title={tri(language, "Переименовать папку", "Қалтаның атын өзгерту", "Rename folder")}
                                     onClick={() => { setFolderRenameValue(folder.title); setRenamingFolder(true); }}
                                   >
                                     <Edit className="w-3.5 h-3.5" />
@@ -502,7 +506,7 @@ interface FormData {
                   ) : (
                     <div className="flex items-center gap-2 text-sm">
                       <FolderOpen className="w-4 h-4 text-primary" />
-                      <span className="font-medium">{language === "kk" ? "Үй" : "Главная"}</span>
+                      <span className="font-medium">{tri(language, "Главная", "Басты бет", "Home")}</span>
                     </div>
                   )}
                 </>
@@ -513,8 +517,8 @@ interface FormData {
                 <Button onClick={() => setIsAdding(true)} variant="outline" className="w-full">
                   <Plus className="w-4 h-4 mr-2" />
                   {currentFolder
-                    ? (language === "kk" ? `«${currentFolder.title}» қалтасына қосу` : `Добавить в «${currentFolder.title}»`)
-                    : (language === "kk" ? "Үйге қосу" : "Добавить на главную")}
+                    ? (tri(language, `Добавить в «${currentFolder.title}»`, `«${currentFolder.title}» қалтасына қосу`, `Add to “${currentFolder.title}”`))
+                    : (tri(language, "Добавить на главную", "Басты бетке қосу", "Add to Home"))}
                 </Button>
               )}
  
@@ -535,16 +539,16 @@ interface FormData {
              ) : materials.length === 0 && !isAdding ? (
                <div className="text-center py-8 text-muted-foreground">
                   {searchQuery.trim() ? (
-                    <p>{language === "kk" ? "Ештеңе табылмады" : "Ничего не найдено"}</p>
+                    <p>{tri(language, "Ничего не найдено", "Ештеңе табылмады", "No results")}</p>
                   ) : currentFolderId ? (
                    <>
                      <FolderOpen className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                     <p>Папка пуста</p>
+                     <p>{tri(language, "Папка пуста", "Қалта бос", "The folder is empty")}</p>
                    </>
                  ) : (
                    <>
                      <FileText className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                     <p>Материалов пока нет</p>
+                     <p>{tri(language, "Материалов пока нет", "Әзірге материалдар жоқ", "No materials yet")}</p>
                    </>
                  )}
                </div>
@@ -574,12 +578,12 @@ interface FormData {
                                     <p className="font-medium text-sm truncate" title={material.title}>{material.title}</p>
                                     <p className="text-xs text-muted-foreground truncate">
                                       {material.type === "folder" 
-                                        ? `Папка • ${(allMaterials as Material[]).filter(m => m.parent_id === material.id).length} элем.`
+                                        ? `${tri(language, "Папка", "Қалта", "Folder")} • ${tri(language, "элементов", "элемент", "items")}: ${(allMaterials as Material[]).filter(m => m.parent_id === material.id).length}`
                                         : material.type === "link"
-                                        ? "Ссылка"
+                                        ? tri(language, "Ссылка", "Сілтеме", "Link")
                                         : material.type === "text"
-                                        ? "Текст"
-                                        : `Файл • уч: ${material.allow_download !== false ? 'скач.' : '—'} • учит: ${material.teacher_allow_download !== false ? 'скач.' : '—'}${material.available_at ? ` • 🕐 ${new Date(material.available_at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })} ${new Date(material.available_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                                        ? tri(language, "Текст", "Мәтін", "Text")
+                                        : `${tri(language, "Файл", "Файл", "File")} • ${tri(language, "покупатель", "сатып алушы", "buyer")}: ${material.allow_download !== false ? tri(language, "скач.", "жүктеу", "download") : "—"} • ${tri(language, "преподаватель", "оқытушы", "teacher")}: ${material.teacher_allow_download !== false ? tri(language, "скач.", "жүктеу", "download") : "—"}${material.available_at ? ` • 🕐 ${new Date(material.available_at).toLocaleDateString(tri(language, "ru-RU", "kk-KZ", "en-GB"), { day: '2-digit', month: '2-digit' })} ${new Date(material.available_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : ''}`
                                       }
                                    </p>
                                  </div>
@@ -591,7 +595,7 @@ interface FormData {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-7 w-7 sm:h-8 sm:w-8"
-                                    title="Открыть ссылку"
+                                    title={tri(language, "Открыть ссылку", "Сілтемені ашу", "Open link")}
                                   >
                                     <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                   </a>
@@ -606,7 +610,7 @@ interface FormData {
                                         <a
                                           href={dlUrl}
                                           className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-7 w-7 sm:h-8 sm:w-8"
-                                          title="Скачать"
+                                          title={tri(language, "Скачать", "Жүктеу", "Download")}
                                         >
                                           <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                         </a>
@@ -617,7 +621,7 @@ interface FormData {
                                           target="_blank"
                                           rel="noopener noreferrer"
                                           className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-7 w-7 sm:h-8 sm:w-8"
-                                          title="Открыть в браузере"
+                                          title={tri(language, "Открыть в браузере", "Браузерде ашу", "Open in browser")}
                                         >
                                           <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                         </a>
@@ -627,7 +631,7 @@ interface FormData {
                                           size="icon" 
                                           className="h-7 w-7 sm:h-8 sm:w-8"
                                           onClick={() => handleOfficeView(material)}
-                                          title="Открыть в браузере"
+                                          title={tri(language, "Открыть в браузере", "Браузерде ашу", "Open in browser")}
                                         >
                                           <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                         </Button>
@@ -667,11 +671,11 @@ interface FormData {
        <AlertDialog open={!!deletingMaterial} onOpenChange={(open) => { if (!open) setDeletingMaterial(null); }}>
          <AlertDialogContent>
            <AlertDialogHeader>
-             <AlertDialogTitle>Удалить?</AlertDialogTitle>
+             <AlertDialogTitle>{tri(language, "Удалить?", "Жою керек пе?", "Delete?")}</AlertDialogTitle>
              <AlertDialogDescription>
-               Вы уверены, что хотите удалить "{deletingMaterial?.title}"? 
+               {tri(language, "Вы уверены, что хотите удалить", "Жойғыңыз келе ме:", "Are you sure you want to delete")} "{deletingMaterial?.title}"? 
                {(allMaterials as Material[]).find(m => m.id === deletingMaterial?.id)?.type === "folder" && 
-                 " Все файлы внутри папки также будут удалены."
+                 " " + tri(language, "Все файлы внутри папки также будут удалены.", "Қалта ішіндегі барлық файлдар да жойылады.", "All files inside the folder will be deleted too.")
                }
              </AlertDialogDescription>
            </AlertDialogHeader>

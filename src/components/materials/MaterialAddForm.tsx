@@ -1,3 +1,5 @@
+import { currentLanguage } from "@/lib/tri";
+import { tri } from "@/lib/tri";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Eye, FileText, Folder, Link as LinkIcon, Type, Upload, X, Settings, Clipboard, FolderOpen } from 'lucide-react';
@@ -100,7 +102,7 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
         refreshProgress();
         return { url };
       }, error => {
-        if (!controller.signal.aborted && !submitting.current) toast.error(`Не удалось загрузить «${entry.file.name}». Нажмите «Добавить», чтобы повторить.`);
+        if (!controller.signal.aborted && !submitting.current) toast.error(tri(currentLanguage(), `Не удалось загрузить «${entry.file.name}». Нажмите «Добавить», чтобы повторить.`, `«${entry.file.name}» жүктелмеді. Қайталау үшін «Қосу» түймесін басыңыз.`, `Could not upload “${entry.file.name}”. Press “Add” to try again.`));
         return { error };
       }),
     };
@@ -174,9 +176,9 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
         files.push(new File([blob], `pasted-${Date.now()}.${type.split('/')[1] || 'bin'}`, { type }));
       }
       if (files.length) addFiles(files);
-      else toast.error('В буфере обмена нет файлов');
+      else toast.error(tri(language, "В буфере обмена нет файлов", "Алмасу буферінде файл жоқ", "There are no files in the clipboard"));
     } catch {
-      toast.error('Не удалось прочитать буфер. Используйте Ctrl+V');
+      toast.error(tri(language, "Не удалось прочитать буфер. Используйте Ctrl+V", "Буферді оқу мүмкін болмады. Ctrl+V пайдаланыңыз", "Could not read the clipboard. Use Ctrl+V"));
     }
   };
 
@@ -188,7 +190,7 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
     try {
       const additions = planMaterialAdditions(draft, preferences);
       if (!additions.length) {
-        toast.error(activeType === 'file' ? 'Вставьте файл' : activeType === 'link' ? 'Введите ссылку' : activeType === 'text' ? 'Введите текст' : 'Введите название папки');
+        toast.error(activeType === 'file' ? tri(language, "Вставьте файл", "Файл қосыңыз", "Add a file") : activeType === 'link' ? tri(language, "Введите ссылку", "Сілтемені енгізіңіз", "Enter a link") : activeType === 'text' ? tri(language, "Введите текст", "Мәтін енгізіңіз", "Enter text") : tri(language, "Введите название папки", "Қалта атауын енгізіңіз", "Enter a folder name"));
         return;
       }
       submitting.current = true;
@@ -226,11 +228,11 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
       if (added < additions.length) {
         toast.info(copy.cancelled);
       } else {
-        toast.success(additions.length === 1 ? 'Материал добавлен!' : 'Материалы добавлены!');
+        toast.success(additions.length === 1 ? tri(language, "Материал добавлен!", "Материал қосылды!", "Material added!") : tri(language, "Материалы добавлены!", "Материалдар қосылды!", "Materials added!"));
         completed = true;
       }
     } catch (error) {
-      toast.error(`Ошибка при добавлении: ${error instanceof Error ? error.message : 'Попробуйте ещё раз'}`);
+      toast.error(`${tri(language, "Ошибка при добавлении", "Қосу кезінде қате", "Could not add")}: ${error instanceof Error ? error.message : tri(language, "Попробуйте ещё раз", "Қайталап көріңіз", "Please try again")}`);
     } finally {
       savedUploads.forEach(id => uploads.current.delete(id));
       refreshProgress();
@@ -245,10 +247,10 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
   const buttonText = !saving ? copy.add : uploading ? `${copy.uploading} ${progress}%` : copy.adding;
 
   const types = [
-    { value: 'file', label: 'Файл', icon: FileText },
-    { value: 'link', label: language === 'kk' ? 'Сілтеме' : 'Ссылка', icon: LinkIcon },
-    { value: 'text', label: 'Текст', icon: Type },
-    { value: 'folder', label: 'Папка', icon: Folder },
+    { value: 'file', label: tri(language, "Файл", "Файл", "File"), icon: FileText },
+    { value: 'link', label: tri(language, "Ссылка", "Сілтеме", "Link"), icon: LinkIcon },
+    { value: 'text', label: tri(language, "Текст", "Мәтін", "Text"), icon: Type },
+    { value: 'folder', label: tri(language, "Папка", "Қалта", "Folder"), icon: Folder },
   ] as const;
 
   return (
@@ -256,13 +258,13 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
       {settingsTarget && createPortal(
         <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
           <PopoverTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" aria-label="Настроить добавление" disabled={saving}
+            <Button type="button" variant="ghost" size="icon" aria-label={tri(language, "Настроить добавление", "Қосу параметрлері", "Set up adding")} disabled={saving}
               className="h-8 w-8 min-h-0 bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary">
               <Settings className="h-4 w-4" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-[22rem] max-w-[calc(100vw-1rem)] space-y-3 rounded-xl" aria-label="Настройки добавления">
-            <p className="text-xs font-medium text-muted-foreground">Для покупателя</p>
+          <PopoverContent align="start" className="w-[22rem] max-w-[calc(100vw-1rem)] space-y-3 rounded-xl" aria-label={tri(language, "Настройки добавления", "Қосу параметрлері", "Add settings")}>
+            <p className="text-xs font-medium text-muted-foreground">{tri(language, "Для покупателя", "Сатып алушы үшін", "For the buyer")}</p>
             <label className="flex items-center justify-between gap-2 text-sm">
               <span className="flex items-center gap-2"><Download className="h-4 w-4 text-primary" />{copy.download}</span>
               <Switch checked={preferences.allowDownload}
@@ -278,7 +280,7 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
         </Popover>, settingsTarget)}
       <fieldset disabled={saving} className="flex min-h-0 min-w-0 flex-col gap-4">
         <RadioGroup value={activeType} onValueChange={(value: MaterialAddType) => setActiveType(value)}
-          className="flex shrink-0 flex-nowrap justify-between gap-1 sm:justify-start sm:gap-6" aria-label="Тип добавления">
+          className="flex shrink-0 flex-nowrap justify-between gap-1 sm:justify-start sm:gap-6" aria-label={tri(language, "Тип добавления", "Қосу түрі", "Type to add")}>
           {types.map(({ value, label, icon: Icon }) => (
             <div key={value} className="flex items-center gap-1.5">
               <RadioGroupItem id={`add-type-${value}`} value={value} />
@@ -293,19 +295,19 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
           <div className="flex min-h-0 flex-col gap-3">
             <ContextMenu>
               <ContextMenuTrigger asChild>
-                <button type="button" aria-label="Вставьте файл" className={`flex shrink-0 flex-col items-center gap-2 rounded-lg border-2 border-dashed px-3 py-4 text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 ${dragging ? 'border-primary bg-primary/5' : 'border-border'}`}
+                <button type="button" aria-label={tri(language, "Вставьте файл", "Файл қосыңыз", "Add a file")} className={`flex shrink-0 flex-col items-center gap-2 rounded-lg border-2 border-dashed px-3 py-4 text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 ${dragging ? 'border-primary bg-primary/5' : 'border-border'}`}
                   onClick={() => fileInput.current?.click()}
                   onDragOver={event => { event.preventDefault(); setDragging(true); }}
                   onDragLeave={() => setDragging(false)}
                   onDrop={event => { event.preventDefault(); setDragging(false); if (!saving) addFiles(event.dataTransfer.files); }}>
                   <Upload className="h-6 w-6" />
-                  <span className="sm:hidden">Нажмите, чтобы вставить файл</span>
-                  <span className="hidden sm:inline">Нажмите, перетащите или вставьте через (Ctrl+V)</span>
+                  <span className="sm:hidden">{tri(language, "Нажмите, чтобы вставить файл", "Файл қосу үшін басыңыз", "Tap to add a file")}</span>
+                  <span className="hidden sm:inline">{tri(language, "Нажмите, перетащите или вставьте через (Ctrl+V)", "Басыңыз, сүйреп әкеліңіз немесе қойыңыз (Ctrl+V)", "Click, drag or paste (Ctrl+V)")}</span>
                 </button>
               </ContextMenuTrigger>
               <ContextMenuContent>
-                <ContextMenuItem onSelect={() => fileInput.current?.click()}><FolderOpen className="mr-2 h-4 w-4" />Выбрать файл</ContextMenuItem>
-                <ContextMenuItem onSelect={pasteFiles}><Clipboard className="mr-2 h-4 w-4" />Вставить</ContextMenuItem>
+                <ContextMenuItem onSelect={() => fileInput.current?.click()}><FolderOpen className="mr-2 h-4 w-4" />{tri(language, "Выбрать файл", "Файл таңдау", "Choose file")}</ContextMenuItem>
+                <ContextMenuItem onSelect={pasteFiles}><Clipboard className="mr-2 h-4 w-4" />{tri(language, "Вставить", "Қою", "Paste")}</ContextMenuItem>
               </ContextMenuContent>
             </ContextMenu>
             <input ref={fileInput} type="file" multiple className="hidden" onChange={event => {
@@ -314,15 +316,15 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
             }} />
 
             {!!draft.files.length && (
-              <div className="app-scroll grid min-h-0 grid-cols-1 gap-3 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2 max-h-36 sm:max-h-28" aria-label="Выбранные файлы" tabIndex={0}>
+              <div className="app-scroll grid min-h-0 grid-cols-1 gap-3 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2 max-h-36 sm:max-h-28" aria-label={tri(language, "Выбранные файлы", "Таңдалған файлдар", "Selected files")} tabIndex={0}>
                 {draft.files.map((file, index) => (
                   <div key={file.id} className="flex min-w-0 flex-col gap-2 rounded-lg bg-muted/50 p-3">
                     <div className="flex items-center gap-2">
                       <FileText className="h-4 w-4 shrink-0 text-primary" />
-                      <Input aria-label={`Название файла ${index + 1}`} className="h-9 min-w-0" value={file.title} placeholder={file.file.name}
+                      <Input aria-label={`${tri(language, "Название файла", "Файл атауы", "File name")} ${index + 1}`} className="h-9 min-w-0" value={file.title} placeholder={file.file.name}
                         onChange={event => updateFile(file.id, { title: event.target.value })} />
                       <Tooltip><TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" aria-label={`Убрать файл ${file.title}`} className="h-8 w-8 min-h-0 shrink-0 text-muted-foreground hover:bg-primary/15 hover:text-primary"
+                        <Button type="button" variant="ghost" size="icon" aria-label={`${tri(language, "Убрать файл", "Файлды алып тастау", "Remove file")} ${file.title}`} className="h-8 w-8 min-h-0 shrink-0 text-muted-foreground hover:bg-primary/15 hover:text-primary"
                           onClick={() => {
                             const upload = uploads.current.get(file.id);
                             if (upload) discardUpload(upload);
@@ -332,7 +334,7 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
                           }}>
                           <X className="h-4 w-4" />
                         </Button>
-                      </TooltipTrigger><TooltipContent side="left">Убрать файл?</TooltipContent></Tooltip>
+                      </TooltipTrigger><TooltipContent side="left">{tri(language, "Убрать файл?", "Файлды алып тастау керек пе?", "Remove file?")}</TooltipContent></Tooltip>
                     </div>
                   </div>
                 ))}
@@ -343,11 +345,11 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
 
         {activeType === 'link' && (
           <div className="space-y-4">
-            <div className="space-y-2"><Label htmlFor="add-link-title">Название</Label>
-              <Input id="add-link-title" value={draft.link.title} placeholder="Если пусто — показывается сама ссылка"
+            <div className="space-y-2"><Label htmlFor="add-link-title">{tri(language, "Название", "Атауы", "Title")}</Label>
+              <Input id="add-link-title" value={draft.link.title} placeholder={tri(language, "Если пусто — показывается сама ссылка", "Бос болса, сілтеменің өзі көрсетіледі", "If empty, the link itself is shown")}
                 onChange={event => setDraft(previous => ({ ...previous, link: { ...previous.link, title: event.target.value } }))} />
             </div>
-            <div className="space-y-2"><Label htmlFor="add-link-url">Ссылка <span className="text-primary">*</span></Label>
+            <div className="space-y-2"><Label htmlFor="add-link-url">{tri(language, "Ссылка", "Сілтеме", "Link")} <span className="text-primary">*</span></Label>
               <Textarea id="add-link-url" rows={2} className="min-h-16 resize-none" placeholder="https://..." value={draft.link.url}
                 onChange={event => setDraft(previous => ({ ...previous, link: { ...previous.link, url: event.target.value } }))} />
             </div>
@@ -356,20 +358,20 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
 
         {activeType === 'text' && (
           <div className="space-y-4">
-            <div className="space-y-2"><Label htmlFor="add-text-title">Название</Label>
+            <div className="space-y-2"><Label htmlFor="add-text-title">{tri(language, "Название", "Атауы", "Title")}</Label>
               <Input id="add-text-title" value={draft.text.title} placeholder={copy.optional}
                 onChange={event => setDraft(previous => ({ ...previous, text: { ...previous.text, title: event.target.value } }))} />
             </div>
-            <div className="space-y-2"><Label htmlFor="add-text-content">Текст <span className="text-primary">*</span></Label>
-              <Textarea id="add-text-content" rows={2} className="min-h-16 resize-none" value={draft.text.content} placeholder="Введите текст"
+            <div className="space-y-2"><Label htmlFor="add-text-content">{tri(language, "Текст", "Мәтін", "Text")} <span className="text-primary">*</span></Label>
+              <Textarea id="add-text-content" rows={2} className="min-h-16 resize-none" value={draft.text.content} placeholder={tri(language, "Введите текст", "Мәтін енгізіңіз", "Enter text")}
                 onChange={event => setDraft(previous => ({ ...previous, text: { ...previous.text, content: event.target.value } }))} />
             </div>
           </div>
         )}
 
         {activeType === 'folder' && (
-          <div className="space-y-2"><Label htmlFor="add-folder-title">Название <span className="text-primary">*</span></Label>
-            <Input id="add-folder-title" value={draft.folder.title} placeholder="Введите название"
+          <div className="space-y-2"><Label htmlFor="add-folder-title">{tri(language, "Название", "Атауы", "Title")} <span className="text-primary">*</span></Label>
+            <Input id="add-folder-title" value={draft.folder.title} placeholder={tri(language, "Введите название", "Атауын енгізіңіз", "Enter a title")}
               onChange={event => setDraft(previous => ({ ...previous, folder: { title: event.target.value } }))} />
           </div>
         )}

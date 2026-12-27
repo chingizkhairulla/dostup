@@ -1,3 +1,4 @@
+import { tri } from "@/lib/tri";
 import { Check, ChevronDown, Library, Star, Trash2, HardDrive } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -45,10 +46,10 @@ export const MaterialsSectionsNav = ({
     { key: "bookmarks", label: t("materialsBookmarks"), icon: Star },
   ];
   if (showTrash) {
-    items.push({ key: "trash", label: language === "kk" ? "Себет" : "Корзина", icon: Trash2 });
+    items.push({ key: "trash", label: tri(language, "Корзина", "Себет", "Trash"), icon: Trash2 });
   }
   if (showStorage) {
-    items.push({ key: "storage", label: language === "kk" ? "Қойма" : "Хранилище", icon: HardDrive });
+    items.push({ key: "storage", label: tri(language, "Хранилище", "Қойма", "Storage"), icon: HardDrive });
   }
 
   useLayoutEffect(() => {

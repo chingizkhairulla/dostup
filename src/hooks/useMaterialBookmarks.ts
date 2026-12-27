@@ -125,7 +125,11 @@ export const useToggleBookmarkPublic = (viewer: BookmarkViewer | null) => {
 
 export const useBulkSetBookmarksPublic = (viewer: BookmarkViewer | null) => {
   const qc = useQueryClient();
+  const queryKey = ["material-bookmarks", viewer?.userType, viewer?.userRef];
   return useMutation({
+    mutationKey: ["bulk-bookmark-public"],
+    // Saved one after another, so the last click wins.
+    scope: { id: "bulk-bookmark-public" },
     mutationFn: async ({ ids, isPublic }: { ids: string[]; isPublic: boolean }) => {
       if (!ids.length) return;
       await invokeApi("manage-materials", {
@@ -135,8 +139,16 @@ export const useBulkSetBookmarksPublic = (viewer: BookmarkViewer | null) => {
         isPublic,
       });
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["material-bookmarks", viewer?.userType, viewer?.userRef] });
+    // The switch moves at once; the server is updated in the background.
+    onMutate: async ({ ids, isPublic }) => {
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData<MaterialBookmark[]>(queryKey, (rows = []) =>
+        rows.map((row) => (ids.includes(row.id) ? { ...row, is_public: isPublic } : row)),
+      );
+    },
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ["bulk-bookmark-public"] }) > 1) return;
+      return qc.invalidateQueries({ queryKey });
     },
   });
 };

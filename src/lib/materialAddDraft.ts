@@ -1,3 +1,4 @@
+import { currentLanguage, tri } from './tri';
 import { scheduledMaterialDate } from './materialDraft';
 
 export type MaterialAddType = 'file' | 'link' | 'text' | 'folder';
@@ -64,13 +65,13 @@ export function planMaterialAdditions(draft: MaterialAddDraft, settings: Materia
   }));
   if (draft.link.title.trim() || draft.link.url.trim()) {
     const raw = draft.link.url.trim();
-    if (!raw) throw new Error('Введите ссылку');
+    if (!raw) throw new Error(tri(currentLanguage(), 'Введите ссылку', 'Сілтемені енгізіңіз', 'Enter a link'));
     const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw.replace(/^\/\//, '')}`;
     try {
       const parsed = new URL(url);
       if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname.includes('.')) throw new Error();
     } catch {
-      throw new Error('Введите корректную ссылку');
+      throw new Error(tri(currentLanguage(), 'Введите корректную ссылку', 'Дұрыс сілтеме енгізіңіз', 'Enter a valid link'));
     }
     additions.push({
       draftId: 'link',
@@ -81,7 +82,7 @@ export function planMaterialAdditions(draft: MaterialAddDraft, settings: Materia
   }
   if (draft.text.title.trim() || draft.text.content.trim()) {
     const content = draft.text.content.trim();
-    if (!content) throw new Error('Введите текст');
+    if (!content) throw new Error(tri(currentLanguage(), 'Введите текст', 'Мәтін енгізіңіз', 'Enter text'));
     additions.push({ draftId: 'text', material: { title: draft.text.title.trim(), type: 'text', content } });
   }
   if (draft.folder.title.trim()) {
