@@ -1537,7 +1537,7 @@ const CreatorTrashList = ({
           <Button
             size="sm"
             variant="outline"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
+            className="h-9 min-h-0 text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
             onClick={() => setConfirmEmpty(true)}
           >
             <Trash2 className="w-4 h-4 mr-1" />
