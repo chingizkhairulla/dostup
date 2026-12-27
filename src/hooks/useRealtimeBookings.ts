@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { playBookingSound, playCancellationSound } from "@/hooks/useNotificationPermission";
 import { setAppBadge } from "@/lib/appBadge";
+import { slotInMyTimezone } from "@/lib/timezones";
 // Push notifications are now sent ONLY from the server via database triggers
 // DO NOT call showBrowserNotification here - it causes duplicate notifications!
 interface BookingPayload {
@@ -79,8 +80,7 @@ export const useRealtimeBookingNotifications = (
       const info: DeletedBookingInfo = {
         userName: booking.user?.name || (language === "ru" ? "Ученик" : "Оқушы"),
         productTitle: booking.schedule?.product?.title || "",
-        date: booking.time_slot?.date || "",
-        time: booking.time_slot?.start_time || "",
+        ...slotInMyTimezone(booking.time_slot?.date, booking.time_slot?.start_time),
         bookingId: bookingId,
       };
       bookingCacheRef.current.set(bookingId, info);
@@ -122,8 +122,7 @@ export const useRealtimeBookingNotifications = (
         const info: DeletedBookingInfo = {
           userName: booking.user?.name || (language === "ru" ? "Ученик" : "Оқушы"),
           productTitle: booking.schedule?.product?.title || "",
-          date: booking.time_slot?.date || "",
-          time: booking.time_slot?.start_time || "",
+          ...slotInMyTimezone(booking.time_slot?.date, booking.time_slot?.start_time),
           bookingId: booking.id,
         };
         bookingCacheRef.current.set(booking.id, info);
@@ -187,8 +186,7 @@ export const useRealtimeBookingNotifications = (
           // Show toast notification
           const userName = bookingDetails.user?.name || (language === "ru" ? "Ученик" : "Оқушы");
           const productTitle = bookingDetails.schedule?.product?.title || "";
-          const date = bookingDetails.time_slot?.date || "";
-          const time = bookingDetails.time_slot?.start_time || "";
+          const { date, time } = slotInMyTimezone(bookingDetails.time_slot?.date, bookingDetails.time_slot?.start_time);
 
           const title = language === "ru" ? "Новая запись!" : "Жаңа жазба!";
           const description = language === "ru" 
@@ -333,8 +331,8 @@ export const useRealtimeBookingNotifications = (
 
           const title = language === "ru" ? "Запрос на перенос" : "Ауыстыру сұранысы";
           const description = language === "ru"
-            ? `${studentName} просит перенести "${newRequest.product_title}" с ${newRequest.old_time?.slice(0, 5)} на ${newRequest.new_time?.slice(0, 5)}`
-            : `${studentName} "${newRequest.product_title}" сабағын ${newRequest.old_time?.slice(0, 5)} уақытынан ${newRequest.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`;
+            ? `${studentName} просит перенести "${newRequest.product_title}" с ${slotInMyTimezone(newRequest.old_date, newRequest.old_time).time} на ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).time}`
+            : `${studentName} "${newRequest.product_title}" сабағын ${slotInMyTimezone(newRequest.old_date, newRequest.old_time).time} уақытынан ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).time} уақытына ауыстыруды сұрайды`;
 
           toast.info(title, { description, duration: 10000 });
 
@@ -376,8 +374,8 @@ export const useRealtimeBookingNotifications = (
           if (updated.status === "approved") {
             const title = language === "ru" ? "Перенос подтверждён" : "Ауыстыру расталды";
             const description = language === "ru"
-              ? `${studentName} подтвердил перенос "${updated.product_title}" на ${updated.new_time?.slice(0, 5)}`
-              : `${studentName} "${updated.product_title}" сабағын ${updated.new_time?.slice(0, 5)} уақытына ауыстыруды растады`;
+              ? `${studentName} подтвердил перенос "${updated.product_title}" на ${slotInMyTimezone(updated.new_date, updated.new_time).time}`
+              : `${studentName} "${updated.product_title}" сабағын ${slotInMyTimezone(updated.new_date, updated.new_time).time} уақытына ауыстыруды растады`;
             toast.success(title, { description, duration: 10000 });
           } else if (updated.status === "rejected") {
             const title = language === "ru" ? "Перенос отклонён" : "Ауыстыру қабылданбады";

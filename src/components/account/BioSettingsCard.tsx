@@ -78,6 +78,13 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean; storefrontN
     };
   }, [loading, value, initial, saveBio]);
 
+  // Closing the window right after typing must not lose the text.
+  const flushRef = useRef<() => void>(() => undefined);
+  flushRef.current = () => {
+    if (!loading && value !== initial) void saveBio(value);
+  };
+  useEffect(() => () => flushRef.current(), []);
+
   const handleBlur = () => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);

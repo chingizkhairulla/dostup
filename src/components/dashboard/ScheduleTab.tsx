@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useSimplePurchases, useSimpleSchedules, useCreateSimpleBooking, useCancelSimpleBooking, type SimpleTimeSlot } from "@/hooks/useSimplePurchases";
+import { useSimplePurchases, useSimpleSchedules, useCreateSimpleBooking, useCancelSimpleBooking, PENDING_BOOKING_ID, type SimpleTimeSlot } from "@/hooks/useSimplePurchases";
 import { useScheduleNow } from "@/hooks/useScheduleNow";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTimezone } from "@/contexts/TimezoneContext";
@@ -160,7 +160,16 @@ const ScheduleTab = () => {
     return () => { void supabase.removeChannel(channel); };
   }, [queryClient, user?.id]);
 
-  const products = [...new Map(purchases.flatMap(({ product }) => product ? [[product.id, product] as const] : [])).values()];
+  const purchased = [...new Map(purchases.flatMap(({ product }) => product ? [[product.id, product] as const] : [])).values()];
+  // Only products the seller gave a schedule to: another product here would show an empty calendar.
+  const withSlots = new Set(slotsQuery.data?.map((slot) => slot.schedule_id));
+  const productsOf = (list: typeof schedules) => {
+    const ids = new Set(list.flatMap((schedule) => schedule.accessible_product_ids ?? [schedule.product_id]));
+    return purchased.filter(({ id }) => ids.has(id));
+  };
+  const scheduled = productsOf(schedules);
+  const filled = productsOf(schedules.filter(({ id }) => withSlots.has(id)));
+  const products = filled.length ? filled : scheduled;
   const product = products.find(({ id }) => id === selectedProductId) ?? products[0];
   const allProducts = showAll && products.length > 1;
   const locale = { en: enUS, kk: kk, ru: ru }[language];
@@ -229,7 +238,6 @@ const ScheduleTab = () => {
       const result = await createBooking.mutateAsync({ timeSlotId: entry.slot.id, scheduleId: entry.slot.schedule_id });
       toast.success(t(result.moved ? "trialBookingMoved" : "bookingConfirmed"));
     } catch (error) {
-      await queryClient.invalidateQueries({ queryKey: ["buyer-calendar-slots"] });
       const message = error instanceof Error ? error.message : "";
       // On a "period" trial a slot after the trial ends needs the product paid first.
       if (/пробный доступ закончится/i.test(message)) {
@@ -260,7 +268,7 @@ const ScheduleTab = () => {
 
   function renderSlot(entry: Entry) {
     const { slot } = entry;
-    const bookingId = slot.booking_id;
+    const bookingId = slot.booking_id === PENDING_BOOKING_ID ? null : slot.booking_id;
     const future = entry.interval.start > now;
     return (
       <div key={slot.id}>
@@ -273,7 +281,7 @@ const ScheduleTab = () => {
           past={entry.past}
           unavailable={entry.conflicting || (!entry.isMine && !entry.available)}
           openLabel={entry.isMine ? t("scheduleLessonDetails") : t("scheduleBook")}
-          onOpen={entry.isMine ? () => setDetails(slot) : entry.available ? () => void book(entry) : undefined}
+          onOpen={entry.isMine ? (bookingId ? () => setDetails(slot) : undefined) : entry.available ? () => void book(entry) : undefined}
           hasLink={!!slot.lesson_link}
           linkHref={bookingId ? safeHref(slot.lesson_link) : undefined}
           onLink={bookingId ? () => toast(t("lessonLinkMissing")) : undefined}
@@ -286,6 +294,8 @@ const ScheduleTab = () => {
             const pendingReq = pendingReschedules.find(r => r.booking_id === entry.slot.booking_id);
             if (!pendingReq) return null;
 
+            const moveTo = formatSlotTime(pendingReq.new_date, pendingReq.new_time ?? "");
+            const moveToDay = moveTo.date ? format(parseISO(moveTo.date), "d MMM", { locale }) : "";
             const isFromTeacherOrCreator = pendingReq.requested_by === "creator" || pendingReq.requested_by === "teacher";
 
             if (isFromTeacherOrCreator) {
@@ -294,10 +304,10 @@ const ScheduleTab = () => {
                 <div className="mt-2 p-3 rounded-lg border border-orange-300 bg-orange-50 dark:bg-orange-950/30 dark:border-orange-700 space-y-2">
                   <div className="text-orange-600 dark:text-orange-400 text-sm font-medium">
                     {language === "en"
-                      ? `The teacher asks to move it to ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)}`
+                      ? `The teacher asks to move it to ${moveToDay} ${moveTo.startTime}`
                       : language === "ru"
-                      ? `Преподаватель просит перенести на ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)}`
-                      : `Мұғалім ${format(parseISO(pendingReq.new_date), "d MMM", { locale })} ${pendingReq.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`}
+                      ? `Преподаватель просит перенести на ${moveToDay} ${moveTo.startTime}`
+                      : `Мұғалім ${moveToDay} ${moveTo.startTime} уақытына ауыстыруды сұрайды`}
                   </div>
                   {((pendingReq.reasons?.length > 0) || pendingReq.comment) && (
                     <div className="text-xs text-muted-foreground italic">
@@ -336,10 +346,10 @@ const ScheduleTab = () => {
               <div className="mt-2 flex items-center gap-2">
                 <span className="text-orange-500 text-sm font-medium">
                   {language === "en"
-                    ? `Waiting for the move to ${pendingReq.new_time?.slice(0, 5)} to be confirmed`
+                    ? `Waiting for the move to ${moveTo.startTime} to be confirmed`
                     : language === "ru"
-                    ? `Ожидание подтверждения переноса на ${pendingReq.new_time?.slice(0, 5)}`
-                    : `Ауыстыруды растауды күтуде: ${pendingReq.new_time?.slice(0, 5)}`}
+                    ? `Ожидание подтверждения переноса на ${moveTo.startTime}`
+                    : `Ауыстыруды растауды күтуде: ${moveTo.startTime}`}
                 </span>
                 <button
                   onClick={() => cancelRescheduleRequest.mutate(pendingReq.id)}
@@ -387,10 +397,10 @@ const ScheduleTab = () => {
           </SelectContent>
         </Select>
       )}
-      {!products.length || !schedules.length ? (
+      {!products.length ? (
         <div className="py-10 text-center text-muted-foreground">
           <Calendar className="mx-auto mb-3 h-10 w-10" />
-          <p>{t(products.length ? "noSchedules" : "noPurchasedProducts")}</p>
+          <p>{t(purchased.length ? "noSchedules" : "noPurchasedProducts")}</p>
         </div>
       ) : (
         <BuyerScheduleCalendar today={today} entriesByDate={entriesByDate}>

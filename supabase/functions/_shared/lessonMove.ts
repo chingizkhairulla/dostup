@@ -110,15 +110,19 @@ export type SuggestionInput = {
   freeSlots: FreeSlot[]
   role: MoveRole
   now: number
-  // The teacher's working range: minutes of the day in the platform time zone.
+  // The teacher's working range: minutes of the day in the platform time zone. The end is earlier
+  // than the start when the range goes over midnight there (a teacher in another zone).
   workStart: number
   workEnd: number
 }
 
 function insideWorkRange(input: SuggestionInput, c: Interval): boolean {
   const local = c.start + PLATFORM_OFFSET_MIN
-  const startOfDay = ((local % 1440) + 1440) % 1440
-  return startOfDay >= input.workStart && startOfDay + (c.end - c.start) <= input.workEnd
+  const minuteOfDay = ((local % 1440) + 1440) % 1440
+  const overMidnight = input.workEnd <= input.workStart
+  const start = overMidnight && minuteOfDay < input.workStart ? minuteOfDay + 1440 : minuteOfDay
+  const workEnd = overMidnight ? input.workEnd + 1440 : input.workEnd
+  return start >= input.workStart && start + (c.end - c.start) <= workEnd
 }
 
 function okForSuggestion(input: SuggestionInput, candidate: Interval, slotId: string | null): boolean {

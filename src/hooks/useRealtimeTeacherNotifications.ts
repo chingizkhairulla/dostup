@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { playBookingSound, playCancellationSound } from "@/hooks/useNotificationPermission";
 import { setAppBadge } from "@/lib/appBadge";
+import { slotInMyTimezone } from "@/lib/timezones";
 // Push notifications are sent ONLY from server via database triggers
 // DO NOT call showBrowserNotification here - it causes duplicate notifications!
 
@@ -80,8 +81,7 @@ export const useRealtimeTeacherNotifications = (
       const info: DeletedBookingInfo = {
         userName: booking.user?.name || (language === "ru" ? "Ученик" : "Оқушы"),
         productTitle: booking.schedule?.product?.title || "",
-        date: booking.time_slot?.date || "",
-        time: booking.time_slot?.start_time || "",
+        ...slotInMyTimezone(booking.time_slot?.date, booking.time_slot?.start_time),
         bookingId: bookingId,
       };
       bookingCacheRef.current.set(bookingId, info);
@@ -112,8 +112,7 @@ export const useRealtimeTeacherNotifications = (
         const info: DeletedBookingInfo = {
           userName: booking.user?.name || (language === "ru" ? "Ученик" : "Оқушы"),
           productTitle: booking.schedule?.product?.title || "",
-          date: booking.time_slot?.date || "",
-          time: booking.time_slot?.start_time || "",
+          ...slotInMyTimezone(booking.time_slot?.date, booking.time_slot?.start_time),
           bookingId: booking.id,
         };
         bookingCacheRef.current.set(booking.id, info);
@@ -167,8 +166,7 @@ export const useRealtimeTeacherNotifications = (
           // Show toast notification
           const userName = bookingDetails.user?.name || (language === "ru" ? "Ученик" : "Оқушы");
           const productTitle = bookingDetails.schedule?.product?.title || "";
-          const date = bookingDetails.time_slot?.date || "";
-          const time = bookingDetails.time_slot?.start_time || "";
+          const { date, time } = slotInMyTimezone(bookingDetails.time_slot?.date, bookingDetails.time_slot?.start_time);
 
           const title = language === "ru" ? "Новая запись!" : "Жаңа жазба!";
           const description = language === "ru"
@@ -311,8 +309,8 @@ export const useRealtimeTeacherNotifications = (
 
           const title = language === "ru" ? "Запрос на перенос" : "Ауыстыру сұранысы";
           const description = language === "ru"
-            ? `${studentName} просит перенести "${newRequest.product_title}" с ${newRequest.old_date} ${newRequest.old_time?.slice(0, 5)} на ${newRequest.new_date} ${newRequest.new_time?.slice(0, 5)}`
-            : `${studentName} "${newRequest.product_title}" сабағын ${newRequest.old_date} ${newRequest.old_time?.slice(0, 5)} күнінен ${newRequest.new_date} ${newRequest.new_time?.slice(0, 5)} күніне ауыстыруды сұрайды`;
+            ? `${studentName} просит перенести "${newRequest.product_title}" с ${slotInMyTimezone(newRequest.old_date, newRequest.old_time).date} ${slotInMyTimezone(newRequest.old_date, newRequest.old_time).time} на ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).date} ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).time}`
+            : `${studentName} "${newRequest.product_title}" сабағын ${slotInMyTimezone(newRequest.old_date, newRequest.old_time).date} ${slotInMyTimezone(newRequest.old_date, newRequest.old_time).time} күнінен ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).date} ${slotInMyTimezone(newRequest.new_date, newRequest.new_time).time} күніне ауыстыруды сұрайды`;
 
           toast.info(title, { description, duration: 10000 });
 
@@ -346,8 +344,8 @@ export const useRealtimeTeacherNotifications = (
             ? (language === "ru" ? "Ученик подтвердил перенос ✅" : "Оқушы ауыстыруды растады ✅")
             : (language === "ru" ? "Ученик отклонил перенос ❌" : "Оқушы ауыстыруды қабылдамады ❌");
           const description = language === "ru"
-            ? `"${request.product_title}" ${isApproved ? `перенесён на ${request.new_date} ${request.new_time?.slice(0, 5)}` : "перенос отклонён"}`
-            : `"${request.product_title}" ${isApproved ? `${request.new_date} ${request.new_time?.slice(0, 5)} күніне ауыстырылды` : "ауыстыру қабылданбады"}`;
+            ? `"${request.product_title}" ${isApproved ? `перенесён на ${slotInMyTimezone(request.new_date, request.new_time).date} ${slotInMyTimezone(request.new_date, request.new_time).time}` : "перенос отклонён"}`
+            : `"${request.product_title}" ${isApproved ? `${slotInMyTimezone(request.new_date, request.new_time).date} ${slotInMyTimezone(request.new_date, request.new_time).time} күніне ауыстырылды` : "ауыстыру қабылданбады"}`;
 
           toast[isApproved ? "success" : "warning"](title, { description, duration: 10000 });
 

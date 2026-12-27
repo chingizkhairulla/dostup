@@ -48,6 +48,7 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     description: "Описание",
     price: "10000",
     kaspiLink: "",
+    groupLinkEnabled: false,
     telegramLink: "",
     imageUrl: "",
     videoUrl: "",
@@ -406,6 +407,24 @@ describe("isWelcomeMessageNotReadyError", () => {
   });
 });
 
+describe("group link", () => {
+  const link = (telegramLink: string, groupLinkEnabled = true) => form({ telegramLink, groupLinkEnabled });
+
+  it("is saved as a full address and only while it is on", () => {
+    expect(buildCommonPayload(link(" https://t.me/+abc "), categories).telegram_link).toBe("https://t.me/+abc");
+    expect(buildCommonPayload(link("t.me/abc"), categories).telegram_link).toBe("https://t.me/abc");
+    expect(buildCommonPayload(link("https://t.me/abc", false), categories).telegram_link).toBeNull();
+  });
+
+  it("stops the save when it is on but empty or not a link", () => {
+    for (const bad of ["", "   ", "группа", "javascript:alert(1)", "https://t.me/a b"]) {
+      expect(validateProductForm(link(bad))).toBe("Укажите ссылку на группу");
+    }
+    expect(validateProductForm(link("https://chat.whatsapp.com/abc"))).toBeNull();
+    expect(validateProductForm(link("", false))).toBeNull();
+  });
+});
+
 describe("buildCreatePayload", () => {
   it("creates the product private", () => {
     expect(buildCreatePayload(form(), categories).is_published).toBe(false);
@@ -475,7 +494,7 @@ describe("saveKey", () => {
 
   it("ignores fields that are never saved", () => {
     const base = saveKey(form(), categories);
-    expect(saveKey(form({ telegramLink: "x", kaspiLink: "y", imageUrl: "z" }), categories)).toBe(base);
+    expect(saveKey(form({ kaspiLink: "y", imageUrl: "z" }), categories)).toBe(base);
   });
 
   // A random fallback id would make the key differ on every call and the

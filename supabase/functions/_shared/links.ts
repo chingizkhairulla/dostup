@@ -13,3 +13,17 @@ export function hasAllowedProductLinks(product: Record<string, unknown>): boolea
     && isAllowedLink(product.telegram_link)
     && options.every((option) => isAllowedLink(option?.kaspi_link))
 }
+
+/** The group link buyers get after paying: a full web address, null when there is none. */
+export function groupLink(value: unknown): { ok: true; link: string | null } | { ok: false } {
+  if (value === null || value === undefined) return { ok: true, link: null }
+  if (typeof value !== 'string') return { ok: false }
+  const text = value.trim()
+  if (!text) return { ok: true, link: null }
+  if (text.length > 500 || !/^https?:\/\//i.test(text)) return { ok: false }
+  try {
+    return { ok: true, link: new URL(text).href }
+  } catch {
+    return { ok: false }
+  }
+}

@@ -22,6 +22,8 @@ import { ProductMultiSwitcher } from "@/components/creator/ProductSwitcher";
 import { invokeApi, sessionCreds } from "@/lib/sessionApi";
 import { splitIntoLessons } from "@/lib/timeSlots";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useTimezone } from "@/contexts/TimezoneContext";
+import { BASE_PLATFORM_OFFSET, convertSlotToUserTimezone, convertUserTimeToSlotTime, nowInTimezone } from "@/lib/timezones";
 
 interface SlotSettings {
   slotDuration?: number;
@@ -102,6 +104,13 @@ export interface SlotCreationWizardProps {
 const timeToMinutesLocal = (time: string) => {
   const [h, m] = time.split(":").map(Number);
   return h * 60 + m;
+};
+
+// The working range between the chosen zone (shown) and the platform zone (stored).
+const workingHoursTo = (to: "platform" | "user", hours: { start: string; end: string }, offset: number) => {
+  if (offset === BASE_PLATFORM_OFFSET) return hours;
+  const convert = to === "platform" ? convertUserTimeToSlotTime : convertSlotToUserTimezone;
+  return { start: convert("2000-01-02", hours.start, offset).time, end: convert("2000-01-02", hours.end, offset).time };
 };
 
 // Helper to add or subtract minutes from HH:MM
@@ -570,11 +579,14 @@ export default function SlotCreationWizard({
   });
   const [isRangeOpen, setIsRangeOpen] = useState(false);
   const { t: tl } = useLanguage();
+  const { timezone } = useTimezone();
+  // The grid is on the clock of the chosen zone, so "now" is taken from the same clock.
+  const zonedNow = useCallback(() => nowInTimezone(timezone.offset), [timezone.offset]);
 
-  // The working range is kept per teacher: the "Move lesson" suggestions use it.
+  // The working range is kept per teacher, in the platform time zone: the "Move lesson" suggestions use it.
   const applyWorkingHours = (hours: { start: string; end: string }) => {
     setWorkingHours(hours);
-    invokeApi("manage-schedules", { action: "set_working_hours", ...sessionCreds(), ...hours }).catch(() => {});
+    invokeApi("manage-schedules", { action: "set_working_hours", ...sessionCreds(), ...workingHoursTo("platform", hours, timezone.offset) }).catch(() => {});
   };
   const [isMobileRangeOpen, setIsMobileRangeOpen] = useState(false);
   const [isConfirmClearOpen, setIsConfirmClearOpen] = useState(false);
@@ -613,7 +625,7 @@ export default function SlotCreationWizard({
   const yearInputRef = useRef<HTMLInputElement>(null);
 
   const isPastOrToday = (date: Date) => {
-    const todayEnd = new Date();
+    const todayEnd = zonedNow();
     todayEnd.setHours(23, 59, 59, 999);
     return date <= todayEnd;
   };
@@ -623,7 +635,7 @@ export default function SlotCreationWizard({
 
   const isMobile = useIsMobile();
   const [mobileDayIdx, setMobileDayIdx] = useState<number>(() => {
-    const dow = (new Date().getDay() + 6) % 7;
+    const dow = (zonedNow().getDay() + 6) % 7;
     return dow >= 0 && dow < 7 ? dow : 0;
   });
 
@@ -647,8 +659,8 @@ export default function SlotCreationWizard({
   const [cellsByWeek, setCellsByWeek] = useState<Record<number, Set<string>>>({});
 
   const realCurrentWeekStart = useMemo(() => {
-    return startOfWeek(new Date(), { weekStartsOn: 1 });
-  }, []);
+    return startOfWeek(zonedNow(), { weekStartsOn: 1 });
+  }, [zonedNow]);
 
   const weekDates = useMemo(() => {
     const targetStart = addDays(realCurrentWeekStart, weekOffset * 7);
@@ -669,9 +681,9 @@ export default function SlotCreationWizard({
       }
       cellDate.setHours(h, m, 0, 0);
 
-      return cellDate.getTime() < Date.now();
+      return cellDate.getTime() < zonedNow().getTime();
     },
-    [weekDates, workingHours.start]
+    [weekDates, workingHours.start, zonedNow]
   );
 
   const isIntervalUnderGrid = useCallback(
@@ -710,7 +722,9 @@ export default function SlotCreationWizard({
             const [sh, sm] = startStr.split(":").map(Number);
             const [eh, em] = endStr.split(":").map(Number);
             const startM = sh * 60 + sm;
-            const endM = eh * 60 + em;
+            // A slot up to (or past) midnight fills this day to its end. Without this its cells stayed
+            // empty, and "Done" then deleted the slot as one the seller had cleared.
+            const endM = eh * 60 + em > startM ? eh * 60 + em : 24 * 60;
             for (let m = startM; m < endM; m += 30) {
               const ch = Math.floor(m / 60);
               const cm = m % 60;
@@ -815,8 +829,9 @@ export default function SlotCreationWizard({
       })
         .then((data) => {
           if (!data?.workingHours) return;
-          setWorkingHours(data.workingHours);
-          setTempWorkingHours(data.workingHours);
+          const hours = workingHoursTo("user", data.workingHours, timezone.offset);
+          setWorkingHours(hours);
+          setTempWorkingHours(hours);
         })
         .catch(() => {});
       setIsRangeOpen(false);
@@ -1737,7 +1752,7 @@ export default function SlotCreationWizard({
       const [h, m] = slot.start_time.slice(0, 5).split(":").map(Number);
       const [y, mo, d] = slot.date.split("-").map(Number);
       const slotDate = new Date(y, mo - 1, d, h, m, 0, 0);
-      return slotDate.getTime() < Date.now();
+      return slotDate.getTime() < zonedNow().getTime();
     };
 
     const deletedSlotIds: string[] = [];
@@ -1896,8 +1911,8 @@ export default function SlotCreationWizard({
 
   const isPrevMobileDayDisabled = weekOffset === 0 && mobileDayIdx === 0;
 
-  const currentMobileDate = weekDates[mobileDayIdx] || new Date();
-  const isCurrentDayToday = isSameDay(currentMobileDate, new Date());
+  const currentMobileDate = weekDates[mobileDayIdx] || zonedNow();
+  const isCurrentDayToday = isSameDay(currentMobileDate, zonedNow());
 
   const formattedMobileDayTitle = useMemo(() => {
     const raw = format(currentMobileDate, "EEEE, d MMMM", {
@@ -2695,7 +2710,7 @@ export default function SlotCreationWizard({
                     </div>
                     {t.weekDays.map((dayName, idx) => {
                       const date = weekDates[idx];
-                      const isCur = isSameDay(date, new Date());
+                      const isCur = isSameDay(date, zonedNow());
                       const hasSlots = Boolean(
                         effectiveIntervalsByDay[idx] &&
                         effectiveIntervalsByDay[idx].some((intv) => !isIntervalUnderGrid(idx, intv))
@@ -3127,7 +3142,7 @@ export default function SlotCreationWizard({
                     </div>
                     {t.weekDays.map((dayName, idx) => {
                       const date = weekDates[idx];
-                      const isCur = isSameDay(date, new Date());
+                      const isCur = isSameDay(date, zonedNow());
                       const dateStr = format(date, "yyyy-MM-dd");
                       const isDaySelectedInStep2 = Array.from(selectedSlotKeys).some((key) => key.startsWith(`${dateStr}_`));
                       return (
@@ -3314,7 +3329,7 @@ export default function SlotCreationWizard({
                     className={cn(
                       "bg-card border p-4 sm:p-4.5 rounded-2xl shadow-sm space-y-3.5 transition-all",
                       selectedSlotKeys.size > 0
-                        ? "border-primary/40 ring-1 ring-primary/20 opacity-100"
+                        ? "border-primary ring-1 ring-primary opacity-100"
                         : "border-border/60 opacity-60 pointer-events-none"
                     )}
                   >
@@ -3767,7 +3782,7 @@ export default function SlotCreationWizard({
                     className={cn(
                       "space-y-4 p-4 m-px mb-1 rounded-2xl border bg-card shadow-sm transition-all",
                       selectedSlotKeys.size > 0
-                        ? "border-primary/40 ring-1 ring-primary/20 opacity-100"
+                        ? "border-primary ring-1 ring-primary opacity-100"
                         : "border-border/60 opacity-60 pointer-events-none"
                     )}
                   >
@@ -4225,7 +4240,7 @@ export default function SlotCreationWizard({
                     updateSelectedSlotsField("repeatPeriod", "custom");
                   }
                 }}
-                fromMonth={new Date()}
+                fromMonth={zonedNow()}
                 disabled={isPastOrToday}
                 locale={language === "ru" ? ru : kk}
                 initialFocus

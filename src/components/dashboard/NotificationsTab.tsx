@@ -12,9 +12,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePurchases";
 import { buildPaymentReminders, type PaymentReminderItem } from "@/lib/paymentReminders";
-import { format, formatDistanceToNow } from "date-fns";
+import { format, formatDistanceToNow, parseISO } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
 import { AppNotificationCard, useAppNotifications, type AppNotification } from "@/components/notifications/AppNotificationsList";
 import LessonMovedNotice, { type LessonMovedRecord } from "@/components/schedule/LessonMovedNotice";
@@ -81,6 +82,8 @@ interface NotificationsTabProps {
 
 const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurchases }: NotificationsTabProps) => {
   const { t, language } = useLanguage();
+  // Slots are stored in the platform time zone; people see them in their own.
+  const { convertSlotToUser: slotAt } = useTimezone();
   const { user } = useSimpleAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -537,9 +540,9 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                           {rejection.product_title}
                         </p>
                         <div className="flex items-center gap-2 text-xs mt-1">
-                          <span className="font-medium text-orange-500">{rejection.old_time?.slice(0, 5)}</span>
+                          <span className="font-medium text-orange-500">{slotAt(rejection.old_date, rejection.old_time).time}</span>
                           <span className="text-muted-foreground">→</span>
-                          <span className="font-medium text-orange-500">{rejection.new_time?.slice(0, 5)}</span>
+                          <span className="font-medium text-orange-500">{slotAt(rejection.new_date, rejection.new_time).time}</span>
                         </div>
                         {rejection.response_comment && (
                           <div className="mt-2 p-2 bg-amber-50 dark:bg-amber-900/20 rounded-md">
@@ -596,15 +599,15 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                         <div className="flex items-center gap-2 text-xs mt-1">
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
-                            {format(new Date(reschedule.old_date), "d MMM", { locale })}
+                            {format(parseISO(slotAt(reschedule.old_date, reschedule.old_time).date), "d MMM", { locale })}
                           </span>
-                          <span className="font-medium text-orange-500">{reschedule.old_time?.slice(0, 5)}</span>
+                          <span className="font-medium text-orange-500">{slotAt(reschedule.old_date, reschedule.old_time).time}</span>
                           <span className="text-muted-foreground">→</span>
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
-                            {format(new Date(reschedule.new_date), "d MMM", { locale })}
+                            {format(parseISO(slotAt(reschedule.new_date, reschedule.new_time).date), "d MMM", { locale })}
                           </span>
-                          <span className="font-medium text-orange-500">{reschedule.new_time?.slice(0, 5)}</span>
+                          <span className="font-medium text-orange-500">{slotAt(reschedule.new_date, reschedule.new_time).time}</span>
                         </div>
                         {reschedule.comment && (
                           <div className="mt-2 p-2 bg-orange-50 dark:bg-orange-900/20 rounded-md">
@@ -676,11 +679,11 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                       <div className="flex items-center gap-3 mt-2 text-sm text-muted-foreground">
                         <span className="flex items-center gap-1">
                           <Calendar className="w-4 h-4" />
-                          {format(new Date(cancellation.slot_date), "d MMM", { locale })}
+                          {format(parseISO(slotAt(cancellation.slot_date, cancellation.slot_time).date), "d MMM", { locale })}
                         </span>
                         <span className="flex items-center gap-1">
                           <Clock className="w-4 h-4" />
-                          {cancellation.slot_time?.slice(0, 5)}
+                          {slotAt(cancellation.slot_date, cancellation.slot_time).time}
                         </span>
                         <span>
                           {formatDistanceToNow(new Date(cancellation.cancelled_at), {

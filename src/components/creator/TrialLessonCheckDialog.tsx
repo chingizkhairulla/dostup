@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 
 interface Check {
@@ -26,21 +27,25 @@ interface Check {
  */
 const TrialLessonCheckDialog = () => {
   const { t, language } = useLanguage();
+  const { formatSlotTime } = useTimezone();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"yes" | "no" | null>(null);
   const { data } = useQuery({
     queryKey: ["trial-lesson-checks"],
     queryFn: () =>
       invokeApi<{ checks: Check[]; nextAt: string | null }>("manage-bookings", { action: "trial_lesson_checks", ...creatorCreds() }),
-    // Ask again right when the next trial lesson ends (a second later), at most every 5 minutes.
+    // Ask again right when the next trial lesson ends (a second later), and every minute: a
+    // lesson may have been booked after the last answer.
     refetchInterval: (query) => {
       const nextAt = query.state.data?.nextAt;
       const wait = nextAt ? new Date(nextAt).getTime() - Date.now() + 1000 : Infinity;
-      return Math.max(1000, Math.min(wait, 5 * 60 * 1000));
+      return Math.max(1000, Math.min(wait, 60 * 1000));
     },
     refetchIntervalInBackground: true,
+    refetchOnWindowFocus: "always",
   });
   const check = data?.checks?.[0];
+  const time = check ? formatSlotTime(check.date, check.start_time, check.end_time) : null;
 
   const answer = async (held: boolean) => {
     if (!check) return;
@@ -75,10 +80,10 @@ const TrialLessonCheckDialog = () => {
         onEscapeKeyDown={(e) => e.preventDefault()}
       >
         <DialogTitle className="text-lg">{t("trialLessonHeldQuestion")}</DialogTitle>
-        {check && (
+        {check && time && (
           <DialogDescription>
             {check.buyer_name} · {check.product_title} ·{" "}
-            {format(parseISO(check.date), "d MMMM", { locale: { en: enUS, kk, ru }[language] })}, {check.start_time.slice(0, 5)}–{check.end_time.slice(0, 5)}
+            {format(parseISO(time.date), "d MMMM", { locale: { en: enUS, kk, ru }[language] })}, {time.startTime}–{time.endTime}
           </DialogDescription>
         )}
         <div className="flex gap-2">

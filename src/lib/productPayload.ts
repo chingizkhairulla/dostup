@@ -1,3 +1,4 @@
+import { groupLinkHref } from "@/lib/safeLink";
 import type {
   ProductDraftFormData,
   ProductMediaItem,
@@ -87,6 +88,7 @@ export function validateProductForm(form: ProductDraftFormData): string | null {
     return taxonomyError || "Заполните обязательные поля";
   }
   if (parseMaxBuyers(form.maxBuyers) === undefined) return "Укажите максимальное число покупателей";
+  if (form.groupLinkEnabled && !groupLinkHref(form.telegramLink)) return "Укажите ссылку на группу";
   if (form.isPaid) {
     const options = form.pricingOptions ?? [];
     if (options.length === 0) return "Заполните обязательные поля";
@@ -162,6 +164,7 @@ export function buildCommonPayload(form: ProductDraftFormData, categories: Catal
       .map((it) => ({ question: (it?.question || "").trim(), answer: (it?.answer || "").trim() })),
     ...buildTaxonomyPayload(form, categories),
     ...buildWelcomeMessagePayload(form),
+    telegram_link: form.groupLinkEnabled ? groupLinkHref(form.telegramLink) : null,
   };
 }
 
@@ -172,7 +175,6 @@ export function buildCommonPayload(form: ProductDraftFormData, categories: Catal
 export function buildCreatePayload(form: ProductDraftFormData, categories: CatalogCategory[]) {
   return {
     ...buildCommonPayload(form, categories),
-    telegram_link: null,
     has_schedule: false,
     is_active: true,
     is_published: false,

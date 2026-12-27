@@ -38,6 +38,7 @@ function form(overrides: Partial<ProductDraftFormData> = {}): ProductDraftFormDa
     description: "Описание курса",
     price: "10000",
     kaspiLink: "",
+    groupLinkEnabled: false,
     telegramLink: "",
     imageUrl: "",
     videoUrl: "",

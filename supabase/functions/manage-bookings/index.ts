@@ -294,19 +294,21 @@ serve(async (req) => {
       const timeSlotId = String(body.timeSlotId || '')
       const scheduleId = String(body.scheduleId || '')
       if (!timeSlotId || !scheduleId) return json({ error: 'Bad input' }, 400)
-      const productId = await productIdForSchedule(supabase, scheduleId)
+      // Asked at once, not one after another: the buyer waits for all of it after the tap.
+      const [productId, usable, { data: slot }] = await Promise.all([
+        productIdForSchedule(supabase, scheduleId),
+        buyerUsableScheduleIds(supabase, caller.userId, [scheduleId]),
+        supabase
+          .from('time_slots')
+          .select('id, is_available, date, start_time')
+          .eq('id', timeSlotId)
+          .maybeSingle(),
+      ])
       if (!productId) return json({ error: 'Schedule not found' }, 404)
-      const usable = await buyerUsableScheduleIds(supabase, caller.userId, [scheduleId])
       if (!usable.length) return forbidden()
-
-      const { data: slot } = await supabase
-        .from('time_slots')
-        .select('id, is_available, date, start_time')
-        .eq('id', timeSlotId)
-        .maybeSingle()
       if (!slot || !slot.is_available) return json({ error: 'Slot not available' }, 400)
 
-      // On a trial: one slot for "lesson", nothing after the trial ends for "period".
+      // On a trial: only one time, and for "period" nothing after the trial ends.
       const trialCheck = await trialBookingCheck(supabase, caller.userId, productId, slot)
       if (!trialCheck.ok) return json({ error: trialCheck.error, code: trialCheck.code, productId }, 409)
 
@@ -318,7 +320,7 @@ serve(async (req) => {
       if (error) return json({ error: error.message }, 500)
       if (!booked?.booking) return json({ error: 'Slot not available', code: booked?.code }, 409)
       const data = booked.booking as { id: string }
-      // A trial lesson moved to another time: the earlier booking goes once the new one is in.
+      // The one trial booking moved to another time: the earlier booking goes once the new one is in.
       const replaced = trialCheck.replaceBookingIds?.filter((id) => id !== data.id) ?? []
       if (replaced.length) await supabase.from('simple_bookings').delete().in('id', replaced)
       return json({ booking: data, moved: replaced.length > 0 })

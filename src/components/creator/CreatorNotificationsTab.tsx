@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Bell, Calendar, Clock, X, Check, Loader2, XCircle, Timer } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import { useCreatorProducts } from "@/hooks/useProducts";
 import { useCreatorSimpleBookings } from "@/hooks/useSimplePurchases";
 import { format, differenceInMinutes, differenceInHours } from "date-fns";
@@ -61,6 +62,8 @@ interface CreatorNotificationsTabProps {
 
 const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: CreatorNotificationsTabProps) => {
   const { t, language } = useLanguage();
+  // Slots are stored in the platform time zone; people see them in their own.
+  const { convertSlotToUser: slotAt } = useTimezone();
   const queryClient = useQueryClient();
   const { data: products } = useCreatorProducts(creatorName);
   const productIds = useMemo(() => products?.map(p => p.id) || [], [products]);
@@ -463,11 +466,11 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                       </p>
                       <div className="flex items-center gap-2 text-xs">
                         <span className="font-medium text-orange-500">
-                          {request.old_time?.slice(0, 5)}
+                          {slotAt(request.old_date, request.old_time).time}
                         </span>
                         <span className="text-muted-foreground">→</span>
                         <span className="font-medium text-orange-500">
-                          {request.new_time?.slice(0, 5)}
+                          {slotAt(request.new_date, request.new_time).time}
                         </span>
                       </div>
 
@@ -583,13 +586,13 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                               <div className="flex items-center gap-1">
                                 <Calendar className="w-3.5 h-3.5" />
                                 <span>
-                                  {formatSlotDate(timeSlot.date)}
+                                  {formatSlotDate(slotAt(timeSlot.date, timeSlot.start_time).date)}
                                 </span>
                               </div>
                               <div className="flex items-center gap-1">
                                 <Clock className="w-3.5 h-3.5" />
                                 <span>
-                                  {timeSlot.start_time?.slice(0, 5)}
+                                  {slotAt(timeSlot.date, timeSlot.start_time).time}
                                 </span>
                               </div>
                             </>
@@ -650,7 +653,9 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                       </div>
                       
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        {/* The time shares only this line, so the reasons below take the full width. */}
+                        <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2 flex-wrap">
                           <span className="text-sm font-medium text-foreground">
                             {cancellation.user_name || t("student")}
                           </span>
@@ -662,6 +667,10 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                               {t("new")}
                             </Badge>
                           )}
+                        </div>
+                        <span className="text-sm text-muted-foreground whitespace-nowrap">
+                          {getTimeAgo(cancellation.cancelled_at)}
+                        </span>
                         </div>
                         
                         <p className="text-sm text-muted-foreground mt-1.5 line-clamp-2">
@@ -697,20 +706,16 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                           <div className="flex items-center gap-1.5">
                             <Calendar className="w-4 h-4" />
                             <span>
-                              {formatSlotDate(cancellation.slot_date)}
+                              {formatSlotDate(slotAt(cancellation.slot_date, cancellation.slot_time).date)}
                             </span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <Clock className="w-4 h-4" />
                             <span>
-                              {cancellation.slot_time?.slice(0, 5)}
+                              {slotAt(cancellation.slot_date, cancellation.slot_time).time}
                             </span>
                           </div>
                         </div>
-                      </div>
-                      
-                      <div className="text-sm text-muted-foreground whitespace-nowrap">
-                        {getTimeAgo(cancellation.cancelled_at)}
                       </div>
                     </div>
                   </div>

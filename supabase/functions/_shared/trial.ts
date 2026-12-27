@@ -309,6 +309,15 @@ export async function afterPaidPurchase(
 }
 
 /**
+ * When a payment opened now closes by itself, or null when only the seller closes it (the
+ * automatic opening and closing of "Период времени" products is off).
+ */
+export function payDeadline(product: TrialProduct): string | null {
+  if (trialModeOf(product) !== 'period' || !product.waitlist_auto_open) return null
+  return new Date(Date.now() + Math.max(1, Number(product.waitlist_pay_days) || 7) * 86400000).toISOString()
+}
+
+/**
  * Seats became free (the seller closed someone's access, raised "Максимальное число
  * покупателей", a subscription ran out, an opened payment expired) and people wait in the list.
  * - "Период времени" with auto-opening on: payment opens for the oldest requests, one per free
@@ -345,9 +354,9 @@ export async function releaseSeats(
   const count = Math.min(free, waiting.length)
   const title = product.title ?? ''
 
-  if (trialModeOf(product) === 'period' && product.waitlist_auto_open) {
+  const payUntil = payDeadline(product)
+  if (payUntil) {
     const lucky = waiting.slice(0, count)
-    const payUntil = new Date(Date.now() + Math.max(1, Number(product.waitlist_pay_days) || 7) * 86400000).toISOString()
     const now = new Date().toISOString()
     await supabase
       .from('product_applications')
@@ -459,6 +468,18 @@ export async function processTrialsAndWaitlists(supabase: SupabaseClient) {
     for (const r of backToList) touched.add(r.product_id)
   }
 
+  // Paid periods that ran out during the last full hour (the job runs every hour) freed a seat too.
+  const hour = 60 * 60 * 1000
+  const hourStart = Math.floor(Date.now() / hour) * hour
+  const { data: endedPeriods } = await supabase
+    .from('simple_purchases')
+    .select('product_id')
+    .eq('status', 'completed')
+    .gt('access_expires_at', new Date(hourStart - hour).toISOString())
+    .lte('access_expires_at', new Date(hourStart).toISOString())
+    .limit(500)
+  for (const p of (endedPeriods ?? []) as { product_id: string }[]) touched.add(p.product_id)
+
   for (const productId of touched) {
     await releaseSeats(supabase, productId, {
       skipBuyerIds: backToList.filter((r) => r.product_id === productId).map((r) => r.buyer_profile_id),
@@ -477,8 +498,9 @@ export function slotMoment(date: string, time: string): Date {
 
 /**
  * Booking rules while a buyer is on a trial (no paid access):
- * - "lesson": one slot at a time; another only after the seller answered "Нет" about it;
- * - "period": any number of slots, but none that starts after the trial ends.
+ * - only one time, for "lesson" and "period" alike; another "lesson" slot opens after the seller
+ *   answered "Нет" about the first one;
+ * - "period": also nothing that starts after the trial ends.
  */
 export async function trialBookingCheck(
   supabase: SupabaseClient,
@@ -499,7 +521,6 @@ export async function trialBookingCheck(
         error: 'К сожалению, к тому времени пробный доступ закончится. Оплатите продукт, чтобы записаться на слот',
       }
     }
-    return { ok: true }
   }
 
   const { data: schedules } = await supabase.from('schedules').select('id').eq('product_id', productId)
@@ -522,7 +543,7 @@ export async function trialBookingCheck(
   const done = new Set(((answered ?? []) as { time_slot_id: string }[]).map((a) => a.time_slot_id))
   const open = booked.filter((b) => !done.has(b.time_slot_id))
   if (!open.length) return { ok: true }
-  // Still one slot, but a lesson that has not started yet can be moved: picking another slot
+  // Still one slot, but a booking that has not started yet can be moved: picking another slot
   // replaces it (the buyer chose the wrong time by mistake).
   const now = new Date()
   const movable = open.every((b) => b.time_slots && slotMoment(b.time_slots.date, b.time_slots.start_time) > now)

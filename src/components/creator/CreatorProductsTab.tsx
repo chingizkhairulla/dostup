@@ -66,6 +66,7 @@ import { visibilityState } from "@/lib/productVisibility";
 import { draftToPreviewProduct } from "@/lib/productDraftPreview";
 import { createDefaultPricingOption, type PricingOptionFormItem } from "@/lib/pricingOptions";
 import { kaspiSettingsFromStored, buildPaymentDetailsUpdate } from "@/lib/paymentEditor";
+import { groupLinkHref } from "@/lib/safeLink";
 import { isWelcomeMessageNotReadyError, parseMaxBuyers, saveKey, validateProductForm } from "@/lib/productPayload";
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { productPricePeriod } from "@/lib/productPricePeriod";
@@ -149,6 +150,8 @@ interface FormData {
   description: string;
   price: string;
   kaspiLink: string;
+  /** Link to the seller's group, sent to every buyer after they pay. */
+  groupLinkEnabled: boolean;
   telegramLink: string;
   imageUrl: string;
   videoUrl: string;
@@ -1097,6 +1100,11 @@ const ProductForm = ({
   /** Первая незаполненная настройка оплаты: id поля, вариант тарифа и (если нужно) свой текст ошибки. */
   const findPaymentIssue = (): { id: string; optId?: string; message?: string } | null => {
     if (parseMaxBuyers(formData.maxBuyers) === undefined) return { id: "field-max-buyers" };
+    if (formData.groupLinkEnabled && !groupLinkHref(formData.telegramLink)) {
+      return formData.telegramLink.trim()
+        ? { id: "field-group-link", message: t("groupLinkInvalid") }
+        : { id: "field-group-link" };
+    }
     if (!formData.isPaid) return null;
     if (!formData.pricingOptions || formData.pricingOptions.length === 0) {
       return { id: "field-pricing-options" };
@@ -2254,6 +2262,40 @@ const ProductForm = ({
           </div>
         )}
 
+        {/* Ссылка на группу: после покупки уходит покупателю в личный чат */}
+        <div className="rounded-xl border border-border p-3 sm:p-4 space-y-3 bg-muted/20">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <Label htmlFor="group-link-switch" className="text-sm sm:text-base font-medium cursor-pointer">
+                {t("groupLinkLabel")} {formData.groupLinkEnabled && <ReqStar />}
+              </Label>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">{t("groupLinkHint")}</p>
+            </div>
+            <Switch
+              id="group-link-switch"
+              checked={formData.groupLinkEnabled}
+              onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, groupLinkEnabled: checked }))}
+            />
+          </div>
+
+          {formData.groupLinkEnabled && (
+            <Input
+              id="field-group-link"
+              type="url"
+              inputMode="url"
+              aria-label={t("groupLinkLabel")}
+              placeholder="https://t.me/..."
+              maxLength={500}
+              value={formData.telegramLink}
+              onChange={(e) => {
+                const value = e.target.value;
+                setFormData((prev) => ({ ...prev, telegramLink: value }));
+              }}
+              className="bg-background rounded-xl"
+            />
+          )}
+        </div>
+
         {/* Авто-сообщение каждому новому покупателю в личный чат (и для платных, и для бесплатных) */}
         <div className="rounded-xl border border-border p-3 sm:p-4 space-y-3 bg-muted/20">
           <div className="flex items-center justify-between gap-3">
@@ -2365,6 +2407,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     description: "",
     price: "49000",
     kaspiLink: "",
+    groupLinkEnabled: false,
     telegramLink: "",
     imageUrl: "",
     videoUrl: "",
@@ -2434,6 +2477,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       description: "",
       price: defaultOpt.price,
       kaspiLink: "",
+      groupLinkEnabled: false,
       telegramLink: "",
       imageUrl: "",
       videoUrl: "",
@@ -2808,6 +2852,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       description: product.description || product.headline || "",
       price: String(product.price ?? firstOpt.price),
       kaspiLink: firstOpt.kaspiLink,
+      groupLinkEnabled: Boolean(product.telegram_link),
       telegramLink: product.telegram_link || "",
       imageUrl: product.image_url || "",
       videoUrl: product.video_url || "",

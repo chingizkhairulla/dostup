@@ -35,11 +35,11 @@ export function LessonFillLabel({
   );
 }
 
-// "Анна Ковалёва" → "Анна К."
+// "Анна Ковалёва" → "Анна К."; the letter keeps the case the person typed.
 export function shortName(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length < 2) return parts[0] || "—";
-  return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}.`;
+  return `${parts[0]} ${parts[1].charAt(0)}.`;
 }
 
 const iconButton = "h-7 w-7 flex items-center justify-center rounded-md transition-colors";

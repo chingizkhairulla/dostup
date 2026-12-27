@@ -18,6 +18,7 @@ const KNOWN: Record<string, TranslationKey> = {
   "К сожалению, к тому времени пробный доступ закончится. Оплатите продукт, чтобы записаться на слот": "trialEndsBeforeSlot",
   "Удалить продукт нельзя, пока есть активные пользователи": "deleteProductBlocked",
   "Укажите имя и фамилию": "trialNameRequired",
+  slot_in_past: "slotInPast",
 };
 
 export function localizeServerMessage(
