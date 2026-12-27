@@ -107,7 +107,7 @@ export default function BuyerScheduleCalendar({
                   onClick={() => setSelected(mode === "week" && isSelected ? null : day)}
                   className={cn(
                     "flex min-h-14 flex-col items-center gap-1 rounded-xl border px-0.5 py-2 text-center text-sm font-semibold transition-colors sm:min-h-[68px] sm:px-2 sm:text-base",
-                    calendarDayClass({ selected: isSelected, today: isSameDay(day, today), outside: !inPeriod }),
+                    calendarDayClass({ outside: !inPeriod }),
                   )}
                 >
                   <span className={calendarDayNumberClass({ selected: isSelected, today: isSameDay(day, today), outside: !inPeriod })}>

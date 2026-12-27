@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getLessonCycleMinutes, sendSlotsDroppingMissingColumns, splitIntoLessons } from "./timeSlots.ts";
+import { changedSlotSettings, fitGrid, getLessonCycleMinutes, sendSlotsDroppingMissingColumns, splitIntoLessons } from "./timeSlots.ts";
 
 test("lesson cycle rounds up to whole hours", () => {
   assert.equal(getLessonCycleMinutes(30), 60);
@@ -42,4 +42,28 @@ test("other errors are not swallowed", async () => {
     sendSlotsDroppingMissingColumns([{ date: "d" }], async () => { throw new Error("Forbidden"); }),
     /Forbidden/
   );
+});
+
+test("only touched settings of slots inside the block change", () => {
+  const slot = { start_time: "10:00", max_participants: 1, title: "Own title" };
+  const block = { start: "09:00", end: "12:00", maxParticipants: 5 };
+  assert.deepEqual(changedSlotSettings(slot, { ...block, changed: ["max_participants"] }, 0), { max_participants: 5 });
+  assert.equal(changedSlotSettings(slot, block, 0), null, "nothing touched");
+  assert.equal(changedSlotSettings({ ...slot, max_participants: 5 }, { ...block, changed: ["max_participants"] }, 0), null, "already so");
+  assert.equal(changedSlotSettings({ ...slot, start_time: "12:00" }, { ...block, changed: ["max_participants"] }, 0), null, "after the block");
+  assert.deepEqual(changedSlotSettings({ ...slot, start_time: "23:30" }, { ...block, start: "23:00", end: "00:30", changed: ["title"] }, 0), { title: null });
+});
+
+test("a slot never gets fewer places than booked students", () => {
+  const block = { start: "09:00", end: "12:00", maxParticipants: 1, changed: ["max_participants" as const] };
+  assert.deepEqual(changedSlotSettings({ start_time: "10:00", max_participants: 5 }, block, 3), { max_participants: 3 });
+});
+
+test("the slot grid always fits: rows shrink first, then the last hours are cut", () => {
+  assert.deepEqual(fitGrid(700, 12, 16), { rowHeight: 24, hours: 12 });
+  assert.deepEqual(fitGrid(480, 12, 16), { rowHeight: 20, hours: 12 });
+  for (const [space, hours, min] of [[241, 10, 20], [365, 12, 16], [330, 12, 16], [100, 12, 20]]) {
+    const fit = fitGrid(space, hours, min);
+    assert.ok(fit.hours * 2 * fit.rowHeight <= space && fit.rowHeight >= min && fit.hours < hours, JSON.stringify(fit));
+  }
 });

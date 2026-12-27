@@ -2,9 +2,11 @@ export function lessonTone(booked: number, capacity: number): "free" | "full" | 
   return booked === 0 ? "free" : booked >= capacity ? "full" : "partial";
 }
 
+// The dots under a day. A finished lesson is light gray whoever booked it; the ones going on
+// or ahead keep their colour.
 export const lessonDot = {
-  // Light gray: an empty lesson should not stand out more than the coloured ones.
-  free: "bg-muted-foreground/35",
-  partial: "bg-orange-600 dark:bg-orange-400",
-  full: "bg-green-700 dark:bg-green-400",
+  free: "bg-red-300 dark:bg-red-400/70",
+  partial: "bg-orange-300 dark:bg-orange-400/70",
+  full: "bg-green-300 dark:bg-green-400/70",
+  past: "bg-muted-foreground/30",
 };

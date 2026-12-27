@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import { Dialog, DialogContent, DialogTitle, DialogHeader } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
 import { ProductMultiSwitcher } from "@/components/creator/ProductSwitcher";
 import { invokeApi, sessionCreds } from "@/lib/sessionApi";
-import { splitIntoLessons } from "@/lib/timeSlots";
+import { fitGrid, splitIntoLessons, type SlotSettingField } from "@/lib/timeSlots";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 interface SlotSettings {
@@ -42,7 +42,20 @@ interface SlotSettings {
   conferenceType?: "google_meet" | "custom" | null;
   googleMeetLink?: string;
   customConferenceLink?: string;
+  // Settings the seller edited: they are applied to slots that already exist too.
+  changed?: SlotSettingField[];
 }
+
+const SETTING_COLUMNS: Partial<Record<keyof SlotSettings, SlotSettingField>> = {
+  maxParticipants: "max_participants",
+  title: "title",
+  description: "description",
+  imageUrl: "image_url",
+  location: "location",
+  customConferenceLink: "lesson_link",
+};
+
+const PARTICIPANT_PRESETS = [1, 5, 10, 999999];
 
 export interface SlotCreationWizardProps {
   open: boolean;
@@ -55,6 +68,11 @@ export interface SlotCreationWizardProps {
     end_time: string;
     product_id?: string;
     lesson_link?: string | null;
+    max_participants?: number | null;
+    title?: string | null;
+    description?: string | null;
+    image_url?: string | null;
+    location?: string | null;
   }[];
   initialWeekStart?: Date;
   products?: { id: string; title: string }[];
@@ -78,6 +96,7 @@ export interface SlotCreationWizardProps {
         repeatPeriod?: "1week" | "2weeks" | "1month" | "custom" | null;
         repeatUntil?: string | null;
         lessonLink?: string;
+        changed?: SlotSettingField[];
       }[]
     >;
     timeIntervals: { start: string; end: string }[];
@@ -560,7 +579,7 @@ export default function SlotCreationWizard({
     language === "kk" ? kkText : language === "en" ? enText : ruText;
   const dateLocale = { en: enUS, kk, ru }[language];
   const [showLateHours, setShowLateHours] = useState(false);
-  const [workingHours, setWorkingHours] = useState(() => {
+  const [savedHours, setWorkingHours] = useState(() => {
     const isMob = typeof window !== "undefined" && window.innerWidth < 640;
     return { start: "09:00", end: isMob ? "19:00" : "21:00" };
   });
@@ -568,6 +587,17 @@ export default function SlotCreationWizard({
     const isMob = typeof window !== "undefined" && window.innerWidth < 640;
     return { start: "09:00", end: isMob ? "19:00" : "21:00" };
   });
+  // What fits the screen: the height of a half-hour row and the number of hours.
+  const [fit, setFit] = useState({ rowHeight: 24, hours: 24, viewHeight: 0 });
+  const { rowHeight } = fit;
+  // The hours on the grid: the working range, cut to what fits. The rest is under "late hours".
+  const workingHours = useMemo(() => {
+    const [sh] = savedHours.start.split(":").map(Number);
+    const [eh, em] = savedHours.end.split(":").map(Number);
+    const length = ((eh + (em > 0 ? 1 : 0) - sh + 24) % 24) || 24;
+    if (fit.hours >= length) return savedHours;
+    return { start: savedHours.start, end: `${String((sh + fit.hours) % 24).padStart(2, "0")}:00` };
+  }, [savedHours, fit.hours]);
   const [isRangeOpen, setIsRangeOpen] = useState(false);
   const { t: tl } = useLanguage();
 
@@ -628,7 +658,7 @@ export default function SlotCreationWizard({
   });
 
   useEffect(() => {
-    if (isMobile && (workingHours.end === "21:00" || workingHours.end === "18:00") && !showLateHours) {
+    if (isMobile && (savedHours.end === "21:00" || savedHours.end === "18:00") && !showLateHours) {
       setWorkingHours({ start: "09:00", end: "19:00" });
       setTempWorkingHours({ start: "09:00", end: "19:00" });
     }
@@ -640,7 +670,8 @@ export default function SlotCreationWizard({
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const savedScrollTopRef = useRef<number>(0);
 
   const [weekOffset, setWeekOffset] = useState<number>(0);
@@ -749,22 +780,6 @@ export default function SlotCreationWizard({
     setWeekOffset(newOffset);
   };
 
-  const existingSlotKeysSet = useMemo(() => {
-    const set = new Set<string>();
-    if (existingSlots && existingSlots.length > 0) {
-      weekDates.forEach((date, dayIdx) => {
-        const dateStr = format(date, "yyyy-MM-dd");
-        const dayExisting = existingSlots.filter((s) => s.date === dateStr);
-        dayExisting.forEach((s) => {
-          const sStart = s.start_time.slice(0, 5);
-          const sEnd = s.end_time.slice(0, 5);
-          set.add(`${dayIdx}_${sStart}_${sEnd}`);
-        });
-      });
-    }
-    return set;
-  }, [existingSlots, weekDates]);
-
   const handleSaveCrop = async () => {
     if (!coverCrop.source || cropSaving) return;
     setCropSaving(true);
@@ -846,12 +861,12 @@ export default function SlotCreationWizard({
   const dict = {
     ru: {
       wizTitleStep1: "Создание и удаление слотов",
-      wizTitleStep2: "Настройка параметров",
+      wizTitleStep2: "Настройка слотов",
       step1: "Слоты",
       step2: "Параметры",
       showLateHours: "Показать поздние часы",
       hideLateHours: "Скрыть поздние часы",
-      timeRangeBtn: "Диапазон часов",
+      timeRangeBtn: "Рабочие часы",
       timeRangeTitle: "Время слева будет показываться:",
       timezone: "Часовой пояс",
       start: "С",
@@ -881,6 +896,7 @@ export default function SlotCreationWizard({
       description: "Описание",
       location: "Местоположение",
       ready: "Готово",
+      next: "Дальше",
       clearAll: "Удалить все слоты",
       confirmClearRemainingTitle: "Удалить оставшиеся слоты на неделю?",
       confirmClearAllTitle: "Удалить все слоты на неделю?",
@@ -899,12 +915,12 @@ export default function SlotCreationWizard({
     },
     kk: {
       wizTitleStep1: "Слоттарды жасау және жою",
-      wizTitleStep2: "Параметрлерді баптау",
+      wizTitleStep2: "Слоттарды баптау",
       step1: "Слоттар",
       step2: "Параметрлер",
       showLateHours: "Кешкі сағаттарды көрсету",
       hideLateHours: "Кешкі сағаттарды жасыру",
-      timeRangeBtn: "Сағат аралығы",
+      timeRangeBtn: "Жұмыс уақыты",
       timeRangeTitle: "Сол жақтағы уақыт көрсетіледі:",
       timezone: "Уақыт белдеуі",
       start: "Басталуы",
@@ -935,6 +951,7 @@ export default function SlotCreationWizard({
       description: "Сипаттамасы",
       location: "Орналасу жері",
       ready: "Дайын",
+      next: "Келесі",
       clearAll: "Барлық слоттарды жою",
       confirmClearRemainingTitle: "Осы аптадағы қалған слоттарды жою керек пе?",
       confirmClearAllTitle: "Осы аптадағы барлық слоттарды жою керек пе?",
@@ -957,7 +974,7 @@ export default function SlotCreationWizard({
       step2: "Settings",
       showLateHours: "Show late hours",
       hideLateHours: "Hide late hours",
-      timeRangeBtn: "Hour range",
+      timeRangeBtn: "Working hours",
       timeRangeTitle: "Hours shown on the left:",
       timezone: "Time zone",
       start: "From",
@@ -987,6 +1004,7 @@ export default function SlotCreationWizard({
       description: "Description",
       location: "Location",
       ready: "Done",
+      next: "Next",
       clearAll: "Delete all slots",
       confirmClearRemainingTitle: "Delete the remaining slots for this week?",
       confirmClearAllTitle: "Delete all slots for this week?",
@@ -1242,6 +1260,42 @@ export default function SlotCreationWizard({
     };
   }, [step, currentDayEditableIntervals.length]);
 
+  // Fit the grid to the screen while the late hours are closed; opening them allows scrolling.
+  useLayoutEffect(() => {
+    if (!scrollEl || showLateHours) return;
+    const measure = () => {
+      const shown = (selector: string) =>
+        [...scrollEl.querySelectorAll<HTMLElement>(selector)].find((el) => el.offsetParent !== null);
+      const rows = shown("[data-fit-rows]");
+      const end = shown("[data-fit-end]");
+      if (!rows || !end) return;
+      const box = scrollEl.getBoundingClientRect();
+      // The window opens with a zoom animation: bring the measures back to full size.
+      const scale = box.width / scrollEl.offsetWidth || 1;
+      const rowsBox = rows.getBoundingClientRect();
+      const above = (rowsBox.top - box.top) / scale + scrollEl.scrollTop;
+      const below = (end.getBoundingClientRect().bottom - rowsBox.bottom) / scale;
+      const phone = end.dataset.fitEnd === "phone";
+      const tail = phone ? 13 + mobileBottomBarHeight + 8 : 24;
+      const [sh] = savedHours.start.split(":").map(Number);
+      const [eh, em] = savedHours.end.split(":").map(Number);
+      const length = ((eh + (em > 0 ? 1 : 0) - sh + 24) % 24) || 24;
+      const next = fitGrid(scrollEl.clientHeight - above - below - tail, length, phone ? 20 : 16);
+      setFit((prev) =>
+        prev.rowHeight === next.rowHeight && prev.hours === next.hours && prev.viewHeight === scrollEl.clientHeight
+          ? prev
+          : { ...next, viewHeight: scrollEl.clientHeight },
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(scrollEl);
+    return () => observer.disconnect();
+    // Not on showLateHours: closing them is animated, and the size measured before still holds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollEl, step, savedHours, mobileBottomBarHeight]);
+
   // All slot keys in Step 2: `${dateStr}_${start}_${end}`
   const allSlotKeys = useMemo(() => {
     const keys: string[] = [];
@@ -1260,7 +1314,7 @@ export default function SlotCreationWizard({
 
   // Default initial settings for when a slot is first clicked
   const createDefaultSlotSettings = (
-    initialProductIdOrExisting?: string | { product_id?: string; lesson_link?: string | null; date?: string; start_time?: string },
+    initialProductIdOrExisting?: string | Partial<NonNullable<SlotCreationWizardProps["existingSlots"]>[number]>,
   ): SlotSettings => {
     const existing = typeof initialProductIdOrExisting === "object" ? initialProductIdOrExisting : undefined;
     const pId = existing ? existing.product_id : (initialProductIdOrExisting as string | undefined);
@@ -1271,15 +1325,17 @@ export default function SlotCreationWizard({
       ? (existingSlots || []).filter((es) => es.date === existing.date && es.start_time.slice(0, 5) === existing.start_time!.slice(0, 5))
       : [];
     const productIds = [...new Set([mainProductId, ...sameTime.map((es) => es.product_id || "")].filter(Boolean))];
+    const maxParticipants = existing?.max_participants || 1;
     return {
       slotDuration: 60,
-      maxParticipants: 1,
+      maxParticipants,
+      customParticipants: PARTICIPANT_PRESETS.includes(maxParticipants) ? "" : String(maxParticipants),
       productId: mainProductId,
       productIds,
-      title: "",
-      description: "",
-      imageUrl: "",
-      location: "",
+      title: existing?.title || "",
+      description: existing?.description || "",
+      imageUrl: existing?.image_url || "",
+      location: existing?.location || "",
       repeatWeekly: false,
       repeatPeriod: "1week",
       repeatUntil: null,
@@ -1292,11 +1348,11 @@ export default function SlotCreationWizard({
     // Re-entering the current step would reset the slot selection
     if (newStep === step) return;
     if (newStep === 2) {
-      if (editableDaysOnDesktop.length === 0) return;
+      // Reachable with no slots too: saving, also of removed slots, is only on step 2.
       setRepeatDays(editableDaysOnDesktop);
 
+      const savedCells = getInitialCellsForDates(weekDates);
       const newKeys: string[] = [];
-      const allKeys: string[] = [];
       editableDaysOnDesktop.forEach((dayIdx) => {
         const date = weekDates[dayIdx];
         if (!date) return;
@@ -1305,8 +1361,9 @@ export default function SlotCreationWizard({
         intervals.forEach((interval) => {
           if (isIntervalUnderGrid(dayIdx, interval)) return;
           const key = `${dateStr}_${interval.start}_${interval.end}`;
-          allKeys.push(key);
-          if (!existingSlotKeysSet.has(`${dayIdx}_${interval.start}_${interval.end}`)) {
+          // New means some of its time has no slot yet: slots that merely stand side by side are
+          // one block too, and must not be edited along with the new ones.
+          if (getCellsForInterval(dayIdx, interval.start, interval.end).some((cell) => !savedCells.has(cell))) {
             newKeys.push(key);
           }
         });
@@ -1601,6 +1658,7 @@ export default function SlotCreationWizard({
     value: SlotSettings[K]
   ) => {
     if (selectedSlotKeys.size === 0) return;
+    const column = SETTING_COLUMNS[field];
     setSlotSettingsMap((prev) => {
       const copy = { ...prev };
       selectedSlotKeys.forEach((key) => {
@@ -1608,6 +1666,7 @@ export default function SlotCreationWizard({
         copy[key] = {
           ...current,
           [field]: value,
+          ...(column && { changed: [...new Set([...(current.changed ?? []), column])] }),
         };
       });
       return copy;
@@ -1803,6 +1862,7 @@ export default function SlotCreationWizard({
         repeatPeriod?: "1week" | "2weeks" | "1month" | "custom" | null;
         repeatUntil?: string | null;
         lessonLink?: string;
+        changed?: SlotSettingField[];
       }[]
     > = {};
 
@@ -1832,6 +1892,7 @@ export default function SlotCreationWizard({
           repeatPeriod: settings.repeatWeekly ? settings.repeatPeriod || "1week" : null,
           repeatUntil: settings.repeatWeekly && settings.repeatPeriod === "custom" ? settings.repeatUntil || null : null,
           lessonLink: settings.customConferenceLink?.trim() || undefined,
+          changed: settings.changed,
         };
       });
     });
@@ -2073,13 +2134,14 @@ export default function SlotCreationWizard({
             return (
               <button
                 key={m}
+                style={{ height: rowHeight }}
                 type="button"
                 data-cell-id={cellId}
                 onTouchStart={(e) => handleTouchStart(cellId, e)}
                 onMouseDown={(e) => handleCellMouseDown(cellId, e)}
                 onMouseEnter={() => handleCellMouseEnter(cellId)}
                 className={cn(
-                  "h-6 w-full transition-colors select-none",
+                  "w-full transition-colors select-none",
                   m === 0 ? "border-t border-foreground/35" : "border-t border-foreground/20",
                   isPast
                     ? "bg-muted/60 [background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(0,0,0,0.12)_5px,rgba(0,0,0,0.12)_10px)] dark:[background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(255,255,255,0.12)_5px,rgba(255,255,255,0.12)_10px)] cursor-not-allowed opacity-80"
@@ -2132,12 +2194,13 @@ export default function SlotCreationWizard({
               return (
                 <button
                   key={m}
+                  style={{ height: rowHeight }}
                   type="button"
                   onMouseDown={(e) => handleCellMouseDown(cellId, e)}
                   onMouseEnter={() => handleCellMouseEnter(cellId)}
                   onTouchStart={() => toggleCell(cellId)}
                   className={cn(
-                    "h-5 sm:h-6 w-full transition-colors select-none",
+                    "w-full transition-colors select-none",
                     m === 0 ? "border-t border-foreground/35" : "border-t border-foreground/20",
                     isPast
                       ? "bg-muted/60 [background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(0,0,0,0.12)_5px,rgba(0,0,0,0.12)_10px)] dark:[background-image:repeating-linear-gradient(45deg,transparent,transparent_5px,rgba(255,255,255,0.12)_5px,rgba(255,255,255,0.12)_10px)] cursor-not-allowed opacity-80"
@@ -2271,7 +2334,7 @@ export default function SlotCreationWizard({
       if (diffHours < 0) diffHours += 24;
       return diffHours * 60 + m;
     };
-    const pixelsPerMinute = 48 / 60;
+    const pixelsPerMinute = (rowHeight * 2) / 60;
 
     return intervals.map((interval) => {
       const date = weekDates[dayIdx];
@@ -2284,7 +2347,7 @@ export default function SlotCreationWizard({
       if (endM <= startM) endM += 24 * 60;
       const durationM = Math.max(30, endM - startM);
       const topPx = startM * pixelsPerMinute;
-      const heightPx = Math.max(24, durationM * pixelsPerMinute);
+      const heightPx = durationM * pixelsPerMinute;
       const lessonDuration = slotSettingsMap[key]?.slotDuration ?? 60;
       const lessons = lessonDuration > 0 ? splitIntoLessons(0, durationM, lessonDuration) : [];
 
@@ -2360,7 +2423,6 @@ export default function SlotCreationWizard({
               onClick={() => handleStepChange(n)}
               onMouseEnter={() => setHoveredStep(n)}
               onMouseLeave={() => setHoveredStep(null)}
-              disabled={n === 2 && editableDaysOnDesktop.length === 0}
               aria-label={stepLabel(n)}
               className={cn(
                 "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
@@ -2385,7 +2447,7 @@ export default function SlotCreationWizard({
     );
   };
 
-  const lateMaxHeight = lateHoursArr.length * 2 * 24 + 32;
+  const lateMaxHeight = lateHoursArr.length * 2 * rowHeight + 32;
 
 
   return (
@@ -2413,21 +2475,27 @@ export default function SlotCreationWizard({
             {renderStepSwitcher()}
           </div>
 
-          {/* Right: "Готово" button pinned strictly to the far right corner */}
+          {/* Right: "Дальше" on step 1, "Готово" on step 2; pinned strictly to the far right corner */}
           <div className="flex items-center justify-end">
             <Button
               size="sm"
               className="h-8 sm:h-9 px-4 sm:px-5 text-xs sm:text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
-              onClick={handleReady}
-              disabled={isPending}
+              onClick={step === 1 ? () => handleStepChange(2) : handleReady}
+              disabled={step === 2 && isPending}
             >
-              {isPending ? "..." : t.ready}
+              {step === 1 ? t.next : t.ready}
             </Button>
           </div>
         </header>
 
         {/* Scrollable Area */}
-        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto overflow-x-auto sm:pb-8">
+        <div
+          ref={(el) => {
+            scrollContainerRef.current = el;
+            setScrollEl(el);
+          }}
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-auto"
+        >
           {/* STEP 1: Time Selection */}
           {step === 1 && (
             <>
@@ -2508,7 +2576,7 @@ export default function SlotCreationWizard({
 
                   {/* Standard working hours */}
                   <div>
-                    {baseHours.map((h) => renderMobileHourRow(h, false))}
+                    <div data-fit-rows>{baseHours.map((h) => renderMobileHourRow(h, false))}</div>
 
                     {/* Stationary boundary label (e.g. 21:00) */}
                     <div className="relative grid grid-cols-[64px_1fr] select-none pointer-events-none">
@@ -2559,11 +2627,12 @@ export default function SlotCreationWizard({
                   {/* Left: Time range */}
                   <div className="flex justify-start">
                     <Popover
+                      modal
                       open={isMobileRangeOpen}
                       onOpenChange={(nextOpen) => {
                         setIsMobileRangeOpen(nextOpen);
                         if (nextOpen) {
-                          setTempWorkingHours(workingHours);
+                          setTempWorkingHours(savedHours);
                         }
                       }}
                     >
@@ -2572,20 +2641,15 @@ export default function SlotCreationWizard({
                           variant="outline"
                           size="sm"
                           className={cn(
-                            "h-8 px-2.5 rounded-lg border-border text-foreground bg-card shadow-2xs cursor-pointer flex items-center gap-1.5 text-xs font-medium transition-colors group",
+                            "h-8 max-w-full px-2.5 rounded-lg border-border text-muted-foreground bg-card shadow-2xs cursor-pointer flex items-center gap-1.5 text-xs font-medium transition-colors group",
                             isMobileRangeOpen
                               ? "bg-primary text-white border-primary hover:bg-primary hover:text-white hover:border-primary"
-                              : "hover:bg-primary/10 hover:text-primary hover:border-primary/40"
+                              : "hover:bg-muted hover:text-foreground"
                           )}
                           title={t.timeRangeBtn}
                         >
-                          <Clock
-                            className={cn(
-                              "w-3.5 h-3.5 text-foreground transition-colors group-hover:text-primary",
-                              isMobileRangeOpen && "text-white group-hover:text-white"
-                            )}
-                          />
-                          <span>{tr("Диапазон", "Ауқым", "Range")}</span>
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{t.timeRangeBtn}</span>
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent
@@ -2615,15 +2679,15 @@ export default function SlotCreationWizard({
                       variant="outline"
                       size="sm"
                       onClick={handleToggleLateHours}
-                      className="text-xs font-medium text-foreground hover:bg-primary/15 hover:text-primary hover:border-primary/40 active:bg-primary/20 gap-1 rounded-lg px-3 h-8 border border-border bg-card transition-colors group cursor-pointer"
+                      className="text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground gap-1 rounded-lg px-3 h-8 border border-border bg-card transition-colors group cursor-pointer"
                     >
                       <ChevronDown
                         className={cn(
-                          "w-3.5 h-3.5 text-muted-foreground group-hover:text-primary group-active:text-primary transition-transform duration-300",
+                          "w-3.5 h-3.5 transition-transform duration-300",
                           showLateHours && "rotate-180"
                         )}
                       />
-                      <span className="group-hover:text-primary group-active:text-primary transition-colors">
+                      <span>
                         {showLateHours
                           ? tr("Скрыть", "Жасыру", "Hide")
                           : tr("Показать", "Көрсету", "Show")}
@@ -2743,7 +2807,7 @@ export default function SlotCreationWizard({
 
                   {/* Hours rows */}
                   <div className="bg-card">
-                    {baseHours.map((h) => renderHourRow(h, false))}
+                    <div data-fit-rows>{baseHours.map((h) => renderHourRow(h, false))}</div>
 
                     {/* Stationary boundary label (e.g. 21:00) */}
                     <div className="relative grid grid-cols-[64px_repeat(7,1fr)] select-none pointer-events-none">
@@ -2793,15 +2857,16 @@ export default function SlotCreationWizard({
                 </div>
 
                 {/* Bottom toolbar under grid */}
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 mt-3 mb-2 px-1">
+                <div data-fit-end="wide" className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 mt-3 mb-2 px-1">
                   {/* Left: Time range */}
                   <div className="flex justify-start">
                     <Popover
+                      modal
                       open={isRangeOpen}
                       onOpenChange={(nextOpen) => {
                         setIsRangeOpen(nextOpen);
                         if (nextOpen) {
-                          setTempWorkingHours(workingHours);
+                          setTempWorkingHours(savedHours);
                         }
                       }}
                     >
@@ -2810,18 +2875,13 @@ export default function SlotCreationWizard({
                           variant="outline"
                           size="sm"
                           className={cn(
-                            "text-xs h-8 gap-1.5 rounded-md px-3 font-medium border-border text-foreground bg-card shadow-sm transition-colors group cursor-pointer",
+                            "text-xs h-8 gap-1.5 rounded-md px-3 font-medium border-border text-muted-foreground bg-card shadow-sm transition-colors group cursor-pointer",
                             isRangeOpen
                               ? "bg-primary text-primary-foreground border-primary hover:bg-primary hover:text-primary-foreground hover:border-primary"
-                              : "hover:bg-primary/10 hover:text-primary hover:border-primary/40"
+                              : "hover:bg-muted hover:text-foreground"
                           )}
                         >
-                          <Clock
-                            className={cn(
-                              "w-3.5 h-3.5 text-muted-foreground transition-colors group-hover:text-primary",
-                              isRangeOpen && "text-primary-foreground group-hover:text-primary-foreground"
-                            )}
-                          />
+                          <Clock className="w-3.5 h-3.5" />
                           <span>{t.timeRangeBtn}</span>
                         </Button>
                       </PopoverTrigger>
@@ -2851,7 +2911,7 @@ export default function SlotCreationWizard({
                       variant="outline"
                       size="sm"
                       onClick={handleToggleLateHours}
-                      className="text-xs text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/40 gap-1.5 rounded-full px-4 py-1.5 border-dashed transition-all"
+                      className="text-xs text-muted-foreground hover:bg-muted hover:text-foreground gap-1.5 rounded-full px-4 py-1.5 border-dashed transition-all"
                     >
                       <ChevronDown
                         className={cn(
@@ -2916,7 +2976,7 @@ export default function SlotCreationWizard({
 
               {/* Right: Summary panel — "Расписание:" */}
               <div className="w-80 sm:w-96 md:w-[410px] flex-none">
-                <div className="sticky top-4 space-y-3.5">
+                <div className="app-scroll sticky top-4 space-y-3.5 overflow-y-auto px-1.5" style={{ maxHeight: fit.viewHeight ? fit.viewHeight - 32 : undefined }}>
                   <div className="flex items-center justify-between">
                     <p className="text-base sm:text-[17px] font-medium text-foreground">
                       {editableDaysOnDesktop.length === 0 ? tl("slotPickTimeTitle") : t.repeatSummary}
@@ -3005,7 +3065,7 @@ export default function SlotCreationWizard({
                         <span
                           key={label + i}
                           className="absolute right-2 -translate-y-1/2 text-xs font-mono font-medium text-foreground/80"
-                          style={{ top: `${i * 48}px` }}
+                          style={{ top: `${i * rowHeight * 2}px` }}
                         >
                           {label}
                         </span>
@@ -3014,12 +3074,13 @@ export default function SlotCreationWizard({
                     <div
                       onClick={clearStep2SelectionOnClick}
                       className="relative border-t border-foreground/35"
-                      style={{ height: `${displayHours.length * 48}px` }}
+                      data-fit-rows
+                      style={{ height: `${displayHours.length * rowHeight * 2}px` }}
                     >
                       <div className="absolute inset-0 pointer-events-none flex flex-col">
                         {displayHours.map((_, i) => (
-                          <div key={i} className="relative border-b border-foreground/35" style={{ height: "48px" }}>
-                            <div className="absolute left-0 right-0 top-6 border-t border-foreground/20" />
+                          <div key={i} className="relative border-b border-foreground/35" style={{ height: rowHeight * 2 }}>
+                            <div className="absolute left-0 right-0 border-t border-foreground/20" style={{ top: rowHeight }} />
                           </div>
                         ))}
                       </div>
@@ -3069,7 +3130,7 @@ export default function SlotCreationWizard({
                           variant="outline"
                           size="sm"
                           onClick={handleToggleLateHours}
-                          className="text-xs font-medium text-foreground hover:bg-primary/10 hover:text-primary hover:border-primary/40 gap-1 rounded-lg px-3 h-8 border border-border bg-card transition-colors cursor-pointer"
+                          className="text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground gap-1 rounded-lg px-3 h-8 border border-border bg-card transition-colors cursor-pointer"
                         >
                           <ChevronDown
                             className={cn("w-3.5 h-3.5 transition-transform duration-300", showLateHours && "rotate-180")}
@@ -3171,7 +3232,7 @@ export default function SlotCreationWizard({
                         <span
                           key={label + i}
                           className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-xs sm:text-[13px] font-mono font-medium text-foreground/80"
-                          style={{ top: `${i * 48}px` }}
+                          style={{ top: `${i * rowHeight * 2}px` }}
                         >
                           {label}
                         </span>
@@ -3180,13 +3241,14 @@ export default function SlotCreationWizard({
                     <div
                       onClick={clearStep2SelectionOnClick}
                       className="relative bg-card border-t border-foreground/35"
-                      style={{ height: `${displayHours.length * 48}px` }}
+                      data-fit-rows
+                      style={{ height: `${displayHours.length * rowHeight * 2}px` }}
                     >
                       {/* Background horizontal hour lines */}
                       <div className="absolute inset-0 pointer-events-none flex flex-col">
                         {displayHours.map((_, i) => (
-                          <div key={i} className="relative border-b border-foreground/35" style={{ height: "48px" }}>
-                            <div className="absolute left-0 right-0 top-6 border-t border-foreground/20" />
+                          <div key={i} className="relative border-b border-foreground/35" style={{ height: rowHeight * 2 }}>
+                            <div className="absolute left-0 right-0 border-t border-foreground/20" style={{ top: rowHeight }} />
                           </div>
                         ))}
                       </div>
@@ -3217,6 +3279,7 @@ export default function SlotCreationWizard({
 
                 {/* Toolbar under schedule: Select All (left) / late-hours toggle (center) / Unselect All (right) */}
                 <div
+                  data-fit-end="wide"
                   onClick={(e) => e.stopPropagation()}
                   className="flex items-center justify-between gap-2 mt-3 mb-2 px-1"
                 >
@@ -3257,7 +3320,7 @@ export default function SlotCreationWizard({
                             variant="outline"
                             size="sm"
                             onClick={handleToggleLateHours}
-                            className="text-xs text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/40 gap-1.5 rounded-full px-4 py-1.5 border-dashed transition-all"
+                            className="text-xs text-muted-foreground hover:bg-muted hover:text-foreground gap-1.5 rounded-full px-4 py-1.5 border-dashed transition-all"
                           >
                             <ChevronDown
                               className={cn(
@@ -3307,7 +3370,7 @@ export default function SlotCreationWizard({
                 onClick={(e) => e.stopPropagation()}
                 className="w-80 sm:w-96 md:w-[410px] flex-none"
               >
-                <div className="sticky top-4 space-y-3.5">
+                <div className="app-scroll sticky top-4 space-y-3.5 overflow-y-auto px-1.5" style={{ maxHeight: fit.viewHeight ? fit.viewHeight - 32 : undefined }}>
                   <p className="text-base sm:text-[17px] font-medium text-foreground">{t.step2}</p>
                   {/* Settings Card for selected slot groups: Product, Duration, Participants, Conference, Details, Repetition */}
                   <div
@@ -3707,6 +3770,7 @@ export default function SlotCreationWizard({
           {step === 1 && (
             <div className="bg-card border border-border/80 rounded-xl p-3 px-4 shadow-2xs">
               <button
+                data-fit-end="phone"
                 type="button"
                 onClick={() => setIsMobileTimesExpanded((v) => !v)}
                 className="w-full flex items-center justify-between gap-2 cursor-pointer"
@@ -3741,6 +3805,7 @@ export default function SlotCreationWizard({
           {step === 2 && (
             <div className="bg-card border border-border/80 rounded-xl p-3 px-4 shadow-2xs">
               <button
+                data-fit-end="phone"
                 type="button"
                 onClick={() => setIsMobileParamsExpanded((v) => !v)}
                 className="w-full flex items-center justify-between gap-2 cursor-pointer"

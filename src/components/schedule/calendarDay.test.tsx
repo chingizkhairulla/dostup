@@ -4,33 +4,35 @@ import { calendarDayClass, calendarDayNumberClass } from "./calendarDay";
 import DayDots from "./DayDots";
 import { lessonDot } from "./lessonTone";
 
-// Customer report: picking another day left today lit up as well, so two days looked chosen.
+// The date sits in a circle: light orange for the chosen day, gray for today.
 describe("a day in the schedule calendar", () => {
   const tokens = (classes: string) => classes.split(/\s+/);
 
-  it("is lit only when it is the chosen day", () => {
-    expect(tokens(calendarDayClass({ selected: true, today: false }))).toEqual(
-      expect.arrayContaining(["bg-primary/15", "border-primary/40"]),
-    );
+  it("circles the chosen day in light orange, today included", () => {
+    for (const today of [false, true]) {
+      expect(tokens(calendarDayNumberClass({ selected: true, today }))).toEqual(expect.arrayContaining(["rounded-full", "bg-primary/20"]));
+    }
   });
 
-  it("does not light up just for being today; only its number is orange", () => {
-    const classes = calendarDayClass({ selected: false, today: true });
-    expect(classes).not.toMatch(/bg-primary|border-primary/);
-    expect(calendarDayClass({ selected: false, today: true })).toBe(calendarDayClass({ selected: false, today: false }));
-    expect(tokens(calendarDayNumberClass({ selected: false, today: true }))).toContain("text-primary");
-    expect(tokens(calendarDayNumberClass({ selected: false, today: false }))).not.toContain("text-primary");
+  it("circles today in gray, so it does not look chosen", () => {
+    const classes = calendarDayNumberClass({ selected: false, today: true });
+    expect(tokens(classes)).toContain("bg-muted-foreground/15");
+    expect(classes).not.toMatch(/primary/);
+    expect(calendarDayNumberClass({ selected: false, today: false })).not.toMatch(/bg-/);
   });
 
   it("dims days outside the month", () => {
-    expect(calendarDayClass({ selected: false, today: false, outside: true })).toMatch(/text-muted-foreground/);
+    expect(calendarDayClass({ outside: true })).toMatch(/text-muted-foreground/);
   });
 });
 
-// Customer report: the gray dots were too dark, and the dots did not all look the same shape.
+// Light colours for lessons going on or ahead, gray for finished ones; all dots the same shape.
 describe("lesson dots under a day", () => {
-  it("draws gray dots light gray", () => {
-    expect(lessonDot.free).toMatch(/bg-muted-foreground\/(2|3)\d/);
+  it("is light red, orange or green, and light gray once the lesson is over", () => {
+    expect(lessonDot.free).toMatch(/bg-red-300/);
+    expect(lessonDot.partial).toMatch(/bg-orange-300/);
+    expect(lessonDot.full).toMatch(/bg-green-300/);
+    expect(lessonDot.past).toMatch(/bg-muted-foreground\/(2|3)\d/);
   });
 
   it("gives every dot the same size and round shape, whatever its colour", () => {

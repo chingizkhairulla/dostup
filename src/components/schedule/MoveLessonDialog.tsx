@@ -196,8 +196,12 @@ export default function MoveLessonDialog({
     neutral: "bg-muted/70",
   }[tone];
   const timeButton = cn(
-    "min-w-[5.5rem] rounded-lg border-2 bg-background bg-clip-padding px-3 py-1 text-center text-foreground transition-colors hover:bg-muted/60",
-    tone === "free" ? "border-green-600 dark:border-green-500" : tone === "busy" ? "border-red-500" : "border-transparent",
+    "min-w-[5.5rem] rounded-lg border-2 bg-muted bg-clip-padding px-3 py-1 text-center transition-colors hover:bg-background active:bg-background data-[state=open]:bg-background",
+    tone === "free"
+      ? "border-green-600 text-green-700 dark:border-green-500 dark:text-green-400"
+      : tone === "busy"
+        ? "border-red-500 text-red-600 dark:text-red-400"
+        : "border-transparent text-foreground",
   );
 
   const setStart = (time: string) => {
@@ -219,8 +223,7 @@ export default function MoveLessonDialog({
     return d === 60 ? `${sign}${t("moveHour").replace("{n}", "1")}` : `${sign}${t("moveMinutes").replace("{n}", String(d))}`;
   };
 
-  // A gray, disabled «Готово» until there is a free new time: the same time (step 0) or a day
-  // still loading. No «Загрузка»: the button stays where it is.
+  // No «Готово» while nothing is changed. Gray and disabled only while the new day is loading.
   const doneButton = "h-10 px-6 rounded-xl text-sm font-semibold transition-transform";
   const grayButton = cn(doneButton, "bg-muted text-muted-foreground");
 
@@ -334,11 +337,11 @@ export default function MoveLessonDialog({
               >
                 {t("moveRetry")}
               </button>
-            ) : (
+            ) : status === "pending" ? (
               <button type="button" disabled className={grayButton}>
                 {t("moveDone")}
               </button>
-            )}
+            ) : null}
           </div>
         </DialogContent>
       </Dialog>
@@ -414,7 +417,7 @@ function MoveSuggestionsDialog({
       <DialogContent
         hideCloseButton
         aria-describedby={undefined}
-        overlayClassName="bg-background/30 backdrop-blur-[3px]"
+        overlayClassName="bg-black/60"
         className="w-[calc(100%-2rem)] max-w-md rounded-2xl p-5 gap-4 shadow-xl"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >

@@ -201,7 +201,7 @@ const ScheduleTab = () => {
       available: !isMine && !conflicting && interval.start > now && slot.is_available === true && booked < capacity,
       isGroup: schedule.event_type === "group" || capacity > 1,
       title: allProducts ? productName : schedule.seller_name || t("author"),
-      tone: lessonTone(booked, capacity),
+      tone: past ? "past" as const : lessonTone(booked, capacity),
     }];
   });
   type Entry = (typeof entries)[number];

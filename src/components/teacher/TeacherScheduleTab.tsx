@@ -16,12 +16,15 @@ import LessonCard from "@/components/schedule/LessonCard";
 import MoveLessonDialog, { type MoveLessonTarget } from "@/components/schedule/MoveLessonDialog";
 import { cn } from "@/lib/utils";
 import { calendarDayClass, calendarDayNumberClass } from "@/components/schedule/calendarDay";
+import { lessonDot } from "@/components/schedule/lessonTone";
+import { useScheduleNow } from "@/hooks/useScheduleNow";
+import { slotInterval } from "../../../supabase/functions/_shared/lessonMove";
 import DayDots from "@/components/schedule/DayDots";
 import { isOverlayClick } from "@/components/schedule/outsideClick";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTimezone } from "@/contexts/TimezoneContext";
 import { convertUserTimeToSlotTime } from "@/lib/timezones";
-import { getLessonCycleMinutes, sendSlotsDroppingMissingColumns } from "@/lib/timeSlots";
+import { changedSlotSettings, getLessonCycleMinutes, sendSlotsDroppingMissingColumns } from "@/lib/timeSlots";
 import { studentCreds, invokeApi } from "@/lib/sessionApi";
 import { safeHref } from "@/lib/safeLink";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -107,12 +110,16 @@ interface Booking {
   user?: { name: string; phone?: string | null };
 }
 
+// Slots shown right after «Готово», before the server has given them an id.
+const UNSAVED = "unsaved-";
+
 const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps) => {
   const { t, language } = useLanguage();
   const tr = (ruText: string, kkText: string, enText: string) =>
     language === "kk" ? kkText : language === "en" ? enText : ruText;
   const dateLocale = { en: enUS, kk, ru }[language];
   const { timezone, convertSlotToUser, formatSlotTime } = useTimezone();
+  const scheduleNow = useScheduleNow();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
 
@@ -322,7 +329,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
   }, [timeSlots, timezone.offset, convertSlotToUser, schedules, selectedProductId]);
 
   // Fetch bookings for time slots
-  const slotIds = useMemo(() => timeSlots.map(s => s.id), [timeSlots]);
+  const slotIds = useMemo(() => timeSlots.map(s => s.id).filter((id) => !id.startsWith(UNSAVED)), [timeSlots]);
   const { data: bookings = [] } = useQuery({
     queryKey: ["teacher-bookings", slotIds],
     queryFn: async () => {
@@ -335,6 +342,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       return data.bookings ?? [];
     },
     enabled: slotIds.length > 0,
+    // Keep the names on the cards while the list for a changed set of slots loads.
+    placeholderData: (previous) => previous,
   });
 
   const invalidateSlotsAndBookings = () =>
@@ -953,11 +962,11 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
       const today = new Date();
       const currentWeekStart = startOfWeek(today, { weekStartsOn: 1 });
 
-      // 1. Delete removed slots if any
-      let deletedCount = 0;
-      if (params.deletedSlotIds && params.deletedSlotIds.length > 0) {
+      const deletedIds = new Set(params.deletedSlotIds ?? []);
+      const deleteRemovedSlots = async () => {
+        let deletedCount = 0;
         await Promise.all(
-          params.deletedSlotIds.map(async (slotId) => {
+          [...deletedIds].map(async (slotId) => {
             try {
               await invokeApi("manage-schedules", {
                 action: "delete_slot",
@@ -970,7 +979,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             }
           })
         );
-      }
+        return deletedCount;
+      };
 
       const startDate = params.startDate ? parseISO(params.startDate) : currentWeekStart;
       let maxEndDate = addDays(startDate, 6);
@@ -998,9 +1008,9 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         else if (params.repeatPeriod === "custom" && params.repeatUntil) maxEndDate = parseISO(params.repeatUntil);
       }
 
-      // Pre-fetch all existing slots across the target range to avoid duplicates
+      // The slots are already loaded; ask the server only for dates past the loaded range.
       let dbSlots: TimeSlot[] = timeSlots;
-      if (allScheduleIds.length > 0) {
+      if (format(startDate, "yyyy-MM-dd") < queryRange.from || format(maxEndDate, "yyyy-MM-dd") > queryRange.to) {
         try {
           const existingInDb = await invokeApi<{ slots: TimeSlot[] }>("manage-schedules", {
             action: "list_slots",
@@ -1019,6 +1029,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
 
       const todayStr = format(today, "yyyy-MM-dd");
       const slots: any[] = [];
+      dbSlots = dbSlots.filter((slot) => !deletedIds.has(slot.id));
+      // Settings edited on slots that already exist.
+      const updates = new Map<string, Partial<TimeSlot>>();
+      const existingInUserTime = dbSlots.map((slot) => {
+        const local = timezone.offset === 5 ? { date: slot.date, time: slot.start_time.slice(0, 5) } : convertSlotToUser(slot.date, slot.start_time);
+        return { ...slot, date: local.date, start_time: local.time };
+      });
       const timeZoneSafeSlotTime = (date: string, time: string) =>
         timezone.offset === 5 ? { date, time: time.slice(0, 5) } : convertUserTimeToSlotTime(date, time, timezone.offset, 5);
       let currentDate = new Date(startDate);
@@ -1062,6 +1079,11 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         }
 
         for (const interval of intervalsForDay) {
+          for (const slot of existingInUserTime) {
+            if (slot.date !== dateStr) continue;
+            const changes = changedSlotSettings(slot, interval, getBookingsForSlot(slot.id).length);
+            if (changes) updates.set(slot.id, changes);
+          }
           const targetProdId = (interval as any).productId || (params as any).productId || selectedProductId || products[0]?.id;
           // Ticked products each get their own slot; "already there" is then checked per product.
           const intervalProductIds = (interval as { productIds?: string[] }).productIds ?? [];
@@ -1110,7 +1132,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
             for (const targetScheduleId of targetScheduleIds) {
               const sameTime = (s: { date: string; start_time: string; schedule_id: string }) =>
                 s.date === dbTime.date && s.start_time.slice(0, 5) === dbTime.time && (!perProduct || s.schedule_id === targetScheduleId);
-              const exists = dbSlots.some(sameTime) || timeSlots.some(sameTime) || slots.some(sameTime);
+              const exists = dbSlots.some(sameTime) || slots.some(sameTime);
               if (exists) continue;
               const dbStart = timezone.offset === 5 ? { date: dateStr, time: slotStart.slice(0, 5) } : convertUserTimeToSlotTime(dateStr, slotStart, timezone.offset, 5);
               const dbEnd = timezone.offset === 5 ? { date: dateStr, time: slotEnd.slice(0, 5) } : convertUserTimeToSlotTime(dateStr, slotEnd, timezone.offset, 5);
@@ -1137,6 +1159,18 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         currentDate = addDays(currentDate, 1);
       }
 
+      // Show the result at once; the server is asked after that.
+      await queryClient.cancelQueries({ queryKey: ["teacher-slots"] });
+      queryClient.setQueriesData<TimeSlot[]>({ queryKey: ["teacher-slots"] }, (old) => old && [
+        ...old.filter((slot) => !deletedIds.has(slot.id)).map((slot) => ({ ...slot, ...updates.get(slot.id) })),
+        ...slots.map((slot, i) => ({ ...slot, id: `${UNSAVED}${i}` })),
+      ]);
+
+      // Removed slots go first: a new one may take the same time.
+      const deletedCount = await deleteRemovedSlots();
+      await Promise.all([...updates].map(([slotId, changes]) =>
+        invokeApi("manage-schedules", { action: "update_slot", ...studentCreds(), slotId, updates: changes })));
+
       if (slots.length > 0) {
         const slotsBySchedule = new Map<string, any[]>();
         for (const slot of slots) {
@@ -1158,12 +1192,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           );
         }
       }
-      return { createdCount: slots.length, deletedCount };
+      return { createdCount: slots.length, deletedCount, updatedCount: updates.size };
     },
-    onSuccess: async ({ createdCount, deletedCount }: { createdCount: number; deletedCount: number }) => {
+    // The window closes at once: everything it needs is already loaded.
+    onMutate: () => setIsWizardOpen(false),
+    onSuccess: ({ createdCount, deletedCount, updatedCount }: { createdCount: number; deletedCount: number; updatedCount: number }) => {
       invalidateSlotsAndBookings();
       queryClient.invalidateQueries({ queryKey: ["teacher-schedules"] });
-      await queryClient.refetchQueries({ queryKey: ["teacher-slots"] });
       const getCreatedPhrase = (c: number) => {
         if (language === "kk") return `${c} слот жасалды`;
         if (language === "en") return `${c} slot${c === 1 ? "" : "s"} created`;
@@ -1198,6 +1233,8 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         const delPhrase = getDeletedPhrase(deletedCount);
         const capitalized = delPhrase.charAt(0).toUpperCase() + delPhrase.slice(1);
         toast.success(`${capitalized}!`);
+      } else if (updatedCount > 0) {
+        toast.success(tr("Параметры слотов изменены", "Слот параметрлері өзгертілді", "Slot settings changed"));
       } else {
         toast.info(tr("Новых слотов не добавлено", "Жаңа слоттар қосылмады", "No new slots added"));
       }
@@ -1258,6 +1295,12 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
     return "partial";
   };
 
+  const getDotClass = (slotId: string) => {
+    const raw = timeSlots.find((s) => s.id === slotId);
+    const past = !!raw && slotInterval(raw.date, raw.start_time, raw.end_time).end <= scheduleNow;
+    return lessonDot[past ? "past" : getSlotStatus(slotId)];
+  };
+
   const selectedDateSlots = useMemo(() => {
     if (!selectedDate) return [];
     return getSlotsForDay(selectedDate).sort((a, b) => a.start_time.localeCompare(b.start_time));
@@ -1312,13 +1355,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
           const schedule = getScheduleForSlot(slot.id);
           const maxParticipants = slot.max_participants ?? (schedule?.event_type === "group" ? (schedule.max_participants ?? 1) : 1);
           const raw = timeSlots.find((s) => s.id === slot.id);
-          const productTitle = products.find((p) => p.id === schedule?.product_id)?.title;
 
           return (
             <LessonCard
               key={slot.id}
+              saving={slot.id.startsWith(UNSAVED)}
               timeLabel={`${slot.start_time.slice(0, 5)} – ${slot.end_time.slice(0, 5)}`}
-              title={[productTitle, slot.title].filter(Boolean).join(" · ")}
+              title={slot.title}
               isGroup={maxParticipants > 1}
               capacity={maxParticipants}
               students={slotBookings.map((b) => ({ id: b.id, name: b.user?.name || "—" }))}
@@ -1728,22 +1771,13 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     }}
                     className={cn(
                       "p-2 sm:p-2.5 rounded-xl text-center transition-all relative border flex flex-col justify-start gap-1 items-center min-h-[56px] sm:min-h-[68px]",
-                      calendarDayClass({ selected: !!isSelected, today: isTodayDate }),
+                      calendarDayClass({}),
                     )}
                   >
                     <span className={cn("text-sm sm:text-base font-semibold", calendarDayNumberClass({ selected: !!isSelected, today: isTodayDate }))}>
                       {format(day, "d")}
                     </span>
-                    {/* The teacher keeps their own colours: red for an empty lesson. */}
-                    <DayDots
-                      dots={daySlots.map((slot) => {
-                        const slotStatus = getSlotStatus(slot.id);
-                        return {
-                          id: slot.id,
-                          className: slotStatus === "full" ? "bg-green-500" : slotStatus === "partial" ? "bg-orange-500" : "bg-red-500",
-                        };
-                      })}
-                    />
+                    <DayDots dots={daySlots.map((slot) => ({ id: slot.id, className: getDotClass(slot.id) }))} />
                   </button>
                 );
               })}
@@ -1862,7 +1896,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     }}
                     className={cn(
                       "min-h-[56px] sm:min-h-[68px] p-1.5 rounded-xl flex flex-col justify-start gap-1 items-center transition-all relative border text-center",
-                      calendarDayClass({ selected: !!isSelected, today: isTodayDate, outside: !inMonth }),
+                      calendarDayClass({ outside: !inMonth }),
                     )}
                   >
                     <span className={cn("text-sm sm:text-base font-semibold", calendarDayNumberClass({ selected: !!isSelected, today: isTodayDate, outside: !inMonth }))}>
@@ -1870,16 +1904,7 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
                     </span>
                     
                     {/* Indicators */}
-                    {/* The teacher keeps their own colours: red for an empty lesson. */}
-                    <DayDots
-                      dots={daySlots.map((slot) => {
-                        const slotStatus = getSlotStatus(slot.id);
-                        return {
-                          id: slot.id,
-                          className: slotStatus === "full" ? "bg-green-500" : slotStatus === "partial" ? "bg-orange-500" : "bg-red-500",
-                        };
-                      })}
-                    />
+                    <DayDots dots={daySlots.map((slot) => ({ id: slot.id, className: getDotClass(slot.id) }))} />
                   </button>
                 );
               })}
@@ -2529,8 +2554,6 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         onClose={() => setCancelingBooking(null)}
         onConfirm={handleCancelBookingWithReason}
         isPending={teacherCancelBooking.isPending}
-        title={tr("Отменить запись?", "Жазбаны бас тарту керек пе?", "Cancel booking?")}
-        description={tr(`Вы отменяете запись ученика "${cancelingBooking?.user?.name || "—"}". Укажите причину.`, `"${cancelingBooking?.user?.name || "—"}" оқушысының жазбасын бас тартасыз. Себебін көрсетіңіз.`, `You are canceling the booking of "${cancelingBooking?.user?.name || "—"}". Please give a reason.`)}
       />
 
       {/* Delete Time Slot Confirmation */}
@@ -2565,7 +2588,6 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
         }}
         isPending={deleteSlotWithBookings.isPending}
         title={tr("Отменить записи и удалить слот?", "Жазбаларды жойып, слотты өшіру керек пе?", "Cancel bookings and delete slot?")}
-        description={tr(`Слот ${deletingSlotWithBookings?.start_time.slice(0, 5)} - ${deletingSlotWithBookings?.end_time.slice(0, 5)} будет удалён вместе со всеми записями. Укажите причину отмены.`, `${deletingSlotWithBookings?.start_time.slice(0, 5)} - ${deletingSlotWithBookings?.end_time.slice(0, 5)} слоты барлық жазбалармен бірге жойылады. Бас тарту себебін көрсетіңіз.`, `The slot ${deletingSlotWithBookings?.start_time.slice(0, 5)} - ${deletingSlotWithBookings?.end_time.slice(0, 5)} will be deleted with all its bookings. Please give a reason.`)}
       />
 
       {/* Expand Slot Confirmation */}
