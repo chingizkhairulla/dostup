@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -16,6 +16,19 @@ interface Props {
   label?: string;
   /** The content fills the window and scrolls itself (a chat with its own input). */
   fill?: boolean;
+}
+
+function readMobileViewportStyle(): CSSProperties | undefined {
+  if (typeof window === "undefined" || window.innerWidth >= 640) return undefined;
+  const vv = window.visualViewport;
+  if (!vv) return undefined;
+  return {
+    position: "fixed",
+    top: vv.offsetTop,
+    left: 0,
+    right: 0,
+    height: vv.height,
+  };
 }
 
 /**
@@ -80,24 +93,15 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
 
   // On phones the on-screen keyboard shrinks the visible area (an installed iOS app scrolls the
   // whole page up instead). Pin the window to what is actually visible so the header stays put
-  // and the chat input sits right above the keyboard.
-  const [viewportStyle, setViewportStyle] = useState<CSSProperties | undefined>(undefined);
-  useEffect(() => {
+  // and the chat input sits right above the keyboard. Compute lazily and sync in useLayoutEffect
+  // so even the very first open paints with the final fixed geometry (no layout flip / nav flash).
+  const [viewportStyle, setViewportStyle] = useState<CSSProperties | undefined>(readMobileViewportStyle);
+  useLayoutEffect(() => {
     if (!open || typeof window === "undefined") return;
     const vv = window.visualViewport;
     if (!vv) return;
     const update = () => {
-      if (window.innerWidth >= 640) {
-        setViewportStyle(undefined);
-        return;
-      }
-      setViewportStyle({
-        position: "fixed",
-        top: vv.offsetTop,
-        left: 0,
-        right: 0,
-        height: vv.height,
-      });
+      setViewportStyle(readMobileViewportStyle());
     };
     update();
     vv.addEventListener("resize", update);
@@ -164,7 +168,7 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
       )}
     >
       <div
-        className="login-modal-backdrop absolute inset-0 touch-none"
+        className="login-modal-backdrop hidden sm:block absolute inset-0 touch-none"
         onClick={() => onOpenChange(false)}
         aria-hidden="true"
       />

@@ -412,7 +412,7 @@ export const ModeratorSettingsDialog = ({
                 !mobileSectionOpen && "hidden md:flex"
               )}
             >
-              <div className="animate-fade-in flex-1 flex flex-col min-h-full">
+              <div className="motion-safe:animate-fade-in-flat flex-1 flex flex-col">
                 {renderSectionContent()}
               </div>
             </main>
