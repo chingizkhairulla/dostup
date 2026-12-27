@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type EmptyStateProps = {
-  icon?: LucideIcon;
+  icon?: LucideIcon | null;
   title: string;
   hint?: string;
   className?: string;
