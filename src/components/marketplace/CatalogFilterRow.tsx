@@ -162,17 +162,39 @@ const CatalogFilterRow = ({
       setHideFilterLabel(true);
       return;
     }
-    const row = mobileRowRef.current;
-    if (!row) {
-      setHideFilterLabel(false);
-      return;
-    }
-    const check = () => {
-      setHideFilterLabel(row.scrollWidth > row.clientWidth + 1);
+    let rafOuter: number | null = null;
+    let rafInner: number | null = null;
+    const cancelRafs = () => {
+      if (rafOuter !== null) {
+        window.cancelAnimationFrame(rafOuter);
+        rafOuter = null;
+      }
+      if (rafInner !== null) {
+        window.cancelAnimationFrame(rafInner);
+        rafInner = null;
+      }
     };
-    setHideFilterLabel(false);
-    const id = window.requestAnimationFrame(check);
-    return () => window.cancelAnimationFrame(id);
+    const measure = () => {
+      cancelRafs();
+      setHideFilterLabel(false);
+      rafOuter = window.requestAnimationFrame(() => {
+        rafOuter = null;
+        rafInner = window.requestAnimationFrame(() => {
+          rafInner = null;
+          const row = mobileRowRef.current;
+          if (!row) return;
+          const labels = Array.from(row.querySelectorAll<HTMLElement>("[data-mobile-filter-label]"));
+          const labelTruncated = labels.some((el) => el.scrollWidth > el.clientWidth + 1);
+          setHideFilterLabel(row.scrollWidth > row.clientWidth + 1 || labelTruncated);
+        });
+      });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelRafs();
+      window.removeEventListener("resize", measure);
+    };
   }, [isMobile, selectedSub, selectedTopicItem, hasSubcategories, hasTopics, language]);
 
   if (!category) return null;
@@ -218,7 +240,7 @@ const CatalogFilterRow = ({
                   : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
               )}
             >
-              <span className="truncate">{subButtonLabel}</span>
+              <span data-mobile-filter-label className="truncate">{subButtonLabel}</span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
             </button>
           )}
@@ -235,7 +257,7 @@ const CatalogFilterRow = ({
                   : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
               )}
             >
-              <span className="truncate">{topicButtonLabel}</span>
+              <span data-mobile-filter-label className="truncate">{topicButtonLabel}</span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
             </button>
           )}
