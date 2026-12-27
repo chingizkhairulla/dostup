@@ -404,7 +404,10 @@ const ChatThread = ({
           )}
 
           {hasStrip && (
-            <div className="flex gap-2 overflow-x-auto px-3 pt-3">
+            <div
+              data-chat-scroll-x
+              className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain touch-pan-x px-3 pt-3"
+            >
               {attachments.map((a) => (
                 <div key={a.localId} className="relative shrink-0 pr-1.5 pt-1.5">
                   <AttachmentTile kind={a.kind} name={a.name} size={a.size} previewUrl={a.previewUrl} />
@@ -493,7 +496,7 @@ const ChatThread = ({
               }}
               placeholder={t("chatPlaceholder")}
               disabled={sending}
-              className="rounded-xl border border-input bg-background bg-clip-padding focus-visible:outline-none focus-visible:border-primary"
+              className="min-w-0 flex-1 rounded-xl border border-input bg-background bg-clip-padding overscroll-x-contain focus-visible:outline-none focus-visible:border-primary"
             />
             <Button
               onClick={() => void submit()}

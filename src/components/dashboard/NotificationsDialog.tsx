@@ -116,15 +116,70 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
     const root = rootRef.current;
     if (!root) return;
 
+    let startX = 0;
     let startY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let axis: "x" | "y" | null = null;
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length === 1) {
+        startX = event.touches[0].clientX;
         startY = event.touches[0].clientY;
+        lastX = startX;
+        lastY = startY;
+        axis = null;
       }
     };
     const onTouchMove = (event: TouchEvent) => {
       if (window.innerWidth >= 640 || event.touches.length !== 1) return;
       const target = event.target as HTMLElement | null;
+      const touch = event.touches[0];
+      const totalX = touch.clientX - startX;
+      const totalY = touch.clientY - startY;
+      const stepX = touch.clientX - lastX;
+      const stepY = touch.clientY - lastY;
+      lastX = touch.clientX;
+      lastY = touch.clientY;
+      if (!axis && (Math.abs(totalX) > 4 || Math.abs(totalY) > 4)) {
+        axis = Math.abs(totalX) > Math.abs(totalY) ? "x" : "y";
+      }
+
+      const hScrollEl = target?.closest("[data-chat-scroll-x], input, textarea") as HTMLElement | null;
+      if (hScrollEl && root.contains(hScrollEl)) {
+        const isEditable = hScrollEl.tagName === "INPUT" || hScrollEl.tagName === "TEXTAREA";
+        const maxScrollX = hScrollEl.scrollWidth - hScrollEl.clientWidth;
+        const maxScrollY = hScrollEl.scrollHeight - hScrollEl.clientHeight;
+        if (!axis) {
+          if (maxScrollX <= 1 && maxScrollY <= 1 && !isEditable) {
+            event.preventDefault();
+          }
+          return;
+        }
+        if (axis === "x") {
+          if (isEditable) return;
+          if (maxScrollX <= 1) {
+            event.preventDefault();
+            return;
+          }
+          const atLeft = hScrollEl.scrollLeft <= 0 && stepX > 0;
+          const atRight = hScrollEl.scrollLeft >= maxScrollX - 1 && stepX < 0;
+          if (atLeft || atRight) {
+            event.preventDefault();
+          }
+          return;
+        }
+        if (maxScrollY <= 1) {
+          event.preventDefault();
+          return;
+        }
+        const atTop = hScrollEl.scrollTop <= 0 && stepY > 0;
+        const atBottom = hScrollEl.scrollTop >= maxScrollY - 1 && stepY < 0;
+        if (atTop || atBottom) {
+          event.preventDefault();
+        }
+        return;
+      }
+
       const scrollEl = target?.closest("[data-chat-scroll]") as HTMLElement | null;
       if (!scrollEl || !root.contains(scrollEl)) {
         event.preventDefault();
@@ -135,9 +190,8 @@ const NotificationsDialog = ({ open, onOpenChange, children, mobileNav, title, l
         event.preventDefault();
         return;
       }
-      const deltaY = event.touches[0].clientY - startY;
-      const atTop = scrollEl.scrollTop <= 0 && deltaY > 0;
-      const atBottom = scrollEl.scrollTop >= maxScroll - 1 && deltaY < 0;
+      const atTop = scrollEl.scrollTop <= 0 && stepY > 0;
+      const atBottom = scrollEl.scrollTop >= maxScroll - 1 && stepY < 0;
       if (atTop || atBottom) {
         event.preventDefault();
       }
