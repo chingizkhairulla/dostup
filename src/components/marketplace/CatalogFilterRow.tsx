@@ -212,7 +212,7 @@ const CatalogFilterRow = ({
               onClick={() => setSubModalOpen(true)}
               aria-pressed={Boolean(selectedSub)}
               className={cn(
-                "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-ring",
+                "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
                 selectedSub
                   ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
                   : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
@@ -229,7 +229,7 @@ const CatalogFilterRow = ({
               onClick={() => setTopicModalOpen(true)}
               aria-pressed={Boolean(selectedTopicItem)}
               className={cn(
-                "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-ring",
+                "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
                 selectedTopicItem
                   ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
                   : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
@@ -286,7 +286,7 @@ const CatalogFilterRow = ({
                   onClick={() => setSubModalOpen(true)}
                   aria-expanded={subModalOpen}
                   aria-haspopup="dialog"
-                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]"
                 >
                   <span>{t("catalogSubcategoryLabel")}</span>
                   <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
@@ -313,7 +313,7 @@ const CatalogFilterRow = ({
                       aria-pressed={active}
                       onClick={() => onSubcategoryChange(active ? "" : sub.slug)}
                       className={cn(
-                        "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40",
+                        "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                         active
                           ? "bg-[#FFF0E6] text-[#FF6B00]"
                           : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
@@ -343,7 +343,7 @@ const CatalogFilterRow = ({
                     onClick={() => setTopicModalOpen(true)}
                     aria-expanded={topicModalOpen}
                     aria-haspopup="dialog"
-                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]"
                   >
                     <span>{t("catalogTopicLabel")}</span>
                     <ChevronDown className="h-3.5 w-3.5 text-current" aria-hidden />
@@ -372,7 +372,7 @@ const CatalogFilterRow = ({
                         aria-pressed={active}
                         onClick={() => onTopicChange(active ? "" : item.name)}
                         className={cn(
-                          "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40",
+                          "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                           active
                             ? "bg-[#FFF0E6] text-[#FF6B00]"
                             : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",

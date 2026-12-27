@@ -293,12 +293,42 @@ describe("catalog redesign UI", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    expect(screen.getByRole("dialog").className).not.toContain("slide-in-from-left-1/2");
     fireEvent.click(screen.getByRole("button", { name: /Гайды/i }));
 
     expect(onSelect).toHaveBeenCalledWith("guides", "", "");
     expect(backSpy).not.toHaveBeenCalled();
 
     backSpy.mockRestore();
+    isMobileMock.mockReturnValue(false);
+  });
+
+  it("renders mobile TopicModal as a bottom sheet dialog without vaul and keeps filtering", () => {
+    isMobileMock.mockReturnValue(true);
+    localStorage.setItem("language", "ru");
+    const onSelect = vi.fn();
+    const onOpenChange = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <TopicModal
+          open
+          onOpenChange={onOpenChange}
+          categorySlug="lessons"
+          topics={sampleCategories[0].topics!}
+          selectedTopic=""
+          onSelect={onSelect}
+        />
+      </LanguageProvider>,
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(dialog.parentElement?.querySelector(".bg-black\\/50")).not.toBeNull();
+    const search = screen.getByPlaceholderText("Найти");
+    fireEvent.change(search, { target: { value: "ЕНТ" } });
+    expect(screen.queryByText("Языки")).toBeNull();
+    expect(screen.getByRole("button", { name: /ЕНТ/i })).toBeInTheDocument();
     isMobileMock.mockReturnValue(false);
   });
 

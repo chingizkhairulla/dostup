@@ -240,7 +240,7 @@ const CatalogFiltersPanel = ({
                 aria-pressed={selected}
                 onClick={() => onSortChange(option.value)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]/40",
+                  "flex w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                   selected
                     ? "bg-[#FFF0E6] text-[#FF6B00]"
                     : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
@@ -320,7 +320,7 @@ const CatalogFiltersPanel = ({
         aria-label={t("catalogFilters")}
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
-          "relative inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border text-sm font-medium transition-colors focus-ring",
+          "relative inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
           showLabel ? "px-4" : "w-10 px-0",
           activeCount > 0
             ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"

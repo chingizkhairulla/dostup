@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -172,7 +173,7 @@ const CategoryMenu = ({
       aria-expanded={open}
       aria-haspopup="dialog"
       onClick={() => setOpen(true)}
-      className="inline-flex h-11 items-center whitespace-nowrap rounded-full border border-[#E3E5E8] bg-white px-5 sm:px-6 text-[15px] font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
+      className="inline-flex h-11 items-center whitespace-nowrap rounded-full border border-[#E3E5E8] bg-white px-5 sm:px-6 text-[15px] font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0"
     >
       {t("catalogMore")}
     </button>
@@ -183,177 +184,176 @@ const CategoryMenu = ({
       <>
         {triggerButton}
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent
-            hideCloseButton
-            overlayClassName="bg-black/50"
-            className="fixed inset-0 left-0 top-0 h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 gap-0 rounded-none border-0 bg-white p-0 shadow-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-100 data-[state=closed]:zoom-out-100 data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-left-0 data-[state=closed]:slide-out-to-top-0 sm:rounded-none"
-          >
-            <DialogTitle className="sr-only">{mobileTitle}</DialogTitle>
-            <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-              <div className="flex h-14 shrink-0 items-center gap-2 border-b border-[#E3E5E8] px-3">
-                <button
-                  type="button"
-                  aria-label={t("back")}
-                  onClick={handleMobileBack}
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#1F2328] transition-colors hover:bg-[#F3F4F6] focus-ring"
-                >
-                  <ArrowLeft className="h-5 w-5" aria-hidden />
-                </button>
-                <h2 className="truncate text-lg font-semibold text-[#1F2328]">{mobileTitle}</h2>
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+            <DialogPrimitive.Content className="fixed inset-0 z-50 h-[100dvh] w-screen bg-white outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+              <DialogTitle className="sr-only">{mobileTitle}</DialogTitle>
+              <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+                <div className="flex h-14 shrink-0 items-center gap-2 border-b border-[#E3E5E8] px-3">
+                  <button
+                    type="button"
+                    aria-label={t("back")}
+                    onClick={handleMobileBack}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#1F2328] transition-colors hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0"
+                  >
+                    <ArrowLeft className="h-5 w-5" aria-hidden />
+                  </button>
+                  <h2 className="truncate text-lg font-semibold text-[#1F2328]">{mobileTitle}</h2>
+                </div>
+
+                {mobileStep === "categories" && (
+                  <ul className="flex-1 overflow-y-auto py-2">
+                    {orderedCategories.map((category) => {
+                      const selected = category.slug === selectedCategorySlug;
+                      const hasSubs = category.subcategories.length > 0;
+                      const hasTopics = getActiveTopicsForScope(category, "").length > 0;
+                      return (
+                        <li key={category.slug} className="px-3 py-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveCategorySlug(category.slug);
+                              setActiveSubcategorySlug(
+                                category.slug === selectedCategorySlug ? selectedSubcategorySlug : "",
+                              );
+                              if (hasSubs) {
+                                setMobileStep("subcategories");
+                              } else if (hasTopics) {
+                                setMobileStep("topics");
+                              } else {
+                                commitSelection(category.slug, "", "");
+                              }
+                            }}
+                            className={cn(
+                              "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                              selected
+                                ? "bg-[#FFF0E6] text-[#FF6B00]"
+                                : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                            )}
+                          >
+                            <span className="truncate">
+                              {category.emoji ? `${category.emoji} ` : ""}
+                              {categoryLabel(category, language)}
+                            </span>
+                            {(hasSubs || hasTopics) && (
+                              <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                {mobileStep === "subcategories" && activeCategory && (
+                  <ul className="flex-1 overflow-y-auto py-2">
+                    <li className="px-3 py-0.5">
+                      <button
+                        type="button"
+                        onClick={() => commitSelection(activeCategory.slug, "", "")}
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                          activeCategory.slug === selectedCategorySlug && !selectedSubcategorySlug
+                            ? "bg-[#FFF0E6] text-[#FF6B00]"
+                            : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                        )}
+                      >
+                        <span className="truncate">
+                          {activeCategory.emoji ? `${activeCategory.emoji} ` : ""}
+                          {categoryLabel(activeCategory, language)}
+                        </span>
+                      </button>
+                    </li>
+                    {orderedSubcategories.map((sub) => {
+                      const selected =
+                        activeCategory.slug === selectedCategorySlug && sub.slug === selectedSubcategorySlug;
+                      const emoji = subcategoryEmoji(sub, activeCategory.slug);
+                      const subTopics = getActiveTopicsForScope(activeCategory, sub.slug);
+                      return (
+                        <li key={sub.slug} className="px-3 py-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveSubcategorySlug(sub.slug);
+                              if (subTopics.length > 0) {
+                                setMobileStep("topics");
+                              } else {
+                                commitSelection(activeCategory.slug, sub.slug, "");
+                              }
+                            }}
+                            className={cn(
+                              "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                              selected
+                                ? "bg-[#FFF0E6] text-[#FF6B00]"
+                                : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                            )}
+                          >
+                            <span className="truncate">
+                              {emoji ? `${emoji} ` : ""}
+                              {subcategoryLabel(sub, language)}
+                            </span>
+                            {subTopics.length > 0 && (
+                              <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                {mobileStep === "topics" && activeCategory && (
+                  <ul className="flex-1 overflow-y-auto py-2">
+                    <li className="px-3 py-0.5">
+                      <button
+                        type="button"
+                        onClick={() => commitSelection(activeCategory.slug, activeSubcategorySlug, "")}
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                          activeCategory.slug === selectedCategorySlug &&
+                            activeSubcategorySlug === selectedSubcategorySlug &&
+                            !selectedTopic
+                            ? "bg-[#FFF0E6] text-[#FF6B00]"
+                            : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                        )}
+                      >
+                        <span className="truncate">
+                          {activeSubcategorySlug
+                            ? (() => {
+                                const sub = activeCategory.subcategories.find((s) => s.slug === activeSubcategorySlug);
+                                if (!sub) return categoryLabel(activeCategory, language);
+                                const emoji = subcategoryEmoji(sub, activeCategory.slug);
+                                return `${emoji ? `${emoji} ` : ""}${subcategoryLabel(sub, language)}`;
+                              })()
+                            : `${activeCategory.emoji ? `${activeCategory.emoji} ` : ""}${categoryLabel(activeCategory, language)}`}
+                        </span>
+                      </button>
+                    </li>
+                    {activeTopics.map((topic) => {
+                      const localized = localizeTopicLabel(topic.name, language);
+                      const selected = isTopicSelected(topic.name);
+                      return (
+                        <li key={topic.normalized_name} className="px-3 py-0.5">
+                          <button
+                            type="button"
+                            onClick={() => commitSelection(activeCategory.slug, activeSubcategorySlug, topic.name)}
+                            className={cn(
+                              "flex w-full items-center rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                              selected
+                                ? "bg-[#FFF0E6] text-[#FF6B00]"
+                                : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                            )}
+                          >
+                            <span className="truncate">{localized.full}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
-
-              {mobileStep === "categories" && (
-                <ul className="flex-1 overflow-y-auto py-2">
-                  {orderedCategories.map((category) => {
-                    const selected = category.slug === selectedCategorySlug;
-                    const hasSubs = category.subcategories.length > 0;
-                    const hasTopics = getActiveTopicsForScope(category, "").length > 0;
-                    return (
-                      <li key={category.slug} className="px-3 py-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveCategorySlug(category.slug);
-                            setActiveSubcategorySlug(
-                              category.slug === selectedCategorySlug ? selectedSubcategorySlug : "",
-                            );
-                            if (hasSubs) {
-                              setMobileStep("subcategories");
-                            } else if (hasTopics) {
-                              setMobileStep("topics");
-                            } else {
-                              commitSelection(category.slug, "", "");
-                            }
-                          }}
-                          className={cn(
-                            "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-ring",
-                            selected
-                              ? "bg-[#FFF0E6] text-[#FF6B00]"
-                              : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
-                          )}
-                        >
-                          <span className="truncate">
-                            {category.emoji ? `${category.emoji} ` : ""}
-                            {categoryLabel(category, language)}
-                          </span>
-                          {(hasSubs || hasTopics) && (
-                            <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {mobileStep === "subcategories" && activeCategory && (
-                <ul className="flex-1 overflow-y-auto py-2">
-                  <li className="px-3 py-0.5">
-                    <button
-                      type="button"
-                      onClick={() => commitSelection(activeCategory.slug, "", "")}
-                      className={cn(
-                        "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-ring",
-                        activeCategory.slug === selectedCategorySlug && !selectedSubcategorySlug
-                          ? "bg-[#FFF0E6] text-[#FF6B00]"
-                          : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
-                      )}
-                    >
-                      <span className="truncate">
-                        {activeCategory.emoji ? `${activeCategory.emoji} ` : ""}
-                        {categoryLabel(activeCategory, language)}
-                      </span>
-                    </button>
-                  </li>
-                  {orderedSubcategories.map((sub) => {
-                    const selected =
-                      activeCategory.slug === selectedCategorySlug && sub.slug === selectedSubcategorySlug;
-                    const emoji = subcategoryEmoji(sub, activeCategory.slug);
-                    const subTopics = getActiveTopicsForScope(activeCategory, sub.slug);
-                    return (
-                      <li key={sub.slug} className="px-3 py-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveSubcategorySlug(sub.slug);
-                            if (subTopics.length > 0) {
-                              setMobileStep("topics");
-                            } else {
-                              commitSelection(activeCategory.slug, sub.slug, "");
-                            }
-                          }}
-                          className={cn(
-                            "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-ring",
-                            selected
-                              ? "bg-[#FFF0E6] text-[#FF6B00]"
-                              : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
-                          )}
-                        >
-                          <span className="truncate">
-                            {emoji ? `${emoji} ` : ""}
-                            {subcategoryLabel(sub, language)}
-                          </span>
-                          {subTopics.length > 0 && (
-                            <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {mobileStep === "topics" && activeCategory && (
-                <ul className="flex-1 overflow-y-auto py-2">
-                  <li className="px-3 py-0.5">
-                    <button
-                      type="button"
-                      onClick={() => commitSelection(activeCategory.slug, activeSubcategorySlug, "")}
-                      className={cn(
-                        "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-ring",
-                        activeCategory.slug === selectedCategorySlug &&
-                          activeSubcategorySlug === selectedSubcategorySlug &&
-                          !selectedTopic
-                          ? "bg-[#FFF0E6] text-[#FF6B00]"
-                          : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
-                      )}
-                    >
-                      <span className="truncate">
-                        {activeSubcategorySlug
-                          ? (() => {
-                              const sub = activeCategory.subcategories.find((s) => s.slug === activeSubcategorySlug);
-                              if (!sub) return categoryLabel(activeCategory, language);
-                              const emoji = subcategoryEmoji(sub, activeCategory.slug);
-                              return `${emoji ? `${emoji} ` : ""}${subcategoryLabel(sub, language)}`;
-                            })()
-                          : `${activeCategory.emoji ? `${activeCategory.emoji} ` : ""}${categoryLabel(activeCategory, language)}`}
-                      </span>
-                    </button>
-                  </li>
-                  {activeTopics.map((topic) => {
-                    const localized = localizeTopicLabel(topic.name, language);
-                    const selected = isTopicSelected(topic.name);
-                    return (
-                      <li key={topic.normalized_name} className="px-3 py-0.5">
-                        <button
-                          type="button"
-                          onClick={() => commitSelection(activeCategory.slug, activeSubcategorySlug, topic.name)}
-                          className={cn(
-                            "flex w-full items-center rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-ring",
-                            selected
-                              ? "bg-[#FFF0E6] text-[#FF6B00]"
-                              : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
-                          )}
-                        >
-                          <span className="truncate">{localized.full}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </DialogContent>
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
         </Dialog>
       </>
     );

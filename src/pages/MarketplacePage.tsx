@@ -420,7 +420,7 @@ const MarketplacePage = () => {
               {t("marketplaceHeadline")}
             </h1>
 
-            <div className="relative mx-auto flex w-full max-w-[760px] items-center rounded-[10px] bg-[#F6F7F8] transition-shadow focus-within:ring-2 focus-within:ring-[#FF6B00]/40">
+            <div className="relative mx-auto flex w-full max-w-[760px] items-center rounded-[10px] border border-transparent bg-[#F6F7F8] transition-colors focus-within:border-[#FF6B00] focus-within:ring-1 focus-within:ring-[#FF6B00]">
               <Search
                 className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9AA0A6]"
                 aria-hidden
@@ -448,7 +448,7 @@ const MarketplacePage = () => {
                       aria-pressed={active}
                       onClick={() => selectVisibleCategory(category.slug)}
                       className={cn(
-                        "inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full border px-5 sm:px-6 text-[15px] font-medium transition-colors focus-ring",
+                        "inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full border px-5 sm:px-6 text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
                         active
                           ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
                           : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
