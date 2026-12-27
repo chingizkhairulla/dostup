@@ -1374,7 +1374,7 @@ const MaterialNode = ({
               {language === "kk" ? "Папкаға жылжыту" : "Переместить в папку"}
             </ContextMenuSubTrigger>
             <ContextMenuPortal>
-            <ContextMenuSubContent className="w-max min-w-56 max-w-[min(24rem,var(--radix-context-menu-content-available-width))] max-h-72 overflow-y-auto whitespace-normal">
+            <ContextMenuSubContent className="w-56 max-w-[var(--radix-context-menu-content-available-width)] max-h-72 overflow-y-auto">
               {(material.parent_id ?? null) !== null && (
                 <ContextMenuItem onSelect={() => onMoveToFolder(material.id, null)}>
                   <Home className="w-4 h-4 mr-2" />
@@ -1386,7 +1386,7 @@ const MaterialNode = ({
                 .map((f) => (
                   <ContextMenuItem key={f.id} onSelect={() => onMoveToFolder(material.id, f.id)}>
                     <Folder className="w-4 h-4 mr-2 shrink-0" />
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{f.title}</span>
+                    <span className="min-w-0 truncate">{f.title}</span>
                   </ContextMenuItem>
                 ))}
               {allFolders.filter((f) => f.id !== material.id && f.id !== (material.parent_id ?? null)).length === 0 &&
