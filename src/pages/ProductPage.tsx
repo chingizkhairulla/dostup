@@ -537,7 +537,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   slug={product.slug}
                   sellerHandle={product.seller_handle}
                 />
-                <Popover>
+                <Popover defaultOpen={searchParams.has("report")}>
                   <PopoverTrigger asChild>
                     <Button type="button" variant="outline" size="icon" className="h-9 w-9"
                       aria-label={actions.more}>

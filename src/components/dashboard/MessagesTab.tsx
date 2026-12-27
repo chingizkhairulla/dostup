@@ -11,6 +11,7 @@ import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
 import { useAnnouncementsForProducts } from "@/hooks/useAnnouncements";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { marketplaceText } from "@/lib/marketplaceText";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 interface Props {
@@ -23,7 +24,7 @@ interface Props {
  * chats on the left; the open chat fills the right pane. Support has its own header button.
  */
 const MessagesTab = ({ onBrowseCourses, onMobileChatOpenChange }: Props) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user } = useSimpleAuth();
   const { accessiblePurchases, productIds, isLoading: productsLoading } = useAccessibleProducts();
   const { data: announcements = [], isLoading: announcementsLoading } = useAnnouncementsForProducts(productIds);
@@ -33,6 +34,8 @@ const MessagesTab = ({ onBrowseCourses, onMobileChatOpenChange }: Props) => {
   const requestedChat = searchParams.get("chat");
   const requestedPeer = requestedChat && requestedChat !== "support" ? requestedChat : null;
   const [selectedId, setSelectedId] = useState<string | null>(requestedPeer ? `${DIRECT_PREFIX}${requestedPeer}` : null);
+  // «Написать» on a storefront: the greeting waits in the input, the buyer sends it.
+  const [greetPeer] = useState(() => (searchParams.has("hello") ? requestedPeer : null));
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Channels with the freshest post first, so the list opens on what's new.
@@ -95,6 +98,7 @@ const MessagesTab = ({ onBrowseCourses, onMobileChatOpenChange }: Props) => {
     setSelectedId(`${DIRECT_PREFIX}${requestedPeer}`);
     const next = new URLSearchParams(searchParams);
     next.delete("chat");
+    next.delete("hello");
     setSearchParams(next, { replace: true });
   }, [requestedPeer, sellers, searchParams, setSearchParams]);
 
@@ -154,7 +158,8 @@ const MessagesTab = ({ onBrowseCourses, onMobileChatOpenChange }: Props) => {
       );
     }
     if (directPeer) {
-      return <DirectChat key={directPeer} side="buyer" peerId={directPeer} />;
+      return <DirectChat key={directPeer} side="buyer" peerId={directPeer}
+        initialText={directPeer === greetPeer ? marketplaceText(language).hello : undefined} />;
     }
     if (channels.length === 0) {
       return (

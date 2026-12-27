@@ -49,7 +49,7 @@ export default function ContactSellerPage() {
       if (!active) return;
       void queryClient.invalidateQueries({ queryKey: ["direct-contacts"] });
       void queryClient.invalidateQueries({ queryKey: ["direct-thread"] });
-      navigate(`/dashboard/announcements?chat=${encodeURIComponent(peerId)}`, { replace: true });
+      navigate(`/dashboard/announcements?chat=${encodeURIComponent(peerId)}&hello=1`, { replace: true });
     };
     openChat().catch((error: unknown) => {
       if (!active) return;

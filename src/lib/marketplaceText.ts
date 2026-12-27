@@ -2,7 +2,7 @@ import { formatPriceTenge, pluralRu } from "@/lib/catalog";
 
 const text = {
   ru: {
-    write: "Написать", more: "Другие действия", free: "Бесплатно", contactError: "Не удалось открыть чат",
+    write: "Написать", hello: "Здравствуйте!", more: "Другие действия", free: "Бесплатно", contactError: "Не удалось открыть чат",
     ownStorefront: "Это ваш профиль, себе написать нельзя", previewBuy: "В предпросмотре кнопка не работает. Так её увидят покупатели.",
     pricingOption: "Вариант доступа", trial: (days: number) => `Попробовать бесплатно (${days} дн.)`,
     renewalNotice: (price: string) => `Со следующего продления — ${price}.`,
@@ -15,7 +15,7 @@ const text = {
     freeToPaid: "Продукт станет платным только для новых покупателей. Для старых он останется бесплатным.",
   },
   kk: {
-    write: "Жазу", more: "Қосымша әрекеттер", free: "Тегін", contactError: "Чатты ашу мүмкін болмады",
+    write: "Жазу", hello: "Сәлеметсіз бе!", more: "Қосымша әрекеттер", free: "Тегін", contactError: "Чатты ашу мүмкін болмады",
     ownStorefront: "Бұл сіздің профиліңіз, өзіңізге жаза алмайсыз", previewBuy: "Алдын ала қарауда батырма жұмыс істемейді. Сатып алушылар оны осылай көреді.",
     pricingOption: "Қолжетімділік нұсқасы", trial: (days: number) => `Тегін сынап көру (${days} күн)`,
     renewalNotice: (price: string) => `Келесі ұзартудан бастап — ${price}.`,
@@ -28,7 +28,7 @@ const text = {
     freeToPaid: "Өнім тек жаңа сатып алушылар үшін ақылы болады. Бұрынғы сатып алушылар үшін ол тегін қалады.",
   },
   en: {
-    write: "Message", more: "More actions", free: "Free", contactError: "Could not open the chat",
+    write: "Message", hello: "Hello!", more: "More actions", free: "Free", contactError: "Could not open the chat",
     ownStorefront: "This is your own profile", previewBuy: "The button doesn't work in the preview. This is how buyers will see it.",
     pricingOption: "Access option", trial: (days: number) => `Try for free (${days} days)`,
     renewalNotice: (price: string) => `Starting at the next renewal — ${price}.`,

@@ -18,7 +18,7 @@ interface StoredMessage {
 const LINK_REUSE_MS = 45 * 60 * 1000;
 
 /** One personal chat between a seller and a buyer; new messages are picked up every few seconds. */
-const DirectChat = ({ side, peerId }: { side: DirectSide; peerId: string }) => {
+const DirectChat = ({ side, peerId, initialText }: { side: DirectSide; peerId: string; initialText?: string }) => {
   const queryClient = useQueryClient();
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,6 +118,7 @@ const DirectChat = ({ side, peerId }: { side: DirectSide; peerId: string }) => {
       send={send}
       onEdit={edit}
       onDelete={remove}
+      initialText={initialText}
     />
   );
 };

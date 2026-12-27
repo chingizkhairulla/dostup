@@ -2,7 +2,7 @@ import { Loader2, MoreHorizontal, Star } from "lucide-react";
 import ContactSellerButton from "@/components/marketplace/ContactSellerButton";
 import ReportProductDialog from "@/components/marketplace/ReportProductDialog";
 import { marketplaceText } from "@/lib/marketplaceText";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import CatalogGrid from "@/components/marketplace/CatalogGrid";
@@ -18,6 +18,7 @@ import { sellerReviewsLabel } from "@/lib/catalog";
 
 const StorefrontPage = () => {
   const { handle } = useParams();
+  const [searchParams] = useSearchParams();
   const { t, language } = useLanguage();
   const { data: seller, isLoading } = useSellerStorefront(handle);
 
@@ -56,7 +57,7 @@ const StorefrontPage = () => {
               )}
               <div className="col-span-full flex items-center justify-center gap-2 sm:col-span-1 sm:col-start-4 sm:row-start-1 sm:ml-5 sm:self-start">
                 <ContactSellerButton handle={seller.handle} />
-                <Popover>
+                <Popover defaultOpen={searchParams.has("report")}>
                   <PopoverTrigger asChild>
                     <Button type="button" variant="outline" size="icon" className="h-9 w-9"
                       aria-label={marketplaceText(language).more}>

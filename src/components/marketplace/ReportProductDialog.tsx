@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Flag, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,7 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { loginPath, loginState } from "@/lib/loginModal";
 import { invokeApi } from "@/lib/sessionApi";
@@ -69,6 +69,15 @@ export const ReportProductDialog = ({
   const location = useLocation();
   const reportLabel = language === "kk" ? "Шағымдану" : language === "ru" ? "Пожаловаться" : "Report";
   const [open, setOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const askedBeforeLogin = params.has("report");
+
+  // A guest pressed «Пожаловаться» and came back signed in: the window opens by itself.
+  useEffect(() => {
+    if (!askedBeforeLogin || status !== "authenticated") return;
+    setOpen(true);
+    setParams((prev) => { const next = new URLSearchParams(prev); next.delete("report"); return next; }, { replace: true });
+  }, [askedBeforeLogin, status, setParams]);
   const [selectedReason, setSelectedReason] = useState(0);
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -102,7 +111,9 @@ export const ReportProductDialog = ({
   return (
     <Dialog open={open} onOpenChange={(next) => {
       if (next && status !== "authenticated") {
-        navigate(loginPath(location.pathname + location.search), { state: loginState(location) });
+        const back = new URLSearchParams(location.search);
+        back.set("report", "1");
+        navigate(loginPath(`${location.pathname}?${back}`), { state: loginState(location) });
         return;
       }
       setOpen(next);
