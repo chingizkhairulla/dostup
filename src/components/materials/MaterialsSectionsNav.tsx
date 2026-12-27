@@ -61,7 +61,8 @@ export const MaterialsSectionsNav = ({
     if (!container || !phantom) return;
     const check = () => {
       const available = container.clientWidth;
-      const needed = phantom.scrollWidth;
+      // Round up: scrollWidth can lose a fraction of a pixel, which cuts off the left border.
+      const needed = Math.ceil(phantom.getBoundingClientRect().width);
       if (fitContent) setIntrinsicWidth(needed);
       setIconsOnly(needed > available + 1);
     };

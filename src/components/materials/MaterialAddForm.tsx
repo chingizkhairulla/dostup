@@ -39,9 +39,9 @@ interface DraftUpload {
 export default function MaterialAddForm({ productId, parentId, materials, settingsTarget, onComplete, onBusyChange }: Props) {
   const { language } = useLanguage();
   const copy = {
-    ru: { optional: 'Необязательно', download: 'Возможность скачать файлы', trial: 'Показывать на пробном', uploading: 'Загрузка', adding: 'Добавление…', add: 'Добавить' },
-    kk: { optional: 'Міндетті емес', download: 'Файлдарды жүктеп алу мүмкіндігі', trial: 'Сынақ мерзімінде көрсету', uploading: 'Жүктелуде', adding: 'Қосылуда…', add: 'Қосу' },
-    en: { optional: 'Optional', download: 'Allow file downloads', trial: 'Show during trial', uploading: 'Uploading', adding: 'Adding…', add: 'Add' },
+    ru: { optional: 'Необязательно', download: 'Возможность скачать файлы', trial: 'Показывать на пробном', uploading: 'Загрузка', cancel: 'Отменить загрузку', cancelled: 'Загрузка отменена', adding: 'Добавление…', add: 'Добавить' },
+    kk: { optional: 'Міндетті емес', download: 'Файлдарды жүктеп алу мүмкіндігі', trial: 'Сынақ мерзімінде көрсету', uploading: 'Жүктелуде', cancel: 'Жүктеуді тоқтату', cancelled: 'Жүктеу тоқтатылды', adding: 'Қосылуда…', add: 'Қосу' },
+    en: { optional: 'Optional', download: 'Allow file downloads', trial: 'Show during trial', uploading: 'Uploading', cancel: 'Cancel upload', cancelled: 'Upload cancelled', adding: 'Adding…', add: 'Add' },
   }[language];
   const createMaterial = useCreateMaterial();
   const [activeType, setActiveType] = useState<MaterialAddType>('file');
@@ -52,6 +52,7 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
   const [settingsOpen, setSettingsOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
+  const cancelRequested = useRef(false);
   const nextOrder = useRef(0);
   const [preferenceKey] = useState(() => {
     try { return `materials-file-download:${localStorage.getItem('creator_name') || 'default'}`; }
@@ -114,6 +115,17 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
       if ('url' in result) return discardMaterialUpload(productId, result.url);
     }).catch(error => console.warn('Could not discard material upload', error));
   }, [productId]);
+
+  // Stops unfinished uploads. The chosen files stay in the form, so "Add" can be pressed again.
+  const cancelUpload = () => {
+    cancelRequested.current = true;
+    uploads.current.forEach((upload, id) => {
+      if (upload.progress >= 100) return;
+      discardUpload(upload);
+      uploads.current.delete(id);
+    });
+    refreshProgress();
+  };
 
   useEffect(() => {
     const activeUploads = uploads.current;
@@ -180,18 +192,23 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
         return;
       }
       submitting.current = true;
+      cancelRequested.current = false;
       setSaving(true);
       onBusyChange(true);
       refreshProgress();
       setSettingsOpen(false);
       nextOrder.current = Math.max(nextOrder.current, nextMaterialOrder(materials, parentId));
+      let added = 0;
       for (const addition of additions) {
+        if (cancelRequested.current) break;
         const file = addition.file;
         let fileUrl = addition.material.file_url;
         if (file) {
           const upload = uploads.current.get(file.id);
           let result = upload ? await upload.result : await startUpload(file).result;
+          if (cancelRequested.current) break;
           if ('error' in result && upload) result = await startUpload(file).result;
+          if (cancelRequested.current) break;
           if ('error' in result) throw result.error;
           fileUrl = result.url;
         }
@@ -201,12 +218,17 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
         });
         if (file) savedUploads.push(file.id);
         nextOrder.current += 1;
+        added += 1;
         // Remove only successful items. A retry keeps the remaining tabs and uploaded paths.
         setDraft(previous => removeSavedMaterialDraft(previous, addition.draftId));
 
       }
-      toast.success(additions.length === 1 ? 'Материал добавлен!' : 'Материалы добавлены!');
-      completed = true;
+      if (added < additions.length) {
+        toast.info(copy.cancelled);
+      } else {
+        toast.success(additions.length === 1 ? 'Материал добавлен!' : 'Материалы добавлены!');
+        completed = true;
+      }
     } catch (error) {
       toast.error(`Ошибка при добавлении: ${error instanceof Error ? error.message : 'Попробуйте ещё раз'}`);
     } finally {
@@ -218,6 +240,9 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
     }
     if (completed) onComplete();
   };
+
+  const uploading = saving && uploads.current.size > 0 && progress < 100;
+  const buttonText = !saving ? copy.add : uploading ? `${copy.uploading} ${progress}%` : copy.adding;
 
   const types = [
     { value: 'file', label: 'Файл', icon: FileText },
@@ -349,19 +374,22 @@ export default function MaterialAddForm({ productId, parentId, materials, settin
           </div>
         )}
       </fieldset>
-      <Button type="submit" variant="cta" className="relative w-full shrink-0 overflow-hidden" disabled={saving}>
-        {saving && uploads.current.size > 0 && (
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 border-r-2 border-primary bg-primary/15 motion-safe:transition-[width]"
-            style={{ width: `${progress}%` }} />
+      <div className="relative shrink-0">
+        <Button type="submit" variant="cta" className="relative w-full overflow-hidden" disabled={saving}>
+          <span className="relative" aria-live="polite">{buttonText}</span>
+          {saving && uploads.current.size > 0 && (
+            // Orange copy of the button, revealed from the left as the upload goes.
+            <span aria-hidden="true" className="gradient-primary pointer-events-none absolute inset-0 flex items-center justify-center text-primary-foreground motion-safe:transition-[clip-path]"
+              style={{ clipPath: `inset(0 ${100 - progress}% 0 0)` }}>{buttonText}</span>
+          )}
+        </Button>
+        {uploading && (
+          <Button type="button" variant="ghost" size="icon" aria-label={copy.cancel} title={copy.cancel} onClick={cancelUpload}
+            className="absolute right-2 top-1/2 h-8 w-8 min-h-0 -translate-y-1/2 bg-background text-primary shadow-sm hover:bg-background hover:text-primary">
+            <X className="h-4 w-4" />
+          </Button>
         )}
-        <span className="relative" aria-live="polite">
-          {saving
-            ? (uploads.current.size && progress < 100
-                ? `${copy.uploading} ${progress}%`
-                : copy.adding)
-            : copy.add}
-        </span>
-      </Button>
+      </div>
     </form>
   );
 }

@@ -28,6 +28,7 @@ import {
   ContextMenuSub,
   ContextMenuSubTrigger,
   ContextMenuSubContent,
+  ContextMenuPortal,
 } from "@/components/ui/context-menu";
 import ProductMaterialsManager from "./ProductMaterialsManager";
 import ProductSwitcher from "./ProductSwitcher";
@@ -58,6 +59,7 @@ import {
   useMaterialBookmarks,
   useToggleBookmark,
   useToggleBookmarkPublic,
+  PENDING_BOOKMARK_PREFIX,
   type BookmarkState,
   type BookmarkViewer,
 } from "@/hooks/useMaterialBookmarks";
@@ -220,6 +222,7 @@ type ListProps = {
   setRenameValue: (v: string) => void;
   startRename: (m: Mat) => void;
   submitRename: () => void;
+  cancelRename: () => void;
   isSavingRename: boolean;
   onDelete: (m: Mat) => void;
   onOpen: (m: Mat) => void;
@@ -425,6 +428,7 @@ const MaterialList = (props: ListProps) => {
             setRenameValue={props.setRenameValue}
             startRename={props.startRename}
             submitRename={props.submitRename}
+            cancelRename={props.cancelRename}
             isSavingRename={props.isSavingRename}
             onDelete={props.onDelete}
             onOpen={props.onOpen}
@@ -826,7 +830,12 @@ const CreatorMaterialsReadOnlyList = ({
   const submitRename = async () => {
     if (!renamingId) return;
     const newTitle = renameValue.trim();
-    if (!newTitle && list.find(material => material.id === renamingId)?.type !== "text") return;
+    const current = list.find(material => material.id === renamingId);
+    // Nothing to save: just leave editing.
+    if ((!newTitle && current?.type !== "text") || newTitle === current?.title.trim()) {
+      cancelRename();
+      return;
+    }
     try {
       await updateMaterial.mutateAsync({ id: renamingId, productId, title: newTitle });
       toast.success(language === "kk" ? "Сақталды" : "Сохранено");
@@ -849,6 +858,7 @@ const CreatorMaterialsReadOnlyList = ({
 
   const handleToggleBookmark = (mat: Mat) => {
     const existing = bookmarkIndex.get(mat.id)?.mine?.id ?? null;
+    if (existing?.startsWith(PENDING_BOOKMARK_PREFIX)) return;
     toggleBookmark.mutate({ materialId: mat.id, existingId: existing });
   };
 
@@ -999,6 +1009,7 @@ const CreatorMaterialsReadOnlyList = ({
           setRenameValue={setRenameValue}
           startRename={startRename}
           submitRename={submitRename}
+          cancelRename={cancelRename}
           isSavingRename={updateMaterial.isPending}
           onDelete={(mat) => setDeletingMat(mat)}
           onOpen={openMaterial}
@@ -1027,10 +1038,14 @@ const CreatorMaterialsReadOnlyList = ({
 
       <Dialog open={!!deletingMat} onOpenChange={(open) => !open && setDeletingMat(null)}>
         <DialogContent hideCloseButton className="max-w-md">
-          <DialogTitle className="font-normal">
-            {language === "kk" ? "Жойылған материал себетке жіберіледі" : "После удаления, материал отправиться в корзину"}
+          <DialogTitle className="text-center text-base font-medium leading-relaxed">
+            {{
+              ru: "После удаления материал отправится в корзину",
+              kk: "Жойылған материал себетке жіберіледі",
+              en: "After deletion, the material will go to the trash",
+            }[language]}
           </DialogTitle>
-          <div className="flex justify-end">
+          <div className="flex justify-center">
             <Button variant="destructive" onClick={confirmDelete}>
               {language === "kk" ? "Жою" : "Удалить"}
             </Button>
@@ -1051,6 +1066,7 @@ const MaterialNode = ({
   setRenameValue,
   startRename,
   submitRename,
+  cancelRename,
   isSavingRename,
   onDelete,
   onOpen,
@@ -1084,6 +1100,7 @@ const MaterialNode = ({
   setRenameValue: (v: string) => void;
   startRename: (m: Mat) => void;
   submitRename: () => void;
+  cancelRename: () => void;
   isSavingRename: boolean;
   onDelete: (m: Mat) => void;
   onOpen: (m: Mat) => void;
@@ -1114,6 +1131,16 @@ const MaterialNode = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const clickTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  const renameForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!isRenaming) return;
+    const finish = (event: PointerEvent) => {
+      if (isSavingRename || renameForm.current?.contains(event.target as Node)) return;
+      submitRename();
+    };
+    document.addEventListener("pointerdown", finish, true);
+    return () => document.removeEventListener("pointerdown", finish, true);
+  });
   const title = materialCardTitle(material);
   const canDownload = isDownloadableMaterial(material);
   const downloadUrl = canDownload ? getFileUrl(material, 'download') : null;
@@ -1251,6 +1278,7 @@ const MaterialNode = ({
           </div>
           {isRenaming ? (
             <form
+              ref={renameForm}
               className="flex min-w-0 flex-1 items-center gap-1"
               onClick={(e) => e.stopPropagation()}
               onSubmit={(e) => { e.preventDefault(); submitRename(); }}
@@ -1258,6 +1286,7 @@ const MaterialNode = ({
               <Input
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") cancelRename(); }}
                 autoFocus
                 className="h-8 text-sm flex-1 min-w-0"
               />
@@ -1356,7 +1385,8 @@ const MaterialNode = ({
               <Folder className="w-4 h-4 mr-2" />
               {language === "kk" ? "Папкаға жылжыту" : "Переместить в папку"}
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-56 max-h-72 overflow-y-auto">
+            <ContextMenuPortal>
+            <ContextMenuSubContent className="w-max min-w-56 max-w-[min(24rem,calc(100vw-1rem))] max-h-72 overflow-y-auto whitespace-normal">
               {(material.parent_id ?? null) !== null && (
                 <ContextMenuItem onSelect={() => onMoveToFolder(material.id, null)}>
                   <Home className="w-4 h-4 mr-2" />
@@ -1367,8 +1397,8 @@ const MaterialNode = ({
                 .filter((f) => f.id !== material.id && f.id !== (material.parent_id ?? null))
                 .map((f) => (
                   <ContextMenuItem key={f.id} onSelect={() => onMoveToFolder(material.id, f.id)}>
-                    <Folder className="w-4 h-4 mr-2" />
-                    {f.title}
+                    <Folder className="w-4 h-4 mr-2 shrink-0" />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{f.title}</span>
                   </ContextMenuItem>
                 ))}
               {allFolders.filter((f) => f.id !== material.id && f.id !== (material.parent_id ?? null)).length === 0 &&
@@ -1378,6 +1408,7 @@ const MaterialNode = ({
                   </div>
                 )}
             </ContextMenuSubContent>
+            </ContextMenuPortal>
           </ContextMenuSub>
           {isFolder && (
             <ContextMenuItem onSelect={() => onDownloadFolder(material.id)}>

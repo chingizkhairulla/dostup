@@ -56,9 +56,14 @@ export const indexBookmarks = (
   return map;
 };
 
+/** A star that is shown already but not saved yet: it has no server id. */
+export const PENDING_BOOKMARK_PREFIX = "pending:";
+
 export const useToggleBookmark = (viewer: BookmarkViewer | null) => {
   const qc = useQueryClient();
+  const queryKey = ["material-bookmarks", viewer?.userType, viewer?.userRef];
   return useMutation({
+    mutationKey: ["toggle-bookmark"],
     mutationFn: async ({
       materialId,
       existingId,
@@ -72,8 +77,31 @@ export const useToggleBookmark = (viewer: BookmarkViewer | null) => {
       });
       return data;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["material-bookmarks", viewer?.userType, viewer?.userRef] });
+    // The star changes at once; the server is updated in the background.
+    onMutate: async ({ materialId, existingId }) => {
+      if (!viewer?.userRef) return;
+      await qc.cancelQueries({ queryKey });
+      const previous = qc.getQueryData<MaterialBookmark[]>(queryKey);
+      const added: MaterialBookmark = {
+        id: `${PENDING_BOOKMARK_PREFIX}${materialId}`,
+        material_id: materialId,
+        user_type: viewer.userType,
+        user_ref: viewer.userRef,
+        is_public: false,
+        created_at: new Date().toISOString(),
+      };
+      qc.setQueryData<MaterialBookmark[]>(queryKey, (rows = []) =>
+        existingId ? rows.filter((row) => row.id !== existingId) : [...rows, added],
+      );
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) qc.setQueryData(queryKey, context.previous);
+    },
+    onSettled: () => {
+      // Reload once, after the last click, so an older answer cannot undo a newer one.
+      if (qc.isMutating({ mutationKey: ["toggle-bookmark"] }) > 1) return;
+      return qc.invalidateQueries({ queryKey });
     },
   });
 };
