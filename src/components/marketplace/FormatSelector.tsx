@@ -39,7 +39,7 @@ const FormatSelector = ({ value, onChange }: FormatSelectorProps) => {
             aria-expanded={open}
             aria-haspopup="listbox"
             aria-label={`${t("catalogFormatLabel")} ${t(current.labelKey)}`}
-            className="flex shrink-0 self-stretch items-center gap-1.5 whitespace-nowrap rounded-r-[10px] px-4 sm:px-5 text-[15px] font-medium text-[#1F2328] outline-none hover:bg-[#EDEEF0] focus-visible:bg-[#EDEEF0] focus-visible:outline-none motion-safe:transition-colors"
+            className="flex shrink-0 self-stretch items-center gap-1.5 whitespace-nowrap rounded-r-[10px] px-3 sm:px-5 text-[15px] font-medium text-[#1F2328] outline-none hover:bg-[#EDEEF0] focus-visible:bg-[#EDEEF0] focus-visible:outline-none motion-safe:transition-colors"
           >
             {!isMobile && <span className="text-[#6B7280]">{t("catalogFormatLabel")}</span>}
             <span aria-hidden>{current.emoji}</span>
@@ -68,7 +68,7 @@ const FormatSelector = ({ value, onChange }: FormatSelectorProps) => {
                     aria-selected={selected}
                     onClick={() => handleSelect(option.value)}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-ring",
+                      "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                       selected
                         ? "bg-[#FFF0E6] text-[#FF6B00]"
                         : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",

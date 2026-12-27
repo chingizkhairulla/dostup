@@ -103,8 +103,8 @@ function AppRoutes() {
 		if (ONBOARDING_ALLOWED_PATHS.has(location.pathname)) return
 		const here = `${location.pathname}${location.search}`
 		if (isPurchaseIntentPath(here)) rememberAuthNext(here)
-		navigate(ONBOARDING_PATH, { replace: true, state: { background: location } })
-	}, [location, navigate, needsOnboarding, status])
+		navigate(ONBOARDING_PATH, { replace: true, state: { background: background ?? (isLogin ? undefined : location) } })
+	}, [background, isLogin, location, navigate, needsOnboarding, status])
 
 	useEffect(() => {
 		const isPreview =

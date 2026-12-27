@@ -275,6 +275,17 @@ export function getActiveTopicsForScope(
   });
 }
 
+export function resolveTopicForSubcategory(
+  category: CatalogCategory | undefined,
+  subcategorySlug: string,
+  topic: string,
+): string {
+  const topicKey = normalizeTopicKey(topic);
+  if (!topicKey) return "";
+  const nextActiveTopics = getActiveTopicsForScope(category, subcategorySlug);
+  return nextActiveTopics.some((item) => normalizeTopicKey(item.name) === topicKey) ? topic : "";
+}
+
 export function sellerRating(products: Pick<CatalogProduct, "avg_rating" | "review_count">[]): {
   avg: number;
   count: number;

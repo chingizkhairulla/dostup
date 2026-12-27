@@ -41,6 +41,12 @@ const CategoryMenu = ({
   const pushedHistoryRef = useRef(false);
   const closingViaPopRef = useRef(false);
   const prevOpenRef = useRef(false);
+  const mobileStepRef = useRef<MobileStep>(mobileStep);
+  const activeCategorySlugRef = useRef(activeCategorySlug);
+  const categoriesRef = useRef(categories);
+  mobileStepRef.current = mobileStep;
+  activeCategorySlugRef.current = activeCategorySlug;
+  categoriesRef.current = categories;
 
   const orderedCategories = useMemo(
     () => reorderWithSelectedFirst(categories, selectedCategorySlug, (cat) => cat.slug),
@@ -71,32 +77,32 @@ const CategoryMenu = ({
 
   useEffect(() => {
     if (!open || !isMobile) return;
-    const state = { catalogMoreModal: true, step: mobileStep };
     if (!pushedHistoryRef.current) {
-      window.history.pushState(state, "");
+      window.history.pushState({ ...(window.history.state ?? {}), catalogMoreModal: true, step: mobileStepRef.current }, "");
       pushedHistoryRef.current = true;
     }
     const handlePopState = () => {
       if (!pushedHistoryRef.current) return;
       pushedHistoryRef.current = false;
-      const cat = categories.find((item) => item.slug === activeCategorySlug);
-      if (mobileStep === "topics") {
+      const step = mobileStepRef.current;
+      const cat = categoriesRef.current.find((item) => item.slug === activeCategorySlugRef.current);
+      if (step === "topics") {
         if (cat && cat.subcategories.length > 0) {
           setMobileStep("subcategories");
-          window.history.pushState({ catalogMoreModal: true, step: "subcategories" }, "");
+          window.history.pushState({ ...(window.history.state ?? {}), catalogMoreModal: true, step: "subcategories" }, "");
           pushedHistoryRef.current = true;
         } else {
           setMobileStep("categories");
           setActiveSubcategorySlug("");
-          window.history.pushState({ catalogMoreModal: true, step: "categories" }, "");
+          window.history.pushState({ ...(window.history.state ?? {}), catalogMoreModal: true, step: "categories" }, "");
           pushedHistoryRef.current = true;
         }
         return;
       }
-      if (mobileStep === "subcategories") {
+      if (step === "subcategories") {
         setMobileStep("categories");
         setActiveSubcategorySlug("");
-        window.history.pushState({ catalogMoreModal: true, step: "categories" }, "");
+        window.history.pushState({ ...(window.history.state ?? {}), catalogMoreModal: true, step: "categories" }, "");
         pushedHistoryRef.current = true;
         return;
       }
@@ -105,9 +111,7 @@ const CategoryMenu = ({
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [open, isMobile, mobileStep, activeCategorySlug, categories]);
-
-  if (categories.length === 0) return null;
+  }, [open, isMobile]);
 
   const activeCategory =
     orderedCategories.find((cat) => cat.slug === activeCategorySlug) ?? orderedCategories[0];
@@ -128,6 +132,8 @@ const CategoryMenu = ({
     return list;
   }, [activeCategory, activeSubcategorySlug, selectedCategorySlug, selectedTopic]);
 
+  if (categories.length === 0) return null;
+
   const isTopicSelected = (topicName: string) =>
     activeCategory?.slug === selectedCategorySlug &&
     normalizeTopicKey(selectedTopic) !== "" &&
@@ -138,6 +144,7 @@ const CategoryMenu = ({
       closingViaPopRef.current = true;
       pushedHistoryRef.current = false;
     }
+    setMobileStep("categories");
     onSelect(catSlug, subSlug, topicName);
     setOpen(false);
   };
@@ -401,7 +408,7 @@ const CategoryMenu = ({
                         }}
                         onClick={() => commitSelection(category.slug, "", "")}
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition-colors focus-ring",
+                          "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                           isSelected
                             ? "bg-[#FFF0E6] text-[#FF6B00]"
                             : isActive
@@ -444,7 +451,7 @@ const CategoryMenu = ({
                           onFocus={() => setActiveSubcategorySlug(sub.slug)}
                           onClick={() => commitSelection(activeCategory.slug, sub.slug, "")}
                           className={cn(
-                            "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition-colors focus-ring",
+                            "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                             isSelected
                               ? "bg-[#FFF0E6] text-[#FF6B00]"
                               : isFocused
@@ -484,7 +491,7 @@ const CategoryMenu = ({
                           aria-selected={selected}
                           onClick={() => commitSelection(activeCategory.slug, activeSubcategorySlug, topic.name)}
                           className={cn(
-                            "flex w-full items-center rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition-colors focus-ring",
+                            "flex w-full items-center rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                             selected
                               ? "bg-[#FFF0E6] text-[#FF6B00]"
                               : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",

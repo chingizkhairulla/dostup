@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -24,6 +25,37 @@ const SubcategoryModal = ({
 }: SubcategoryModalProps) => {
   const { t, language } = useLanguage();
   const isMobile = useIsMobile();
+  const pushedHistoryRef = useRef(false);
+  const closingViaPopRef = useRef(false);
+  const closingViaSelectRef = useRef(false);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+
+  useEffect(() => {
+    if (!isMobile || !open) {
+      if (pushedHistoryRef.current && !closingViaPopRef.current && !closingViaSelectRef.current) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+      } else {
+        pushedHistoryRef.current = false;
+      }
+      closingViaPopRef.current = false;
+      closingViaSelectRef.current = false;
+      return;
+    }
+    if (!pushedHistoryRef.current) {
+      window.history.pushState({ ...(window.history.state ?? {}), catalogSubcategoryModal: true }, "");
+      pushedHistoryRef.current = true;
+    }
+    const handlePop = () => {
+      if (!pushedHistoryRef.current) return;
+      pushedHistoryRef.current = false;
+      closingViaPopRef.current = true;
+      onOpenChangeRef.current(false);
+    };
+    window.addEventListener("popstate", handlePop);
+    return () => window.removeEventListener("popstate", handlePop);
+  }, [open, isMobile]);
 
   const body = (
     <div className="flex max-h-[65vh] flex-col">
@@ -40,11 +72,14 @@ const SubcategoryModal = ({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => {
+                  if (pushedHistoryRef.current) {
+                    closingViaSelectRef.current = true;
+                  }
                   onSelect(isSelected ? "" : sub.slug);
                   onOpenChange(false);
                 }}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left text-[15px] font-medium transition-colors focus-ring",
+                  "flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                   isSelected
                     ? "bg-[#FFF0E6] text-[#FF6B00]"
                     : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
@@ -78,6 +113,7 @@ const SubcategoryModal = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         hideCloseButton
+        onOpenAutoFocus={(e) => e.preventDefault()}
         overlayClassName="bg-black/50"
         className="w-[min(360px,calc(100vw-48px))] max-w-none gap-0 overflow-hidden rounded-2xl border border-[#E3E5E8] bg-white p-0 shadow-xl"
       >

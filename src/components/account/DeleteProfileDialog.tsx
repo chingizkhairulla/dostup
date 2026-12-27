@@ -107,6 +107,17 @@ const DeleteProfileDialog = ({
     if (status.data) setSalesClosed(status.data.salesClosed);
   }, [status.data]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open]);
+
   const canDelete = status.data?.activeBuyers === 0;
 
   const toggleSales = async (closed: boolean) => {
@@ -153,9 +164,12 @@ const DeleteProfileDialog = ({
         hideCloseButton
         overlayClassName="z-[95] bg-black/50"
         className={cn(
-          "z-[95] rounded-2xl border border-[#E3E5E8] bg-white p-6 shadow-xl sm:rounded-2xl",
+          "z-[95] w-[calc(100vw-2rem)] rounded-2xl border border-[#E3E5E8] bg-white p-6 shadow-xl sm:rounded-2xl",
           canDelete ? "max-w-[340px]" : "max-w-md",
         )}
+        onEscapeKeyDown={(e) => {
+          if (deleting) e.preventDefault();
+        }}
         onInteractOutside={(e) => deleting && e.preventDefault()}
       >
         {status.isLoading ? (
@@ -196,7 +210,7 @@ const DeleteProfileDialog = ({
                 type="button"
                 onClick={onClose}
                 disabled={deleting}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E3E5E8] bg-white px-4 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring disabled:opacity-60"
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E3E5E8] bg-white px-4 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0 disabled:opacity-60"
               >
                 {t("no")}
               </button>
@@ -204,7 +218,7 @@ const DeleteProfileDialog = ({
                 type="button"
                 onClick={() => void handleDelete()}
                 disabled={deleting}
-                className="inline-flex h-10 items-center justify-center rounded-xl bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-ring disabled:opacity-60"
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0 disabled:opacity-60"
               >
                 {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("yes")}
               </button>

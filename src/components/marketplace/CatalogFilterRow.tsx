@@ -234,7 +234,7 @@ const CatalogFilterRow = ({
               onClick={() => setSubModalOpen(true)}
               aria-pressed={Boolean(selectedSub)}
               className={cn(
-                "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                "inline-flex h-10 min-w-0 flex-auto items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
                 selectedSub
                   ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
                   : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
@@ -251,7 +251,7 @@ const CatalogFilterRow = ({
               onClick={() => setTopicModalOpen(true)}
               aria-pressed={Boolean(selectedTopicItem)}
               className={cn(
-                "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                "inline-flex h-10 min-w-0 flex-auto items-center justify-center gap-1 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
                 selectedTopicItem
                   ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
                   : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",

@@ -4,9 +4,10 @@ import { LanguageProvider } from "@/contexts/LanguageContext";
 import FormatSelector from "@/components/marketplace/FormatSelector";
 import CatalogFilterRow from "@/components/marketplace/CatalogFilterRow";
 import CatalogFiltersPanel, { countActiveCatalogFilters } from "@/components/marketplace/CatalogFiltersPanel";
+import SubcategoryModal from "@/components/marketplace/SubcategoryModal";
 import TopicModal from "@/components/marketplace/TopicModal";
 import CategoryMenu from "@/components/marketplace/CategoryMenu";
-import type { CatalogCategory } from "@/lib/catalog";
+import { resolveTopicForSubcategory, type CatalogCategory } from "@/lib/catalog";
 
 const isMobileMock = vi.hoisted(() => vi.fn(() => false));
 
@@ -334,6 +335,357 @@ describe("catalog redesign UI", () => {
     expect(screen.getByText("Ничего не найдено")).toBeInTheDocument();
     expect(dialog.className).toContain("h-[82dvh]");
     isMobileMock.mockReturnValue(false);
+  });
+
+  it("clamps mobile TopicModal height to compact visualViewport and keeps desktop height fixed", () => {
+    isMobileMock.mockReturnValue(true);
+    localStorage.setItem("language", "ru");
+    const origInnerHeight = window.innerHeight;
+    const origVisualViewport = window.visualViewport;
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 740 });
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      value: {
+        height: 220,
+        offsetTop: 0,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+
+    const { unmount } = render(
+      <LanguageProvider>
+        <TopicModal
+          open
+          onOpenChange={vi.fn()}
+          categorySlug="lessons"
+          topics={sampleCategories[0].topics!}
+          selectedTopic=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    const mobileDialog = screen.getByRole("dialog");
+    expect(mobileDialog.style.height).toBe("220px");
+    expect(mobileDialog.style.bottom).toBe("520px");
+    fireEvent.change(screen.getByPlaceholderText("Найти"), { target: { value: "zzzzz" } });
+    expect(screen.getByText("Ничего не найдено")).toBeInTheDocument();
+    expect(mobileDialog.style.height).toBe("220px");
+    unmount();
+
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: origInnerHeight });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: origVisualViewport });
+
+    isMobileMock.mockReturnValue(false);
+    render(
+      <LanguageProvider>
+        <TopicModal
+          open
+          onOpenChange={vi.fn()}
+          categorySlug="lessons"
+          topics={sampleCategories[0].topics!}
+          selectedTopic=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    const desktopDialog = screen.getByRole("dialog");
+    fireEvent.change(screen.getByPlaceholderText("Найти"), { target: { value: "zzzzz" } });
+    expect(screen.getByText("Ничего не найдено")).toBeInTheDocument();
+    expect(desktopDialog.querySelector(".h-\\[480px\\]")).not.toBeNull();
+  });
+
+  it("places desktop CatalogFiltersPanel above trigger when below overflows and commits price on Escape", () => {
+    isMobileMock.mockReturnValue(false);
+    localStorage.setItem("language", "ru");
+    const origInnerHeight = window.innerHeight;
+    const origInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+
+    const onPriceChange = vi.fn();
+    render(
+      <LanguageProvider>
+        <CatalogFiltersPanel
+          sort="best"
+          onSortChange={vi.fn()}
+          minBound={0}
+          maxBound={10000}
+          hasProducts
+          minPrice={null}
+          maxPrice={null}
+          onPriceChange={onPriceChange}
+        />
+      </LanguageProvider>,
+    );
+
+    const trigger = screen.getByRole("button", { name: /Фильтры/i });
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+      x: 1140,
+      y: 567,
+      top: 567,
+      bottom: 607,
+      left: 1140,
+      right: 1256,
+      width: 116,
+      height: 40,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.style.bottom).toBe("241px");
+    expect(dialog.style.top).toBe("");
+    expect(dialog.className).toContain("overflow-y-auto");
+    expect(dialog.className).toContain("origin-bottom-right");
+
+    const toInput = screen.getByLabelText("до");
+    fireEvent.change(toInput, { target: { value: "5000" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onPriceChange).toHaveBeenCalledWith(0, 5000);
+
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: origInnerHeight });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: origInnerWidth });
+  });
+
+  it("handles mobile popstate without leaving page in SubcategoryModal and TopicModal and avoids calling history.back on select", () => {
+    isMobileMock.mockReturnValue(true);
+    localStorage.setItem("language", "ru");
+    const backSpy = vi.spyOn(window.history, "back").mockImplementation(() => {});
+
+    const onSubOpenChange = vi.fn();
+    const onSubSelect = vi.fn();
+    const subRender = render(
+      <LanguageProvider>
+        <SubcategoryModal
+          open
+          onOpenChange={onSubOpenChange}
+          categorySlug="lessons"
+          subcategories={sampleCategories[0].subcategories}
+          selectedSubcategorySlug=""
+          onSelect={onSubSelect}
+        />
+      </LanguageProvider>,
+    );
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(onSubOpenChange).toHaveBeenCalledWith(false);
+    expect(backSpy).not.toHaveBeenCalled();
+    subRender.unmount();
+
+    const subSelectRender = render(
+      <LanguageProvider>
+        <SubcategoryModal
+          open
+          onOpenChange={vi.fn()}
+          categorySlug="lessons"
+          subcategories={sampleCategories[0].subcategories}
+          selectedSubcategorySlug=""
+          onSelect={onSubSelect}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Индивидуально/i }));
+    expect(onSubSelect).toHaveBeenCalledWith("individual");
+    expect(backSpy).not.toHaveBeenCalled();
+    subSelectRender.unmount();
+
+    const onTopicOpenChange = vi.fn();
+    const onTopicSelect = vi.fn();
+    const topicRender = render(
+      <LanguageProvider>
+        <TopicModal
+          open
+          onOpenChange={onTopicOpenChange}
+          categorySlug="lessons"
+          topics={sampleCategories[0].topics!}
+          selectedTopic=""
+          onSelect={onTopicSelect}
+        />
+      </LanguageProvider>,
+    );
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(onTopicOpenChange).toHaveBeenCalledWith(false);
+    expect(backSpy).not.toHaveBeenCalled();
+    topicRender.unmount();
+
+    const topicSelectRender = render(
+      <LanguageProvider>
+        <TopicModal
+          open
+          onOpenChange={vi.fn()}
+          categorySlug="lessons"
+          topics={sampleCategories[0].topics!}
+          selectedTopic=""
+          onSelect={onTopicSelect}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Английский/i }));
+    expect(onTopicSelect).toHaveBeenCalledWith("🇬🇧 Английский");
+    expect(backSpy).not.toHaveBeenCalled();
+    topicSelectRender.unmount();
+
+    backSpy.mockRestore();
+    isMobileMock.mockReturnValue(false);
+  });
+
+  it("renders CategoryMenu safely when categories start empty and load later", () => {
+    localStorage.setItem("language", "ru");
+    const { rerender } = render(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[]}
+          selectedCategorySlug=""
+          selectedSubcategorySlug=""
+          selectedTopic=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "Ещё" })).toBeNull();
+    rerender(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={sampleCategories}
+          selectedCategorySlug=""
+          selectedSubcategorySlug=""
+          selectedTopic=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Ещё" })).toBeInTheDocument();
+  });
+
+  it("uses flex-auto on mobile CatalogFilterRow buttons so labels size proportionally", () => {
+    isMobileMock.mockReturnValue(true);
+    localStorage.setItem("language", "ru");
+    render(
+      <LanguageProvider>
+        <CatalogFilterRow
+          categories={sampleCategories}
+          categorySlug="lessons"
+          subcategorySlug=""
+          topic=""
+          sort="best"
+          minBound={0}
+          maxBound={10000}
+          hasPriceProducts
+          minPrice={null}
+          maxPrice={null}
+          onSubcategoryChange={vi.fn()}
+          onTopicChange={vi.fn()}
+          onSortChange={vi.fn()}
+          onPriceChange={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    const subBtn = screen.getByRole("button", { name: "Подкатегории" });
+    const topicBtn = screen.getByRole("button", { name: "Темы" });
+    expect(subBtn.className).toContain("flex-auto");
+    expect(subBtn.className).not.toContain("flex-1");
+    expect(topicBtn.className).toContain("flex-auto");
+    expect(topicBtn.className).not.toContain("flex-1");
+    isMobileMock.mockReturnValue(false);
+  });
+
+  it("uses inset focus rings on option buttons inside SubcategoryModal, desktop CategoryMenu, and FormatSelector", () => {
+    isMobileMock.mockReturnValue(false);
+    localStorage.setItem("language", "ru");
+
+    const subRender = render(
+      <LanguageProvider>
+        <SubcategoryModal
+          open
+          onOpenChange={vi.fn()}
+          categorySlug="lessons"
+          subcategories={sampleCategories[0].subcategories}
+          selectedSubcategorySlug=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    const subOption = screen.getByRole("button", { name: /Индивидуально/i });
+    expect(subOption.className).toContain("focus-visible:ring-inset");
+    expect(subOption.className).not.toContain("focus-ring");
+    subRender.unmount();
+
+    const catRender = render(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={sampleCategories}
+          selectedCategorySlug="lessons"
+          selectedSubcategorySlug=""
+          selectedTopic=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    const catOption = screen.getByRole("option", { name: /Уроки/i });
+    const catSubOption = screen.getByRole("option", { name: /Индивидуально/i });
+    const catTopicOption = screen.getByRole("option", { name: /Английский/i });
+    [catOption, catSubOption, catTopicOption].forEach((el) => {
+      expect(el.className).toContain("focus-visible:ring-inset");
+      expect(el.className).not.toContain("focus-ring");
+    });
+    catRender.unmount();
+
+    const fmtRender = render(
+      <LanguageProvider>
+        <FormatSelector value="any" onChange={vi.fn()} />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Формат:/i }));
+    const fmtOption = screen.getByRole("option", { name: /Онлайн/i });
+    expect(fmtOption.className).toContain("focus-visible:ring-inset");
+    expect(fmtOption.className).not.toContain("focus-ring");
+    fmtRender.unmount();
+  });
+
+  it("clears stale topic when switching to a subcategory where that topic is absent", () => {
+    const programsCat: CatalogCategory = {
+      id: "p1",
+      slug: "programs",
+      name_ru: "Программы",
+      name_kk: "Бағдарламалар",
+      emoji: "📋",
+      sort_order: 1,
+      product_count: 2,
+      purchase_count: 2,
+      subcategories: [
+        { id: "w", slug: "workouts", emoji: "🏋️", name_ru: "Тренировки", name_kk: "Жаттығулар", sort_order: 1, product_count: 1 },
+        { id: "ed", slug: "education", emoji: "🎓", name_ru: "Обучение", name_kk: "Оқу", sort_order: 2, product_count: 1 },
+      ],
+      topics: [
+        {
+          name: "🏋️ Фитнес",
+          normalized_name: "фитнес",
+          product_count: 1,
+          purchase_count: 1,
+          newest_at: "2026-12-01T00:00:00Z",
+          by_subcategory: {
+            workouts: { product_count: 1, purchase_count: 1, newest_at: "2026-12-01T00:00:00Z" },
+          },
+        },
+        {
+          name: "🇬🇧 Английский",
+          normalized_name: "английский",
+          product_count: 1,
+          purchase_count: 1,
+          newest_at: "2026-12-02T00:00:00Z",
+          by_subcategory: {
+            workouts: { product_count: 1, purchase_count: 1, newest_at: "2026-12-02T00:00:00Z" },
+            education: { product_count: 1, purchase_count: 1, newest_at: "2026-12-02T00:00:00Z" },
+          },
+        },
+      ],
+    };
+
+    expect(resolveTopicForSubcategory(programsCat, "workouts", "🏋️ Фитнес")).toBe("🏋️ Фитнес");
+    expect(resolveTopicForSubcategory(programsCat, "education", "🏋️ Фитнес")).toBe("");
+    expect(resolveTopicForSubcategory(programsCat, "education", "🇬🇧 Английский")).toBe("🇬🇧 Английский");
   });
 
   it("aligns subcategories and topics to the left and pins filters to the right", async () => {

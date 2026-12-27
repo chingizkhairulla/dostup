@@ -11,24 +11,24 @@ vi.mock("@/lib/sessionApi", () => ({
   creatorCreds: () => ({ token: "tok-1", creatorName: "seller" }),
 }));
 
-function renderDialog(props: { onConfirmDelete?: () => Promise<boolean> } = {}) {
+function renderDialog(props: { onConfirmDelete?: () => Promise<boolean>; deleting?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onConfirmDelete = props.onConfirmDelete ?? vi.fn().mockResolvedValue(true);
   const onClose = vi.fn();
-  render(
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <DeleteProfileDialog
           open
           profileId="seller-1"
-          deleting={false}
+          deleting={props.deleting ?? false}
           onClose={onClose}
           onConfirmDelete={onConfirmDelete}
         />
       </LanguageProvider>
     </QueryClientProvider>,
   );
-  return { onConfirmDelete, onClose };
+  return { ...result, onConfirmDelete, onClose };
 }
 
 describe("DeleteProfileDialog", () => {
@@ -160,5 +160,29 @@ describe("DeleteProfileDialog", () => {
         closed: true,
       });
     });
+  });
+
+  it("stops Escape from bubbling to window and keeps mobile side margins", async () => {
+    invokeApiMock.mockResolvedValue({ activeBuyers: 0, salesClosed: true });
+    const windowKeyHandler = vi.fn();
+    window.addEventListener("keydown", windowKeyHandler);
+
+    const first = renderDialog({ deleting: false });
+    expect(await screen.findByRole("heading", { name: "Точно удалить?" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog").className).toContain("w-[calc(100vw-2rem)]");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(windowKeyHandler).not.toHaveBeenCalled();
+    expect(first.onClose).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    const second = renderDialog({ deleting: true });
+    expect(await screen.findByRole("heading", { name: "Точно удалить?" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(windowKeyHandler).not.toHaveBeenCalled();
+    expect(second.onClose).not.toHaveBeenCalled();
+    second.unmount();
+
+    window.removeEventListener("keydown", windowKeyHandler);
   });
 });

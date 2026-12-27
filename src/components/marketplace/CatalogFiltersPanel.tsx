@@ -52,7 +52,13 @@ const CatalogFiltersPanel = ({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
-  const [popoverPos, setPopoverPos] = useState<{ top: number; right: number }>({ top: 0, right: 16 });
+  const [popoverPos, setPopoverPos] = useState<{
+    top?: number;
+    bottom?: number;
+    right: number;
+    maxHeight: number;
+    placement: "bottom" | "top";
+  }>({ top: 0, right: 16, maxHeight: 400, placement: "bottom" });
   const [desktopMounted, setDesktopMounted] = useState(false);
   const [desktopVisible, setDesktopVisible] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
@@ -67,11 +73,64 @@ const CatalogFiltersPanel = ({
 
   const [fromInput, setFromInput] = useState<string>(String(effectiveMin));
   const [toInput, setToInput] = useState<string>(String(effectiveMax));
+  const fromInputRef = useRef(fromInput);
+  const toInputRef = useRef(toInput);
+  fromInputRef.current = fromInput;
+  toInputRef.current = toInput;
 
   useEffect(() => {
     setFromInput(String(effectiveMin));
     setToInput(String(effectiveMax));
   }, [effectiveMin, effectiveMax]);
+
+  const applyRange = (nextMin: number, nextMax: number) => {
+    const clampedMin = Math.min(Math.max(Math.round(nextMin), safeMin), safeMax);
+    const clampedMax = Math.min(Math.max(Math.round(nextMax), clampedMin), safeMax);
+    const isFullRange = clampedMin <= safeMin && clampedMax >= safeMax;
+    onPriceChange(
+      isFullRange ? null : clampedMin,
+      isFullRange ? null : clampedMax,
+    );
+  };
+
+  const commitPendingPrices = () => {
+    const rawFrom = fromInputRef.current.trim();
+    const rawTo = toInputRef.current.trim();
+    const fromChanged = rawFrom !== String(effectiveMin);
+    const toChanged = rawTo !== String(effectiveMax);
+    if (!fromChanged && !toChanged) return;
+    const parsedFrom = Number(rawFrom.replace(/[^\d]/g, ""));
+    const parsedTo = Number(rawTo.replace(/[^\d]/g, ""));
+    const nextFrom =
+      !fromChanged
+        ? effectiveMin
+        : Number.isNaN(parsedFrom) || rawFrom === ""
+          ? safeMin
+          : Math.min(Math.max(parsedFrom, safeMin), safeMax);
+    const nextTo =
+      !toChanged
+        ? effectiveMax
+        : Number.isNaN(parsedTo) || rawTo === ""
+          ? safeMax
+          : Math.min(Math.max(parsedTo, safeMin), safeMax);
+    if (toChanged && !fromChanged) {
+      applyRange(Math.min(nextFrom, nextTo), nextTo);
+      return;
+    }
+    if (fromChanged && !toChanged) {
+      applyRange(nextFrom, Math.max(nextFrom, nextTo));
+      return;
+    }
+    applyRange(Math.min(nextFrom, nextTo), Math.max(nextFrom, nextTo));
+  };
+
+  const commitPendingPricesRef = useRef(commitPendingPrices);
+  commitPendingPricesRef.current = commitPendingPrices;
+
+  const closePanel = () => {
+    commitPendingPricesRef.current();
+    setOpen(false);
+  };
 
   const activeCount = countActiveCatalogFilters({
     minPrice,
@@ -85,19 +144,40 @@ const CatalogFiltersPanel = ({
     const updatePosition = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      setPopoverPos({
-        top: rect.bottom + 8,
-        right: Math.max(12, window.innerWidth - rect.right),
-      });
+      const margin = 12;
+      const gap = 8;
+      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - gap - margin);
+      const spaceAbove = Math.max(0, rect.top - gap - margin);
+      const panelHeight = popoverRef.current?.offsetHeight || 310;
+      const placeAbove = spaceBelow < panelHeight && spaceAbove > spaceBelow;
+      setPopoverPos(
+        placeAbove
+          ? {
+              bottom: Math.max(margin, window.innerHeight - rect.top + gap),
+              right: Math.max(margin, window.innerWidth - rect.right),
+              maxHeight: Math.max(160, spaceAbove),
+              placement: "top",
+            }
+          : {
+              top: Math.max(margin, rect.bottom + gap),
+              right: Math.max(margin, window.innerWidth - rect.right),
+              maxHeight: Math.max(160, spaceBelow),
+              placement: "bottom",
+            },
+      );
     };
     updatePosition();
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        commitPendingPricesRef.current();
+        setOpen(false);
+      }
     };
     const handleMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (popoverRef.current?.contains(target)) return;
       if (triggerRef.current?.contains(target)) return;
+      commitPendingPricesRef.current();
       setOpen(false);
     };
     window.addEventListener("resize", updatePosition);
@@ -110,7 +190,7 @@ const CatalogFiltersPanel = ({
       window.removeEventListener("keydown", handleKey);
       document.removeEventListener("mousedown", handleMouseDown);
     };
-  }, [open, isMobile]);
+  }, [open, isMobile, desktopMounted]);
 
   useEffect(() => {
     if (closeTimerRef.current !== null) {
@@ -162,28 +242,19 @@ const CatalogFiltersPanel = ({
       return;
     }
     if (!pushedHistoryRef.current) {
-      window.history.pushState({ catalogFiltersModal: true }, "");
+      window.history.pushState({ ...(window.history.state ?? {}), catalogFiltersModal: true }, "");
       pushedHistoryRef.current = true;
     }
     const handlePop = () => {
       if (!pushedHistoryRef.current) return;
       pushedHistoryRef.current = false;
       closingViaPopRef.current = true;
+      commitPendingPricesRef.current();
       setOpen(false);
     };
     window.addEventListener("popstate", handlePop);
     return () => window.removeEventListener("popstate", handlePop);
   }, [open, isMobile]);
-
-  const applyRange = (nextMin: number, nextMax: number) => {
-    const clampedMin = Math.min(Math.max(Math.round(nextMin), safeMin), safeMax);
-    const clampedMax = Math.min(Math.max(Math.round(nextMax), clampedMin), safeMax);
-    const isFullRange = clampedMin <= safeMin && clampedMax >= safeMax;
-    onPriceChange(
-      isFullRange ? null : clampedMin,
-      isFullRange ? null : clampedMax,
-    );
-  };
 
   const handleSliderChange = (values: number[]) => {
     if (values.length === 1) {
@@ -260,7 +331,7 @@ const CatalogFiltersPanel = ({
           <div className="space-y-3">
             <p className="text-sm font-medium text-[#6B7280]">{t("catalogPriceLabel")}</p>
             <div className="grid grid-cols-2 gap-2.5">
-              <label className="flex items-center gap-2 rounded-xl border border-[#E3E5E8] bg-white px-3 py-2">
+              <label className="flex items-center gap-2 rounded-xl border border-[#E3E5E8] bg-white px-3 py-2 focus-within:border-[#FF6B00] focus-within:ring-1 focus-within:ring-[#FF6B00]">
                 <span className="text-xs text-[#9AA0A6]">{t("catalogPriceFrom")}</span>
                 <input
                   type="text"
@@ -275,7 +346,7 @@ const CatalogFiltersPanel = ({
                   className="min-w-0 flex-1 bg-transparent text-sm font-medium text-[#1F2328] outline-none"
                 />
               </label>
-              <label className="flex items-center gap-2 rounded-xl border border-[#E3E5E8] bg-white px-3 py-2">
+              <label className="flex items-center gap-2 rounded-xl border border-[#E3E5E8] bg-white px-3 py-2 focus-within:border-[#FF6B00] focus-within:ring-1 focus-within:ring-[#FF6B00]">
                 <span className="text-xs text-[#9AA0A6]">{t("catalogPriceTo")}</span>
                 <input
                   type="text"
@@ -291,7 +362,7 @@ const CatalogFiltersPanel = ({
                 />
               </label>
             </div>
-            <div className="px-1 py-2">
+            <div data-vaul-no-drag className="px-1 py-2">
               <Slider
                 value={sliderValue}
                 min={safeMin}
@@ -318,7 +389,10 @@ const CatalogFiltersPanel = ({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={t("catalogFilters")}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          if (open) closePanel();
+          else setOpen(true);
+        }}
         className={cn(
           "relative inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
           showLabel ? "px-4" : "w-10 px-0",
@@ -348,7 +422,13 @@ const CatalogFiltersPanel = ({
       </button>
 
       {isMobile ? (
-        <Drawer open={open} onOpenChange={setOpen}>
+        <Drawer
+          open={open}
+          onOpenChange={(next) => {
+            if (!next) closePanel();
+            else setOpen(true);
+          }}
+        >
           <DrawerContent
             className="rounded-t-2xl border-[#E3E5E8] bg-white pb-[env(safe-area-inset-bottom)] [&>div:first-child]:mt-2.5 [&>div:first-child]:h-1 [&>div:first-child]:w-10 [&>div:first-child]:bg-[#D1D5DB]"
             overlayClassName="bg-black/50"
@@ -371,16 +451,26 @@ const CatalogFiltersPanel = ({
                 desktopVisible ? "opacity-100" : "pointer-events-none opacity-0",
               )}
               aria-hidden
-              onClick={() => setOpen(false)}
+              onClick={closePanel}
             />
             <div
               ref={popoverRef}
               role="dialog"
               aria-label={t("catalogFilters")}
-              style={{ top: popoverPos.top, right: popoverPos.right }}
+              style={{
+                top: popoverPos.top,
+                bottom: popoverPos.bottom,
+                right: popoverPos.right,
+                maxHeight: popoverPos.maxHeight,
+              }}
               className={cn(
-                "fixed z-50 w-[300px] origin-top-right rounded-2xl border border-[#E3E5E8] bg-white p-4 shadow-xl transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
-                desktopVisible ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none -translate-y-1 scale-95 opacity-0",
+                "fixed z-50 w-[300px] overflow-y-auto rounded-2xl border border-[#E3E5E8] bg-white p-4 shadow-xl transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+                popoverPos.placement === "top" ? "origin-bottom-right" : "origin-top-right",
+                desktopVisible
+                  ? "translate-y-0 scale-100 opacity-100"
+                  : popoverPos.placement === "top"
+                    ? "pointer-events-none translate-y-1 scale-95 opacity-0"
+                    : "pointer-events-none -translate-y-1 scale-95 opacity-0",
               )}
             >
               {panelBody}

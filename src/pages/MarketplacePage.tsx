@@ -32,6 +32,7 @@ import {
   categoryLabel,
   computeVisibleCategories,
   promoteCategoryToFirst,
+  resolveTopicForSubcategory,
   VISIBLE_CATEGORY_COUNT,
   type CatalogProduct,
 } from "@/lib/catalog";
@@ -362,12 +363,14 @@ const MarketplacePage = () => {
   };
 
   const handleSubcategoryChange = (nextSubSlug: string) => {
-    setScope(categorySlug, nextSubSlug, topic);
-    if (nextSubSlug || topic) {
+    const currentCategory = categories.find((item) => item.slug === categorySlug);
+    const nextTopic = resolveTopicForSubcategory(currentCategory, nextSubSlug, topic);
+    setScope(categorySlug, nextSubSlug, nextTopic);
+    if (nextSubSlug || nextTopic) {
       recordInterest({
         categorySlug: categorySlug || null,
         subcategorySlug: nextSubSlug || null,
-        topic: topic || null,
+        topic: nextTopic || null,
       });
     } else if (categorySlug) {
       recordInterest({ categorySlug, subcategorySlug: null, topic: null });
@@ -422,7 +425,7 @@ const MarketplacePage = () => {
 
             <div className="relative mx-auto flex w-full max-w-[760px] items-center rounded-[10px] border border-transparent bg-[#F6F7F8] transition-colors focus-within:border-[#FF6B00] focus-within:ring-1 focus-within:ring-[#FF6B00]">
               <Search
-                className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9AA0A6]"
+                className="pointer-events-none absolute left-3.5 sm:left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9AA0A6]"
                 aria-hidden
               />
               <input
@@ -430,7 +433,7 @@ const MarketplacePage = () => {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("searchCatalogPlaceholder")}
                 aria-label={t("searchCatalogPlaceholder")}
-                className="h-[62px] min-w-0 flex-1 rounded-l-[10px] border-0 bg-transparent pl-[52px] pr-3 text-base text-[#1F2328] outline-none placeholder:text-[#9AA0A6] focus-visible:outline-none"
+                className="h-[62px] min-w-0 flex-1 rounded-l-[10px] border-0 bg-transparent pl-10 pr-2 sm:pl-[52px] sm:pr-3 text-base text-[#1F2328] outline-none placeholder:text-[#9AA0A6] focus-visible:outline-none"
                 type="search"
                 autoComplete="off"
               />

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -5,33 +6,48 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import WelcomePage from "@/pages/WelcomePage";
 
-const logoutMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const authState = vi.hoisted(() => ({
+  status: "authenticated" as "authenticated" | "guest" | "loading",
+  needsOnboarding: true,
+  setStatus: null as null | ((next: "authenticated" | "guest" | "loading") => void),
+}));
+const logoutMock = vi.hoisted(() =>
+  vi.fn(async () => {
+    authState.setStatus?.("guest");
+    await Promise.resolve();
+  }),
+);
 const createProfileMock = vi.hoisted(() => vi.fn());
 const invokeApiMock = vi.hoisted(() => vi.fn().mockResolvedValue({ nickname: "alex", exists: false }));
 
 vi.mock("@/contexts/SimpleAuthContext", () => ({
-  useSimpleAuth: () => ({
-    status: "authenticated",
-    needsOnboarding: true,
-    profileType: null,
-    createProfile: createProfileMock,
-    setProfileAvatar: vi.fn(),
-    logout: logoutMock,
-  }),
+  useSimpleAuth: () => {
+    const [status, setStatus] = useState(authState.status);
+    authState.setStatus = setStatus;
+    return {
+      status,
+      needsOnboarding: authState.needsOnboarding,
+      profileType: null,
+      createProfile: createProfileMock,
+      setProfileAvatar: vi.fn(),
+      logout: logoutMock,
+    };
+  },
 }));
 
 vi.mock("@/lib/sessionApi", () => ({
   invokeApi: invokeApiMock,
 }));
 
-const renderWelcome = () => {
+const renderWelcome = (initialEntry: string | { pathname: string; state?: unknown } = "/welcome") => {
   const queryClient = new QueryClient();
   return render(
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <MemoryRouter initialEntries={["/welcome"]}>
+        <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route path="/welcome" element={<WelcomePage />} />
+            <Route path="/login" element={<div>login-page</div>} />
             <Route path="/" element={<div>home</div>} />
           </Routes>
         </MemoryRouter>
@@ -43,6 +59,9 @@ const renderWelcome = () => {
 describe("WelcomePage role selection modal", () => {
   beforeEach(() => {
     localStorage.setItem("language", "ru");
+    authState.status = "authenticated";
+    authState.needsOnboarding = true;
+    authState.setStatus = null;
     logoutMock.mockClear();
     createProfileMock.mockReset();
     invokeApiMock.mockClear();
@@ -86,5 +105,20 @@ describe("WelcomePage role selection modal", () => {
     await waitFor(() => {
       expect(logoutMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("navigates to background target instead of /login when logout sets status to guest synchronously", async () => {
+    renderWelcome({
+      pathname: "/welcome",
+      state: { background: { pathname: "/", search: "", hash: "" } },
+    });
+
+    fireEvent.click(screen.getByTestId("welcome-modal-backdrop"));
+
+    await waitFor(() => {
+      expect(screen.getByText("home")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("login-page")).toBeNull();
+    expect(logoutMock).toHaveBeenCalledTimes(1);
   });
 });

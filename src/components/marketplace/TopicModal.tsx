@@ -32,6 +32,37 @@ const TopicModal = ({
   const [dragging, setDragging] = useState(false);
   const [viewportStyle, setViewportStyle] = useState<{ bottom: number; height: number } | null>(null);
   const touchStartYRef = useRef<number | null>(null);
+  const pushedHistoryRef = useRef(false);
+  const closingViaPopRef = useRef(false);
+  const closingViaSelectRef = useRef(false);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+
+  useEffect(() => {
+    if (!isMobile || !open) {
+      if (pushedHistoryRef.current && !closingViaPopRef.current && !closingViaSelectRef.current) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+      } else {
+        pushedHistoryRef.current = false;
+      }
+      closingViaPopRef.current = false;
+      closingViaSelectRef.current = false;
+      return;
+    }
+    if (!pushedHistoryRef.current) {
+      window.history.pushState({ ...(window.history.state ?? {}), catalogTopicModal: true }, "");
+      pushedHistoryRef.current = true;
+    }
+    const handlePop = () => {
+      if (!pushedHistoryRef.current) return;
+      pushedHistoryRef.current = false;
+      closingViaPopRef.current = true;
+      onOpenChangeRef.current(false);
+    };
+    window.addEventListener("popstate", handlePop);
+    return () => window.removeEventListener("popstate", handlePop);
+  }, [open, isMobile]);
 
   useEffect(() => {
     if (!open) {
@@ -55,7 +86,8 @@ const TopicModal = ({
         return;
       }
       const bottom = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      const height = Math.max(260, Math.round(vv.height * 0.82));
+      const available = Math.max(0, Math.floor(vv.height));
+      const height = Math.min(available, Math.max(Math.min(260, available), Math.round(available * 0.82)));
       setViewportStyle({ bottom, height });
     };
     update();
@@ -125,7 +157,7 @@ const TopicModal = ({
         aria-label={t("catalogFindPlaceholder")}
         type="search"
         autoComplete="off"
-        className="h-10 w-full rounded-xl border border-[#E3E5E8] bg-[#F6F7F8] pl-10 pr-3 text-sm text-[#1F2328] outline-none transition-colors placeholder:text-[#9AA0A6] focus:border-[#FF6B00] focus:bg-white focus:ring-1 focus:ring-[#FF6B00]"
+        className="h-10 w-full rounded-xl border border-[#E3E5E8] bg-[#F6F7F8] pl-10 pr-3 text-base sm:text-sm text-[#1F2328] outline-none transition-colors placeholder:text-[#9AA0A6] focus:border-[#FF6B00] focus:bg-white focus:ring-1 focus:ring-[#FF6B00]"
       />
     </div>
   );
@@ -150,6 +182,9 @@ const TopicModal = ({
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => {
+                        if (pushedHistoryRef.current) {
+                          closingViaSelectRef.current = true;
+                        }
                         onSelect(isSelected ? "" : item.name);
                         onOpenChange(false);
                       }}
@@ -186,7 +221,7 @@ const TopicModal = ({
             }}
             className={cn(
               "fixed inset-x-0 bottom-0 z-50 flex h-[82dvh] flex-col rounded-t-2xl border-t border-[#E3E5E8] bg-white pb-[env(safe-area-inset-bottom)] shadow-xl outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
-              !dragging && "transition-transform",
+              !dragging && dragY > 0 && "transition-transform",
             )}
           >
             <DialogTitle className="sr-only">{t("catalogTopicLabel")}</DialogTitle>
@@ -217,7 +252,7 @@ const TopicModal = ({
         className="w-[min(560px,calc(100vw-48px))] max-w-none gap-0 overflow-hidden rounded-2xl border border-[#E3E5E8] bg-white p-0 shadow-xl"
       >
         <DialogTitle className="sr-only">{t("catalogTopicLabel")}</DialogTitle>
-        <div className="flex min-h-[320px] max-h-[70vh] flex-col">
+        <div className="flex h-[480px] max-h-[70vh] flex-col">
           <div className="shrink-0 px-5 pt-4 pb-3">
             <h2 className="text-center text-lg font-semibold text-[#1F2328]">{t("catalogTopicLabel")}</h2>
             {searchField}

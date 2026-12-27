@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,6 +29,7 @@ const WelcomePage = () => {
   const [nicknameError, setNicknameError] = useState<string | null>(null);
   const [suggestedNickname, setSuggestedNickname] = useState("");
   const [ownNickname, setOwnNickname] = useState<string | null>(null);
+  const closingRef = useRef(false);
 
   useEffect(() => {
     if (status !== "authenticated" || !needsOnboarding) return;
@@ -42,7 +43,7 @@ const WelcomePage = () => {
   }, [status, needsOnboarding]);
 
   useEffect(() => {
-    if (status === "loading" || saving) return;
+    if (status === "loading" || saving || closingRef.current) return;
     if (status === "guest") {
       navigate("/login", { replace: true });
       return;
@@ -61,7 +62,8 @@ const WelcomePage = () => {
   }, []);
 
   const closeAndSignOut = useCallback(async () => {
-    if (saving) return;
+    if (saving || closingRef.current) return;
+    closingRef.current = true;
     const background = readLoginBackground(location.state);
     const target = background ? `${background.pathname}${background.search}${background.hash}` : "/";
     await logout();
