@@ -30,6 +30,7 @@ const WelcomePage = () => {
   const [suggestedNickname, setSuggestedNickname] = useState("");
   const [ownNickname, setOwnNickname] = useState<string | null>(null);
   const closingRef = useRef(false);
+  const cancelCropRef = useRef<(() => boolean) | null>(null);
 
   useEffect(() => {
     if (status !== "authenticated" || !needsOnboarding) return;
@@ -72,6 +73,7 @@ const WelcomePage = () => {
 
   const handleBack = useCallback(() => {
     if (saving) return;
+    if (cancelCropRef.current?.()) return;
     setStep("role");
     setSetupType(null);
     setSetupError(null);
@@ -153,8 +155,8 @@ const WelcomePage = () => {
         aria-modal="true"
         aria-label={step === "role" ? t("chooseYourRole") : t("sellerSetupTitle")}
         className={cn(
-          "relative z-10 flex w-full flex-col motion-safe:animate-fade-in sm:h-auto sm:max-w-md",
-          step === "setup" ? "h-full" : "max-w-md",
+          "relative z-10 w-full max-h-full overflow-y-auto motion-safe:animate-fade-in sm:h-auto sm:max-w-md sm:rounded-2xl",
+          step === "setup" ? "h-full" : "max-w-md rounded-2xl",
         )}
       >
         {step === "setup" && (
@@ -177,6 +179,7 @@ const WelcomePage = () => {
             suggestedNickname={suggestedNickname}
             ownNickname={ownNickname}
             nicknameError={nicknameError}
+            cancelCropRef={cancelCropRef}
             onContinue={(displayName, avatarFile, nickname) => void handleSetup(displayName, avatarFile, nickname)}
           />
         ) : (
