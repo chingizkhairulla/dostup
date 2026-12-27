@@ -34,6 +34,8 @@ type CatalogFilterRowProps = {
   className?: string;
 };
 
+const RESIZE_SETTLE_MS = 250;
+
 function useIsOverflowing(ref: React.RefObject<HTMLElement | null>, depKey: string) {
   const [overflowing, setOverflowing] = useState(false);
 
@@ -43,15 +45,23 @@ function useIsOverflowing(ref: React.RefObject<HTMLElement | null>, depKey: stri
       setOverflowing(false);
       return;
     }
+    let settleTimer: number | undefined;
+    const isOverflowing = () => el.scrollWidth > el.clientWidth + 1;
     const measure = () => {
-      setOverflowing(el.scrollWidth > el.clientWidth + 1);
+      window.clearTimeout(settleTimer);
+      if (!isOverflowing()) {
+        setOverflowing(false);
+        return;
+      }
+      settleTimer = window.setTimeout(() => setOverflowing(isOverflowing()), RESIZE_SETTLE_MS);
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return () => window.clearTimeout(settleTimer);
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     window.addEventListener("resize", measure);
     return () => {
+      window.clearTimeout(settleTimer);
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
@@ -94,25 +104,30 @@ const CatalogFilterRow = ({
     [category?.subcategories],
   );
 
-  const orderedSubcategories = useMemo(
-    () => reorderWithSelectedFirst(subcategories, subcategorySlug, (sub) => sub.slug),
-    [subcategories, subcategorySlug],
-  );
-
   const activeTopics = useMemo(
     () => getActiveTopicsForScope(category, subcategorySlug),
     [category, subcategorySlug],
   );
 
-  const orderedTopics = useMemo(
-    () => reorderWithSelectedFirst(activeTopics, topic, (item) => item.name),
-    [activeTopics, topic],
-  );
-
   const hasSubcategories = subcategories.length > 0;
-  const hasTopics = orderedTopics.length > 0;
+  const hasTopics = activeTopics.length > 0;
   const [renderTopics, setRenderTopics] = useState(hasTopics);
   const [topicsExpanded, setTopicsExpanded] = useState(hasTopics);
+
+  const subOverflow = useIsOverflowing(subScrollRef, `${categorySlug}:${subcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
+  const topicOverflow = useIsOverflowing(topicScrollRef, `${categorySlug}:${activeTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}:${topicsExpanded}`);
+  const showTopicDropdown = topicsExpanded && topicOverflow;
+
+  const orderedSubcategories = useMemo(
+    () => (subOverflow ? reorderWithSelectedFirst(subcategories, subcategorySlug, (sub) => sub.slug) : subcategories),
+    [subOverflow, subcategories, subcategorySlug],
+  );
+
+  const orderedTopics = useMemo(
+    () => (topicOverflow ? reorderWithSelectedFirst(activeTopics, topic, (item) => item.name) : activeTopics),
+    [topicOverflow, activeTopics, topic],
+  );
+
   const [lastTopics, setLastTopics] = useState(orderedTopics);
 
   useEffect(() => {
@@ -128,10 +143,6 @@ const CatalogFilterRow = ({
   }, [hasTopics, orderedTopics]);
 
   const displayedTopics = hasTopics ? orderedTopics : lastTopics;
-  const subOverflow = useIsOverflowing(subScrollRef, `${subcategories.length}:${subcategorySlug}:${language}:${isMobile}:${hasTopics}`);
-  const showSubDropdown = subcategories.length > 2 || subOverflow;
-  const topicOverflow = useIsOverflowing(topicScrollRef, `${orderedTopics.length}:${topic}:${subcategorySlug}:${language}:${isMobile}:${topicsExpanded}`);
-  const showTopicDropdown = topicsExpanded && topicOverflow;
   const selectedSub = hasSubcategories
     ? subcategories.find((sub) => sub.slug === subcategorySlug)
     : undefined;
@@ -156,10 +167,6 @@ const CatalogFilterRow = ({
   useEffect(() => {
     if (!isMobile) {
       setHideFilterLabel(false);
-      return;
-    }
-    if (selectedSub || selectedTopicItem) {
-      setHideFilterLabel(true);
       return;
     }
     let rafOuter: number | null = null;
@@ -302,7 +309,7 @@ const CatalogFilterRow = ({
                 hasTopics ? "w-auto max-w-[min(520px,46%)] shrink-0" : "w-auto max-w-full",
               )}
             >
-              {showSubDropdown ? (
+              {subOverflow ? (
                 <button
                   type="button"
                   onClick={() => setSubModalOpen(true)}

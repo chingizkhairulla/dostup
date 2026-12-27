@@ -153,116 +153,117 @@ describe("catalog redesign UI", () => {
     expect(screen.queryByTestId("filters-count-badge")).toBeNull();
   });
 
-  it("moves selected subcategory first and shows dropdown only when more than 2 subcategories", () => {
+  const programsCategory: CatalogCategory = {
+    id: "p1",
+    slug: "programs",
+    name_ru: "Программы",
+    name_kk: "Бағдарламалар",
+    emoji: "📋",
+    sort_order: 1,
+    product_count: 5,
+    purchase_count: 10,
+    subcategories: [
+      { id: "w", slug: "workouts", emoji: "🏋️", name_ru: "Тренировки", name_kk: "Жаттығулар", sort_order: 1, product_count: 2 },
+      { id: "n", slug: "nutrition", emoji: "🥗", name_ru: "Питание", name_kk: "Тамақтану", sort_order: 2, product_count: 2 },
+      { id: "e", slug: "education", emoji: "🎓", name_ru: "Обучение", name_kk: "Оқыту", sort_order: 3, product_count: 1 },
+    ],
+    topics: [],
+  };
+
+  const filterRow = (category: CatalogCategory, subcategorySlug: string, topic = "") => (
+    <LanguageProvider>
+      <CatalogFilterRow
+        categories={[category]}
+        categorySlug={category.slug}
+        subcategorySlug={subcategorySlug}
+        topic={topic}
+        sort="best"
+        minBound={0}
+        maxBound={10000}
+        hasPriceProducts
+        minPrice={null}
+        maxPrice={null}
+        onSubcategoryChange={vi.fn()}
+        onTopicChange={vi.fn()}
+        onSortChange={vi.fn()}
+        onPriceChange={vi.fn()}
+      />
+    </LanguageProvider>
+  );
+
+  const groupLabels = (index: number) =>
+    Array.from(screen.getAllByRole("group")[index].querySelectorAll("button")).map((el) => el.textContent);
+
+  it("keeps subcategories and topics in place without a dropdown when all of them fit", () => {
     isMobileMock.mockReturnValue(false);
     localStorage.setItem("language", "ru");
-    const onSubcategoryChange = vi.fn();
-    const materialsCat: CatalogCategory = {
-      id: "m1",
-      slug: "materials",
-      name_ru: "Материалы",
-      name_kk: "Материалдар",
-      emoji: "📁",
-      sort_order: 1,
-      product_count: 5,
-      purchase_count: 10,
-      subcategories: [
-        { id: "v", slug: "video-courses", emoji: "🎥", name_ru: "Видеокурсы", name_kk: "Бейнекурстар", sort_order: 1, product_count: 2 },
-        { id: "e", slug: "ebooks", emoji: "📚", name_ru: "Электронные книги", name_kk: "Электронды кітаптар", sort_order: 2, product_count: 2 },
-        { id: "f", slug: "files", emoji: "📁", name_ru: "Файлы", name_kk: "Файлдар", sort_order: 3, product_count: 1 },
-      ],
-      topics: [],
-    };
-    const { rerender } = render(
-      <LanguageProvider>
-        <CatalogFilterRow
-          categories={[materialsCat]}
-          categorySlug="materials"
-          subcategorySlug="video-courses"
-          topic=""
-          sort="best"
-          minBound={0}
-          maxBound={10000}
-          hasPriceProducts
-          minPrice={null}
-          maxPrice={null}
-          onSubcategoryChange={onSubcategoryChange}
-          onTopicChange={vi.fn()}
-          onSortChange={vi.fn()}
-          onPriceChange={vi.fn()}
-        />
-      </LanguageProvider>,
-    );
-
-    const group = screen.getByRole("group");
-    expect(Array.from(group.querySelectorAll("button")).map((el) => el.textContent)).toEqual([
-      "🎥Видеокурсы",
-      "📚Электронные книги",
-      "📁Файлы",
-    ]);
-
-    const subHeaderBtn = screen.getByRole("button", { name: "Подкатегории" });
-    expect(subHeaderBtn).toBeInTheDocument();
-    fireEvent.click(subHeaderBtn);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Электронные книги/i, hidden: false }));
-
-    rerender(
-      <LanguageProvider>
-        <CatalogFilterRow
-          categories={[materialsCat]}
-          categorySlug="materials"
-          subcategorySlug="ebooks"
-          topic=""
-          sort="best"
-          minBound={0}
-          maxBound={10000}
-          hasPriceProducts
-          minPrice={null}
-          maxPrice={null}
-          onSubcategoryChange={onSubcategoryChange}
-          onTopicChange={vi.fn()}
-          onSortChange={vi.fn()}
-          onPriceChange={vi.fn()}
-        />
-      </LanguageProvider>,
-    );
-
-    expect(Array.from(group.querySelectorAll("button")).map((el) => el.textContent)).toEqual([
-      "📚Электронные книги",
-      "🎥Видеокурсы",
-      "📁Файлы",
-    ]);
-
-    rerender(
-      <LanguageProvider>
-        <CatalogFilterRow
-          categories={[sampleCategories[0]]}
-          categorySlug="lessons"
-          subcategorySlug="group"
-          topic=""
-          sort="best"
-          minBound={0}
-          maxBound={10000}
-          hasPriceProducts
-          minPrice={null}
-          maxPrice={null}
-          onSubcategoryChange={onSubcategoryChange}
-          onTopicChange={vi.fn()}
-          onSortChange={vi.fn()}
-          onPriceChange={vi.fn()}
-        />
-      </LanguageProvider>,
-    );
-
-    const twoSubsGroup = screen.getAllByRole("group")[0];
-    expect(Array.from(twoSubsGroup.querySelectorAll("button")).map((el) => el.textContent)).toEqual([
-      "👥В группе",
-      "👤Индивидуально",
-    ]);
+    const { rerender, unmount } = render(filterRow(programsCategory, ""));
+    const order = ["🏋️Тренировки", "🥗Питание", "🎓Обучение"];
+    expect(groupLabels(0)).toEqual(order);
     expect(screen.queryByRole("button", { name: "Подкатегории" })).toBeNull();
-    const subStaticLabel = screen.getByText("Подкатегории").parentElement;
-    expect(subStaticLabel?.querySelector("svg")).not.toBeNull();
+    expect(screen.getByText("Подкатегории").parentElement?.querySelector("svg")).not.toBeNull();
+
+    rerender(filterRow(programsCategory, "education"));
+    expect(groupLabels(0)).toEqual(order);
+
+    unmount();
+    const topics = render(filterRow(sampleCategories[0], ""));
+    const topicOrder = groupLabels(1);
+    expect(screen.queryByRole("button", { name: "Темы" })).toBeNull();
+    topics.rerender(filterRow(sampleCategories[0], "", "🇰🇿 ЕНТ"));
+    expect(groupLabels(1)).toEqual(topicOrder);
+  });
+
+  it("moves the selected subcategory first and shows a dropdown when they do not fit", async () => {
+    isMobileMock.mockReturnValue(false);
+    localStorage.setItem("language", "ru");
+    const scrollWidth = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(500);
+    const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(200);
+    try {
+      render(filterRow(programsCategory, "education"));
+      await waitFor(() => expect(groupLabels(0)).toEqual(["🎓Обучение", "🏋️Тренировки", "🥗Питание"]));
+      fireEvent.click(screen.getByRole("button", { name: "Подкатегории" }));
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    } finally {
+      scrollWidth.mockRestore();
+      clientWidth.mockRestore();
+    }
+  });
+
+  it("keeps the filters label on mobile after choosing a subcategory that fits", async () => {
+    isMobileMock.mockReturnValue(true);
+    localStorage.setItem("language", "ru");
+    render(filterRow(programsCategory, "workouts"));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(screen.getByText("Фильтры")).toBeInTheDocument();
+    isMobileMock.mockReturnValue(false);
+  });
+
+  it("shows arrows on desktop CategoryMenu only for categories with nested items", () => {
+    isMobileMock.mockReturnValue(false);
+    localStorage.setItem("language", "ru");
+    const plainCategory: CatalogCategory = {
+      ...programsCategory,
+      id: "g1",
+      slug: "guides",
+      name_ru: "Гайды",
+      emoji: "📄",
+      subcategories: [],
+    };
+    render(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[programsCategory, plainCategory]}
+          selectedCategorySlug=""
+          selectedSubcategorySlug=""
+          selectedTopic=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    expect(screen.getByRole("option", { name: /Программы/ }).querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("option", { name: /Гайды/ }).querySelector("svg")).toBeNull();
   });
 
   it("commits mobile CategoryMenu selection without calling history.back", () => {

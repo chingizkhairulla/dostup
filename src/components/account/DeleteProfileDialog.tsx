@@ -205,24 +205,14 @@ const DeleteProfileDialog = ({
               {t("deleteProfileSure")}
             </DialogTitle>
             <DialogDescription className="sr-only">{t("deleteProfileSure")}</DialogDescription>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={deleting}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E3E5E8] bg-white px-4 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0 disabled:opacity-60"
-              >
-                {t("no")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                disabled={deleting}
-                className="inline-flex h-10 items-center justify-center rounded-xl bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0 disabled:opacity-60"
-              >
-                {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("yes")}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => void handleDelete()}
+              disabled={deleting}
+              className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0 disabled:opacity-60"
+            >
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("yes")}
+            </button>
           </div>
         ) : (
           <div className="space-y-4">

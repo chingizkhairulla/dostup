@@ -388,6 +388,8 @@ const CategoryMenu = ({
                 {orderedCategories.map((category) => {
                   const isActive = activeCategory?.slug === category.slug;
                   const isSelected = category.slug === selectedCategorySlug;
+                  const hasNested =
+                    category.subcategories.length > 0 || getActiveTopicsForScope(category, "").length > 0;
                   return (
                     <li key={category.slug}>
                       <button
@@ -417,7 +419,8 @@ const CategoryMenu = ({
                         )}
                       >
                         {category.emoji && <span aria-hidden>{category.emoji}</span>}
-                        <span className="truncate">{categoryLabel(category, language)}</span>
+                        <span className="min-w-0 flex-1 truncate">{categoryLabel(category, language)}</span>
+                        {hasNested && <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />}
                       </button>
                     </li>
                   );
