@@ -30,6 +30,7 @@ const TopicModal = ({
   const [query, setQuery] = useState("");
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [viewportStyle, setViewportStyle] = useState<{ bottom: number; height: number } | null>(null);
   const touchStartYRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -37,9 +38,37 @@ const TopicModal = ({
       setQuery("");
       setDragY(0);
       setDragging(false);
+      setViewportStyle(null);
       touchStartYRef.current = null;
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !isMobile) {
+      setViewportStyle(null);
+      return;
+    }
+    const update = () => {
+      const vv = window.visualViewport;
+      if (!vv) {
+        setViewportStyle(null);
+        return;
+      }
+      const bottom = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      const height = Math.max(260, Math.round(vv.height * 0.82));
+      setViewportStyle({ bottom, height });
+    };
+    update();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    return () => {
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [open, isMobile]);
 
   const selectedKey = normalizeTopicKey(selectedTopic);
 
@@ -150,9 +179,13 @@ const TopicModal = ({
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
           <DialogPrimitive.Content
             onOpenAutoFocus={(e) => e.preventDefault()}
-            style={{ transform: dragY > 0 ? `translateY(${dragY}px)` : undefined }}
+            style={{
+              bottom: viewportStyle ? `${viewportStyle.bottom}px` : undefined,
+              height: viewportStyle ? `${viewportStyle.height}px` : undefined,
+              transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
+            }}
             className={cn(
-              "fixed inset-x-0 bottom-0 z-50 flex max-h-[82dvh] flex-col rounded-t-2xl border-t border-[#E3E5E8] bg-white pb-[env(safe-area-inset-bottom)] shadow-xl outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
+              "fixed inset-x-0 bottom-0 z-50 flex h-[82dvh] flex-col rounded-t-2xl border-t border-[#E3E5E8] bg-white pb-[env(safe-area-inset-bottom)] shadow-xl outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
               !dragging && "transition-transform",
             )}
           >
@@ -184,7 +217,7 @@ const TopicModal = ({
         className="w-[min(560px,calc(100vw-48px))] max-w-none gap-0 overflow-hidden rounded-2xl border border-[#E3E5E8] bg-white p-0 shadow-xl"
       >
         <DialogTitle className="sr-only">{t("catalogTopicLabel")}</DialogTitle>
-        <div className="flex max-h-[70vh] flex-col">
+        <div className="flex min-h-[320px] max-h-[70vh] flex-col">
           <div className="shrink-0 px-5 pt-4 pb-3">
             <h2 className="text-center text-lg font-semibold text-[#1F2328]">{t("catalogTopicLabel")}</h2>
             {searchField}

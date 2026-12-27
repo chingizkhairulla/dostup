@@ -329,6 +329,10 @@ describe("catalog redesign UI", () => {
     fireEvent.change(search, { target: { value: "ЕНТ" } });
     expect(screen.queryByText("Языки")).toBeNull();
     expect(screen.getByRole("button", { name: /ЕНТ/i })).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "несуществующаятема" } });
+    expect(screen.getByText("Ничего не найдено")).toBeInTheDocument();
+    expect(dialog.className).toContain("h-[82dvh]");
     isMobileMock.mockReturnValue(false);
   });
 
