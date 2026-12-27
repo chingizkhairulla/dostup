@@ -1131,16 +1131,6 @@ const MaterialNode = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const clickTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
-  const renameForm = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (!isRenaming) return;
-    const finish = (event: PointerEvent) => {
-      if (isSavingRename || renameForm.current?.contains(event.target as Node)) return;
-      submitRename();
-    };
-    document.addEventListener("pointerdown", finish, true);
-    return () => document.removeEventListener("pointerdown", finish, true);
-  });
   const title = materialCardTitle(material);
   const canDownload = isDownloadableMaterial(material);
   const downloadUrl = canDownload ? getFileUrl(material, 'download') : null;
@@ -1278,7 +1268,6 @@ const MaterialNode = ({
           </div>
           {isRenaming ? (
             <form
-              ref={renameForm}
               className="flex min-w-0 flex-1 items-center gap-1"
               onClick={(e) => e.stopPropagation()}
               onSubmit={(e) => { e.preventDefault(); submitRename(); }}
@@ -1286,7 +1275,6 @@ const MaterialNode = ({
               <Input
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Escape") cancelRename(); }}
                 autoFocus
                 className="h-8 text-sm flex-1 min-w-0"
               />
@@ -1386,7 +1374,7 @@ const MaterialNode = ({
               {language === "kk" ? "Папкаға жылжыту" : "Переместить в папку"}
             </ContextMenuSubTrigger>
             <ContextMenuPortal>
-            <ContextMenuSubContent className="w-max min-w-56 max-w-[min(24rem,calc(100vw-1rem))] max-h-72 overflow-y-auto whitespace-normal">
+            <ContextMenuSubContent className="w-max min-w-56 max-w-[min(24rem,var(--radix-context-menu-content-available-width))] max-h-72 overflow-y-auto whitespace-normal">
               {(material.parent_id ?? null) !== null && (
                 <ContextMenuItem onSelect={() => onMoveToFolder(material.id, null)}>
                   <Home className="w-4 h-4 mr-2" />

@@ -394,12 +394,9 @@ interface FormData {
         <DialogContent
           mobileFullScreen={!addingMode}
           hideCloseButton
-          onInteractOutside={event => {
-            // A click on a notification must not close the window.
-            const onToast = (event.target as Element | null)?.closest?.("[data-sonner-toaster]");
-            if (!addingMode || onToast) event.preventDefault();
-          }}
-          onEscapeKeyDown={event => { if (!addingMode) event.preventDefault(); }}
+          onPointerDownOutside={event => event.preventDefault()}
+          onInteractOutside={event => event.preventDefault()}
+          onEscapeKeyDown={event => event.preventDefault()}
           className={addingMode
             ? "flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl min-w-0 flex-col overflow-hidden rounded-lg p-4 sm:w-[95vw] sm:p-6"
             : "max-w-3xl sm:w-[95vw]"}
