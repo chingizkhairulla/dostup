@@ -35,7 +35,7 @@ const AuthEntryScreen = ({
   return (
     <Card className={cn(LOGIN_CARD_CLASS, "motion-safe:animate-fade-in")}>
       <CardContent className="space-y-5 px-6 pb-6 pt-14">
-        <div className="flex justify-center pb-2">
+        <div className="flex justify-center pb-6">
           <AuthMark variant="brand" className="h-9 w-auto object-center" />
         </div>
 

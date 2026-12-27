@@ -37,7 +37,10 @@ interface Props {
 const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", light = false, isReceipt = false }: Props) => {
   const { t } = useLanguage();
   const open = index !== null && !!items[index];
-  const item = open ? items[index!] : null;
+  // A closing receipt keeps its picture while it fades out, instead of collapsing to an empty box.
+  const lastItem = useRef<ViewerItem | null>(null);
+  if (open) lastItem.current = items[index!];
+  const item = open ? items[index!] : isReceipt ? lastItem.current : null;
   const many = items.length > 1;
 
   // A channel can hold dozens of photos and videos: at most MAX_DOTS dots show, and the row
@@ -72,10 +75,8 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            "fixed inset-0 z-[70]",
-            isReceipt
-              ? "bg-black/80"
-              : "bg-black/55 backdrop-blur-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+            "fixed inset-0 z-[70] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+            isReceipt ? "bg-black/80" : "bg-black/55 backdrop-blur-md",
           )}
         />
         <DialogPrimitive.Content
@@ -84,13 +85,12 @@ const MediaViewer = ({ items, index, onIndexChange, actions, align = "center", l
             "fixed z-[70] flex flex-col overflow-hidden shadow-2xl outline-none",
             light ? "bg-white" : "bg-neutral-950",
             isReceipt
-              ? "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-[440px] max-h-[82vh] rounded-2xl"
+              ? "inset-0 m-auto h-fit w-[calc(100%-2rem)] max-w-md max-h-[82vh] rounded-2xl"
               : align === "left"
                 ? "left-0 top-0 bottom-0 w-[calc(100%-2.5rem)] sm:w-[480px] sm:max-w-[45vw] rounded-r-2xl rounded-l-none"
                 : "left-3 right-3 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:left-8 sm:right-8 sm:top-8 sm:bottom-8 lg:left-16 lg:right-16 rounded-2xl",
-            // A receipt just appears and disappears: the animation overrides the transform that centres it.
-            !isReceipt &&
-              "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+            "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+            // A receipt only fades. It is centred by margins, because the animation overrides transforms.
             !isReceipt && (align === "left"
               ? "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left"
               : "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"),

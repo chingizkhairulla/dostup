@@ -210,7 +210,7 @@ export const PRODUCT_FORM_ID = "product-editor-form";
  * divide between their scroll areas.
  */
 export const EDITOR_DIALOG_CLASS =
-  "editor-scroll left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:!slide-in-from-left-0 data-[state=open]:!slide-in-from-top-0 data-[state=closed]:!slide-out-to-left-0 data-[state=closed]:!slide-out-to-top-0";
+  "editor-scroll left-0 top-0 flex h-[100dvh] w-screen max-w-none min-w-0 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:rounded-none data-[state=open]:!slide-in-from-left-0 data-[state=open]:!slide-in-from-top-0 data-[state=closed]:!slide-out-to-left-0 data-[state=closed]:!slide-out-to-top-0 data-[state=open]:!zoom-in-100 data-[state=closed]:!zoom-out-100 data-[state=open]:[&:has([data-preview-loading])]:paused";
 
 interface ProductFormProps {
   onSubmit: (e: React.FormEvent) => void;
@@ -2393,7 +2393,14 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   });
 
   const [debouncedForm, setDebouncedForm] = useState(formData);
+  // Set when the editor opens: its first draft goes to the preview at once, only typing is debounced.
+  const previewNowRef = useRef(false);
   useEffect(() => {
+    if (previewNowRef.current) {
+      previewNowRef.current = false;
+      setDebouncedForm(formData);
+      return;
+    }
     const timer = setTimeout(() => setDebouncedForm(formData), 200);
     return () => clearTimeout(timer);
   }, [formData]);
@@ -2563,6 +2570,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   }, [formSaveKey, disarmExit]);
 
   const openCreate = () => {
+    previewNowRef.current = true;
     sessionRef.current += 1;
     createdProductRef.current = null;
     resetForm();
@@ -2697,6 +2705,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   };
 
   const handleEdit = (product: Product) => {
+    previewNowRef.current = true;
     sessionRef.current += 1;
     createdProductRef.current = null;
     setBaselineKey(null);
@@ -2862,6 +2871,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
         <DialogContent
           hideCloseButton
           className={EDITOR_DIALOG_CLASS}
+          // The window covers the whole screen, so a dark backdrop would only flash while it fades.
+          overlayClassName="bg-transparent"
           // Escape goes through the same two-step close as the cross.
           onEscapeKeyDown={(event) => {
             event.preventDefault();

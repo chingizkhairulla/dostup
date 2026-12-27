@@ -42,6 +42,7 @@ import LegalPage from './pages/LegalPage'
 import RequireProfile from '@/components/auth/RequireProfile'
 import ScrollManager from '@/components/layout/ScrollManager'
 import { MARKETPLACE_LOCATION, readLoginBackground } from '@/lib/loginModal'
+import { PREVIEW_ROUTE } from '@/lib/productPreview'
 import { isPurchaseIntentPath, ONBOARDING_PATH, rememberAuthNext } from '@/lib/creatorAuth'
 
 // Pages an identity without profiles may still open.
@@ -70,6 +71,8 @@ function AppRoutes() {
 	const { status, needsOnboarding } = useSimpleAuth()
 	const isLogin = location.pathname === '/login'
 	const isAuthCallback = location.pathname === '/auth/callback'
+	// The editor's preview frame shows a draft sent by the editor, so it has no session to wait for.
+	const isEditorPreview = location.pathname === PREVIEW_ROUTE
 	const background = readLoginBackground(location.state)
 	const underlayLocation = isLogin
 		? (background ?? MARKETPLACE_LOCATION)
@@ -125,7 +128,7 @@ function AppRoutes() {
 		}
 	}, [location.pathname, location.search])
 
-	if (status === 'loading' && !isAuthCallback) {
+	if (status === 'loading' && !isAuthCallback && !isEditorPreview) {
 		return <AuthSplash />
 	}
 

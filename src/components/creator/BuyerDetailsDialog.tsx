@@ -141,13 +141,14 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
   return (
     <>
-      <Dialog open={!!purchase && !receiptView} onOpenChange={onOpenChange}>
+      {/* Stays open under the receipt, so closing the receipt does not replay this window's opening. */}
+      <Dialog open={!!purchase} onOpenChange={onOpenChange}>
         <DialogContent
           hideCloseButton
           className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl sm:rounded-2xl"
         >
-          <DialogHeader className="text-left">
-            <DialogTitle className="flex items-center gap-3 pr-6 font-normal md:pr-0">
+          <DialogHeader className="min-w-0 text-left">
+            <DialogTitle className="flex items-center gap-3 pr-6 font-normal leading-normal md:pr-0">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
                 {buyerInitial(purchase.simple_user.name, purchase.simple_user.nickname)}
               </span>
@@ -222,7 +223,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
             {/* Row "Доступ:" / "Доступ на:" */}
             <Row icon={Timer} label={accessLabel}>
-              <span className={cn(isClosed ? "text-destructive" : isExpired && "text-muted-foreground")}>
+              <span className={cn(isClosed && "text-destructive")}>
                 {getGrantedAccessPeriod(purchase, language, { includeExpiredPeriod: true })}
               </span>
             </Row>

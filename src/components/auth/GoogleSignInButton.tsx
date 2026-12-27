@@ -48,7 +48,7 @@ const GoogleSignInButton = ({ loading, disabled, onClick }: GoogleSignInButtonPr
       ) : (
         <>
           <GoogleMark />
-          <span>{t("continueWithGoogle")}</span>
+          <span>Google</span>
         </>
       )}
     </Button>

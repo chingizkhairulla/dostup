@@ -1,9 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import ProductPreviewPane from "@/components/creator/ProductPreviewPane";
 import { LanguageProvider } from "@/contexts/LanguageContext";
-import { PREVIEW_ROUTE, PREVIEW_VIEWPORT } from "@/lib/productPreview";
+import { PREVIEW_ROUTE, PREVIEW_VIEWPORT, readyMessage } from "@/lib/productPreview";
 import { EDITOR_HEADING_CLASS } from "@/components/creator/editorHeading";
 import type { Product } from "@/hooks/useProducts";
 
@@ -27,6 +27,25 @@ describe("ProductPreviewPane", () => {
 
     expect(frame(container).getAttribute("src")).toBe(PREVIEW_ROUTE);
     expect(frame(container).getAttribute("src")).not.toMatch(/^\/p\//);
+  });
+
+  // The editor window holds its opening fade while the pane carries this mark.
+  it("marks the pane as loading until the frame reports ready", () => {
+    const { container } = renderPane();
+    expect(container.querySelector("[data-preview-loading]")).not.toBeNull();
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: readyMessage(),
+          origin: window.location.origin,
+          source: frame(container).contentWindow,
+        }),
+      );
+    });
+
+    expect(container.querySelector("[data-preview-loading]")).toBeNull();
+    expect(frame(container)).not.toHaveClass("opacity-0");
   });
 
   // The heading the customer asked for, above the preview itself.
