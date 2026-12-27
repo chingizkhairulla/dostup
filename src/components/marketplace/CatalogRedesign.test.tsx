@@ -239,6 +239,25 @@ describe("catalog redesign UI", () => {
     isMobileMock.mockReturnValue(false);
   });
 
+  it("opens dialogs with a fade only, without zoom", () => {
+    isMobileMock.mockReturnValue(false);
+    render(
+      <LanguageProvider>
+        <TopicModal
+          open
+          onOpenChange={vi.fn()}
+          categorySlug="lessons"
+          topics={sampleCategories[0].topics!}
+          selectedTopic=""
+          onSelect={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("fade-in-0");
+    expect(dialog.className).not.toContain("zoom-");
+  });
+
   it("shows arrows on desktop CategoryMenu only for categories with nested items", () => {
     isMobileMock.mockReturnValue(false);
     localStorage.setItem("language", "ru");
