@@ -322,6 +322,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
                 <span className="shrink-0 text-success">{formatPriceTenge(Number(purchase.amount))}</span>
               </p>
             </div>
+            {/* Granted access period shown next to the arrow */}
             <div className="flex shrink-0 items-center gap-2">
               <span
                 className={cn(

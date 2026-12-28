@@ -249,6 +249,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
               )}
             </Row>
 
+            {/* Row "Следующая оплата" — only for non-forever and non-closed */}
             {!isDeletedBuyer && !isForever && !isClosed && (
               <Row
                 icon={CalendarClock}

@@ -833,6 +833,7 @@ export const englishTranslations = {
   deleteBuyerAccessFree: "Free",
   deleteBuyerAccessTrial: "Trial access",
   buyerProfileDeleted: "Profile deleted",
+  teacherProfileDeleteBlocked: "You can't delete a teacher profile while it is linked to products",
   endProfileSalesNote: "No one will be able to purchase or pay for your products again. After that no active buyers will remain and you'll be able to delete the profile",
   deleteProductBlocked: "You can't delete the product while it has active users",
   endSales: "End sales",

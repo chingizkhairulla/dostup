@@ -51,6 +51,11 @@ BEGIN
     WHERE n.auth_user_id = v_profile.auth_user_id;
   END IF;
 
+  IF nullif(btrim(v_profile.first_name), '') IS NULL AND nullif(btrim(v_profile.last_name), '') IS NULL THEN
+    v_profile.first_name := nullif(split_part(btrim(v_profile.display_name), ' ', 1), '');
+    v_profile.last_name := nullif(btrim(substr(btrim(v_profile.display_name), length(v_profile.first_name) + 1)), '');
+  END IF;
+
   v_student_name := coalesce(
     nullif(btrim(v_profile.display_name), ''),
     nullif(btrim(concat_ws(' ', v_profile.first_name, v_profile.last_name)), ''),

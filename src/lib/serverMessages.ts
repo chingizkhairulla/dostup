@@ -19,6 +19,7 @@ const KNOWN: Record<string, TranslationKey> = {
   "Удалить продукт нельзя, пока есть активные пользователи": "deleteProductBlocked",
   "Удалить профиль нельзя, пока есть активные покупатели": "deleteProfileBlocked",
   "Профиль покупателя удалён": "buyerProfileDeleted",
+  "Профиль учителя нельзя удалить, пока он привязан к продуктам": "teacherProfileDeleteBlocked",
   "Укажите имя и фамилию": "trialNameRequired",
 };
 
