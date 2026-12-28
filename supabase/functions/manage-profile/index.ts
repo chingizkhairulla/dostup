@@ -13,9 +13,17 @@ import {
 } from '../_shared/profiles.ts'
 import { parseNamePart, saveBuyerName } from '../_shared/buyerName.ts'
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
+import { releaseSeats } from '../_shared/trial.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { getPublicKey } from '../_shared/keys.ts'
 import { serve } from '../_shared/serve.ts'
+import {
+  buyerDeleteStatus,
+  isTeacherProfile,
+  notifySellersBuyerDeleted,
+  type DeletedBuyerSeller,
+  type DeletedBuyerSnapshot,
+} from './buyerDelete.ts'
 
 const HANDLE_RE = /^[a-z0-9-]{3,30}$/
 
@@ -316,6 +324,9 @@ serve(async (req) => {
       if (!hintProfileId || row.id !== hintProfileId) {
         return json({ error: 'Profile not found' }, 404)
       }
+      if (row.type === 'buyer') {
+        return json(await buyerDeleteStatus(supabase, row.id))
+      }
       if (row.type !== 'creator' && row.type !== 'school') {
         return json({ error: 'buyer_profile_permanent' }, 409)
       }
@@ -354,6 +365,101 @@ serve(async (req) => {
     if (action === 'delete_profile') {
       if (!hintProfileId || row.id !== hintProfileId) {
         return json({ error: 'Profile not found' }, 404)
+      }
+
+      if (row.type === 'buyer') {
+        if (await isTeacherProfile(supabase, row.id)) {
+          return json({ error: 'Профиль учителя нельзя удалить, пока он привязан к продуктам', code: 'teacher_profile' }, 409)
+        }
+
+        const allProfiles = await listProfiles(supabase, authUserId)
+        const effectiveToken = token || req.headers.get('x-creator-token')?.trim() || ''
+        let activeProfileId: string | null = null
+        if (effectiveToken) {
+          const { data: callerSession } = await supabase
+            .from('creator_sessions')
+            .select('token, creator_name, profile_id')
+            .eq('token', effectiveToken)
+            .maybeSingle()
+          if (callerSession) {
+            activeProfileId = await resolveSessionProfileId(supabase, callerSession)
+          }
+        }
+        const deletingActive = !activeProfileId || activeProfileId === row.id
+
+        let nextSession: Record<string, unknown> | null = null
+        if (deletingActive && allProfiles.some((p) => p.id !== row.id)) {
+          const { data: userData } = await supabase.auth.admin.getUserById(authUserId)
+          const email = userData?.user?.email?.trim().toLowerCase() ?? ''
+          const next = await pickUsableProfile(supabase, {
+            authUserId,
+            email,
+            profiles: allProfiles,
+            excludeProfileId: row.id,
+          })
+          if (next) {
+            const issued = await issueAppSession(supabase, next)
+            if (!issued.ok) return issued.response
+            nextSession = { ...issued.session, createdAt: next.profile.created_at }
+          }
+        }
+
+        const { data: deletedResult, error: rpcErr } = await supabase.rpc('delete_buyer_profile', {
+          p_profile_id: row.id,
+        })
+
+        if (rpcErr) {
+          if (nextSession && typeof nextSession.token === 'string') {
+            await supabase.from('creator_sessions').delete().eq('token', nextSession.token)
+          }
+          if (rpcErr.message.includes('teacher_profile')) {
+            return json({ error: 'Профиль учителя нельзя удалить, пока он привязан к продуктам', code: 'teacher_profile' }, 409)
+          }
+          if (rpcErr.message.includes('profile_not_found')) {
+            return json({ error: 'Profile not found' }, 404)
+          }
+          console.error('delete_buyer_profile error:', rpcErr)
+          return json({ error: 'Failed to delete profile: ' + rpcErr.message }, 500)
+        }
+
+        const rawSellers = (deletedResult as { sellers?: unknown } | null)?.sellers
+        const sellers = Array.isArray(rawSellers)
+          ? rawSellers.filter((item): item is DeletedBuyerSeller =>
+            Boolean(item && typeof item === 'object' && typeof (item as DeletedBuyerSeller).creator_account_id === 'string' && (item as DeletedBuyerSeller).creator_account_id.length > 0)
+          )
+          : []
+        const rawBuyer = (deletedResult as { buyer?: unknown } | null)?.buyer
+        const buyer: DeletedBuyerSnapshot = rawBuyer && typeof rawBuyer === 'object'
+          ? rawBuyer as DeletedBuyerSnapshot
+          : {}
+        try {
+          await notifySellersBuyerDeleted(supabase, sellers, buyer)
+        } catch (err) {
+          console.error('notifySellersBuyerDeleted error:', err)
+        }
+
+        const rawProductIds = (deletedResult as { product_ids?: unknown } | null)?.product_ids
+        const productIds = Array.isArray(rawProductIds)
+          ? [...new Set(rawProductIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
+          : []
+
+        for (const productId of productIds) {
+          try {
+            await releaseSeats(supabase, productId)
+          } catch (err) {
+            console.error('releaseSeats error:', err)
+          }
+        }
+
+        const remaining = publicProfiles(await listProfiles(supabase, authUserId))
+        if (nextSession) nextSession.profiles = remaining
+
+        return json({
+          ok: true,
+          deletedProfileId: row.id,
+          session: nextSession,
+          profiles: remaining,
+        })
       }
 
       if (row.type !== 'creator' && row.type !== 'school') {

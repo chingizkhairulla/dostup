@@ -10,5 +10,12 @@ export function toLanguage(value: unknown): Language {
 export function parseLocalizedPush(value: unknown): LocalizedPush | null {
   if (!value || typeof value !== 'object') return null
   const texts = value as Partial<LocalizedPush>
-  return LANGUAGES.every((language) => texts[language]?.title && texts[language]?.body) ? texts as LocalizedPush : null
+  return LANGUAGES.every(
+    (language) =>
+      typeof texts[language]?.title === 'string' &&
+      texts[language]!.title.length > 0 &&
+      typeof texts[language]?.body === 'string',
+  )
+    ? texts as LocalizedPush
+    : null
 }

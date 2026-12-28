@@ -78,6 +78,8 @@ const DirectChat = ({ side, peerId }: { side: DirectSide; peerId: string }) => {
         setMessages(withStableLinks);
         // The server has marked them read; refresh the list (the badge is already out, see below).
         queryClient.invalidateQueries({ queryKey: ["direct-contacts", side] });
+      } catch {
+        queryClient.invalidateQueries({ queryKey: ["direct-contacts", side] });
       } finally {
         if (!quiet) setLoading(false);
       }

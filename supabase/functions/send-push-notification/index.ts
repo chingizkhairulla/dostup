@@ -215,9 +215,10 @@ serve(async (req) => {
 
     const { userId, creatorAccountId, data, targetRole, ...payload } = await req.json();
     const localized = parseLocalizedPush(payload.localized);
-    const { title, body } = localized?.ru ?? payload;
+    const title = localized?.ru.title ?? payload.title;
+    const body = localized ? localized.ru.body : payload.body;
 
-    if (!title || !body) {
+    if (!title || typeof body !== "string") {
       return new Response(
         JSON.stringify({ error: "Missing required fields: title, body" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }

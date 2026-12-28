@@ -18,6 +18,7 @@ const KNOWN: Record<string, TranslationKey> = {
   "К сожалению, к тому времени пробный доступ закончится. Оплатите продукт, чтобы записаться на слот": "trialEndsBeforeSlot",
   "Удалить продукт нельзя, пока есть активные пользователи": "deleteProductBlocked",
   "Удалить профиль нельзя, пока есть активные покупатели": "deleteProfileBlocked",
+  "Профиль покупателя удалён": "buyerProfileDeleted",
   "Укажите имя и фамилию": "trialNameRequired",
 };
 

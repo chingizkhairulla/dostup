@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { serve } from "../_shared/serve.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
@@ -77,6 +77,17 @@ serve(async (req) => {
     // Process regular reminders (24h and 2h)
     for (const reminder of regularReminders) {
       try {
+        if (reminder.target_role !== "creator" && reminder.target_role !== "teacher") {
+          const active = await studentReminderTargetActive(supabase, reminder);
+          if (!active) {
+            await supabase
+              .from("booking_reminders")
+              .update({ sent_at: new Date().toISOString() })
+              .eq("id", reminder.id);
+            continue;
+          }
+        }
+
         const { title, body } = getReminderText(reminder);
 
         const pushSuccess = await sendReminderPush(supabase, reminder, title, body);
@@ -114,6 +125,33 @@ serve(async (req) => {
     );
   }
 });
+
+async function studentReminderTargetActive(
+  supabase: any,
+  reminder: Reminder,
+): Promise<boolean> {
+  if (!reminder.simple_user_id) return false;
+  if (reminder.booking_id) {
+    const { data: booking } = await supabase
+      .from("simple_bookings")
+      .select("buyer_profile_id, simple_user_id")
+      .eq("id", reminder.booking_id)
+      .maybeSingle();
+    if (!booking || (!booking.buyer_profile_id && !booking.simple_user_id)) return false;
+  }
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", reminder.simple_user_id)
+    .maybeSingle();
+  if (profile) return true;
+  const { data: legacyUser } = await supabase
+    .from("simple_users")
+    .select("id")
+    .eq("id", reminder.simple_user_id)
+    .maybeSingle();
+  return Boolean(legacyUser);
+}
 
 // Get notification text based on role and type
 function getReminderText(reminder: Reminder): { title: string; body: string } {

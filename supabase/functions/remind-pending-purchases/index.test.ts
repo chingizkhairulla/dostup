@@ -88,3 +88,8 @@ Deno.test('a receipt notifies the seller once and starts the countdown', async (
   await send('two')
   expectEqual([pushes(tables).length, purchase.seller_notified_at === notifiedAt], [1, true], 'second receipt')
 })
+
+Deno.test('pending purchase of a deleted buyer does not trigger reminders', async () => {
+  const tables = withPurchases(waiting('p-del', 'deleted-buyer', 'a', 2))
+  expectEqual(await run(tables), [], 'no reminders for deleted buyer')
+})

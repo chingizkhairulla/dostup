@@ -18,17 +18,12 @@ function formatDateRu(iso: string): string {
   }).format(new Date(iso))
 }
 
-async function buyerEmail(
+async function buyerEmailByAuthUser(
   supabase: ReturnType<typeof serviceClient>,
-  profileId: string,
+  authUserId: string | null,
 ): Promise<string | null> {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('auth_user_id')
-    .eq('id', profileId)
-    .maybeSingle()
-  if (!profile?.auth_user_id) return null
-  const { data, error } = await supabase.auth.admin.getUserById(profile.auth_user_id)
+  if (!authUserId) return null
+  const { data, error } = await supabase.auth.admin.getUserById(authUserId)
   if (error || !data.user?.email) return null
   return data.user.email
 }
@@ -86,6 +81,13 @@ Deno.serve(async (req) => {
       SubscriptionRow,
       'id' | 'product_id' | 'buyer_profile_id' | 'current_period_end'
     >[]) {
+      const { data: buyerProfile } = await supabase
+        .from('profiles')
+        .select('id, auth_user_id')
+        .eq('id', sub.buyer_profile_id)
+        .maybeSingle()
+      if (!buyerProfile) continue
+
       const { data: product } = await supabase
         .from('products')
         .select('id, title, slug')
@@ -100,7 +102,7 @@ Deno.serve(async (req) => {
 
       await sendRenewalPush(supabase, sub.buyer_profile_id, title, body, sub.product_id)
 
-      const email = await buyerEmail(supabase, sub.buyer_profile_id)
+      const email = await buyerEmailByAuthUser(supabase, buyerProfile.auth_user_id)
       if (email) {
         await sendTransactionalEmail({
           to: email,

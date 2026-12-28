@@ -442,10 +442,11 @@ serve(async (req) => {
         .in('product_id', ids)
         .in('status', ['removed', 'left'])
       const goneKeys = new Set(((gone ?? []) as { product_id: string; buyer_profile_id: string }[]).map((g) => `${g.product_id}:${g.buyer_profile_id}`))
-      const data = ((all ?? []) as { id: string; product_id: string; simple_user_id?: string | null; buyer_profile_id?: string | null; is_trial?: boolean | null; status: string; [key: string]: unknown }[])
+      const data = ((all ?? []) as { id: string; product_id: string; simple_user_id?: string | null; buyer_profile_id?: string | null; buyer_deleted_at?: string | null; deleted_buyer_first_name?: string | null; deleted_buyer_last_name?: string | null; deleted_buyer_nickname?: string | null; is_trial?: boolean | null; status: string; [key: string]: unknown }[])
         .filter((p) => !(p.buyer_profile_id && goneKeys.has(`${p.product_id}:${p.buyer_profile_id}`) && (p.is_trial || p.status !== 'completed')))
-      const simpleIds = [...new Set((data ?? []).map((p: { simple_user_id?: string | null }) => p.simple_user_id).filter(Boolean))] as string[]
-      const profileIds = [...new Set((data ?? []).map((p: { buyer_profile_id?: string | null }) => p.buyer_profile_id).filter(Boolean))] as string[]
+      const activeBuyerRows = (data ?? []).filter((p) => !p.buyer_deleted_at)
+      const simpleIds = [...new Set(activeBuyerRows.map((p: { simple_user_id?: string | null }) => p.simple_user_id).filter(Boolean))] as string[]
+      const profileIds = [...new Set(activeBuyerRows.map((p: { buyer_profile_id?: string | null }) => p.buyer_profile_id).filter(Boolean))] as string[]
       const { data: users } = simpleIds.length
         ? await supabase.from('simple_users').select('id, name, phone').in('id', simpleIds)
         : { data: [] as { id: string; name: string; phone: string | null }[] }
@@ -495,13 +496,43 @@ serve(async (req) => {
       return json({
         purchases: (data ?? []).map((p: {
           id: string
+          product_id?: string
           simple_user_id?: string | null
           buyer_profile_id?: string | null
+          buyer_deleted_at?: string | null
+          deleted_buyer_first_name?: string | null
+          deleted_buyer_last_name?: string | null
+          deleted_buyer_nickname?: string | null
         }) => {
+          const allReceipts = receiptsByPurchase.get(p.id) ?? []
+          if (p.buyer_deleted_at) {
+            const firstName = typeof p.deleted_buyer_first_name === 'string' ? p.deleted_buyer_first_name.trim() : ''
+            const lastName = typeof p.deleted_buyer_last_name === 'string' ? p.deleted_buyer_last_name.trim() : ''
+            const fullName = [firstName, lastName].filter(Boolean).join(' ')
+            const nickname = typeof p.deleted_buyer_nickname === 'string' && p.deleted_buyer_nickname.trim()
+              ? p.deleted_buyer_nickname.trim()
+              : null
+            return {
+              ...p,
+              buyer_deleted: true,
+              user: {
+                id: '',
+                name: fullName,
+                first_name: firstName || null,
+                last_name: lastName || null,
+                phone: '',
+                nickname,
+              },
+              latest_submission: submissions.get(p.id) || null,
+              receipts: allReceipts.slice(0, 1),
+              subscription: null,
+            }
+          }
           const simple = p.simple_user_id ? userMap.get(p.simple_user_id) : null
           const profile = p.buyer_profile_id ? profileMap.get(p.buyer_profile_id) : null
           return {
             ...p,
+            buyer_deleted: false,
             user: simple || (profile
               ? {
                 id: profile.id,
@@ -511,9 +542,9 @@ serve(async (req) => {
               }
               : null),
             latest_submission: submissions.get(p.id) || null,
-            receipts: receiptsByPurchase.get(p.id) ?? [],
+            receipts: allReceipts,
             subscription: p.buyer_profile_id
-              ? subscriptionByKey.get(`${(p as { product_id?: string }).product_id}:${p.buyer_profile_id}`) ?? null
+              ? subscriptionByKey.get(`${p.product_id}:${p.buyer_profile_id}`) ?? null
               : null,
           }
         }),
@@ -527,11 +558,12 @@ serve(async (req) => {
       if (!purchaseId || !updates) return json({ error: 'Bad input' }, 400)
       const { data: purchase } = await supabase
         .from('simple_purchases')
-        .select('id, product_id')
+        .select('id, product_id, buyer_deleted_at')
         .eq('id', purchaseId)
         .maybeSingle()
       if (!purchase) return json({ error: 'Not found' }, 404)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, purchase.product_id))) return forbidden()
+      if (purchase.buyer_deleted_at) return json({ error: 'Профиль покупателя удалён', code: 'buyer_deleted' }, 409)
       const allowed: Record<string, unknown> = {}
       if (typeof updates.status === 'string' && updates.status !== 'rejected') allowed.status = updates.status
       if ('assigned_teacher_id' in updates) allowed.assigned_teacher_id = updates.assigned_teacher_id
@@ -593,11 +625,12 @@ serve(async (req) => {
 
       const { data: purchase } = await supabase
         .from('simple_purchases')
-        .select('id, product_id, buyer_profile_id, status, is_trial')
+        .select('id, product_id, buyer_profile_id, status, is_trial, buyer_deleted_at')
         .eq('id', purchaseId)
         .maybeSingle()
       if (!purchase) return json({ error: 'Not found' }, 404)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, purchase.product_id))) return forbidden()
+      if (purchase.buyer_deleted_at) return json({ error: 'Профиль покупателя удалён', code: 'buyer_deleted' }, 409)
       if (!['completed', 'revoked'].includes(purchase.status)) return json({ error: 'Purchase is not paid' }, 400)
 
       if (mode === 'revoke') {

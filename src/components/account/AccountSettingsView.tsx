@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   User,
   Globe,
@@ -74,6 +75,7 @@ export const AccountSettingsView = ({
 }: AccountSettingsViewProps) => {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { logout, profileType, profiles, switchProfile, setProfileName, applySession, removeProfile } = useSimpleAuth();
   const isAppInstalled = usePWADetection();
   const [activeSection, setActiveSection] = useState<SettingsSectionKey>(initialSection || "profile");
@@ -104,9 +106,10 @@ export const AccountSettingsView = ({
   const isSeller = profileType === "creator" || profileType === "school" || role === "creator" || role === "school";
   // A buyer has a first and last name; a seller has a title ("Название") that buyers see instead.
   const isBuyerProfile = !isSeller && role !== "teacher";
-  // Only a seller profile can be deleted: the buyer profile stays with the account for good.
-  const canManageProfileDeletion = isSeller && role !== "teacher" && profiles.length > 0;
-  const canDeleteProfile = canManageProfileDeletion && profiles.length > 1;
+  const canManageProfileDeletion = role !== "teacher" && (isSeller ? profiles.length > 0 : Boolean(activeProfileId));
+  const canDeleteProfile = isSeller
+    ? canManageProfileDeletion && profiles.length > 1
+    : canManageProfileDeletion;
   const lastProfileText = { en: "You need at least one profile on this account.", kk: "Бұл аккаунттың жалғыз профилі - оны жоюға болмайды.", ru: "Это единственный профиль аккаунта - его нельзя удалить." }[language];
   const deleteWarningText = isSeller
     ? t("deleteProfileWarning")
@@ -224,12 +227,27 @@ export const AccountSettingsView = ({
         return false;
       }
 
-      removeProfile(res.deletedProfileId || currentProfileId, res.session ?? null, res.profiles);
+      const deletedId = res.deletedProfileId || currentProfileId;
+      try {
+        localStorage.removeItem(`profile_bio_${deletedId}`);
+        localStorage.removeItem(`profile_buyer_name_${deletedId}`);
+      } catch {
+      }
+      queryClient.clear();
 
-      toast.success({ en: "Profile deleted", kk: "Профиль жойылды", ru: "Профиль удалён" }[language]);
-      setShowDeleteProfileConfirm(false);
-      onClose?.();
-      navigate(res.session ? profileHomePath(res.session.profileType, res.session.accountType) : "/");
+      if (res.session) {
+        removeProfile(deletedId, res.session, res.profiles);
+        toast.success({ en: "Profile deleted", kk: "Профиль жойылды", ru: "Профиль удалён" }[language]);
+        setShowDeleteProfileConfirm(false);
+        onClose?.();
+        navigate(profileHomePath(res.session.profileType, res.session.accountType));
+      } else {
+        setShowDeleteProfileConfirm(false);
+        onClose?.();
+        await logout();
+        toast.success({ en: "Profile deleted", kk: "Профиль жойылды", ru: "Профиль удалён" }[language]);
+        navigate("/", { replace: true });
+      }
       return true;
     } catch (err) {
       console.error("Delete profile error:", err);
@@ -646,6 +664,7 @@ export const AccountSettingsView = ({
       <DeleteProfileDialog
         open={showDeleteProfileConfirm}
         profileId={activeProfileId}
+        profileType={isBuyerProfile ? "buyer" : "seller"}
         deleting={deletingProfile}
         onClose={() => setShowDeleteProfileConfirm(false)}
         onConfirmDelete={handleDeleteProfile}

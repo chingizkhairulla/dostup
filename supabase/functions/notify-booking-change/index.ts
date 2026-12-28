@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { serve } from "../_shared/serve.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { addressTokens, creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
@@ -367,15 +367,17 @@ serve(async (req) => {
       }
 
       // 2. Notify the seller who owns the product
-      const sent = await sendFCMToUser(
-        supabase,
-        await creatorAccountForSchedule(supabase, cancellation.schedule_id),
-        "creator",
-        title,
-        description,
-        notificationData
-      );
-      totalSent += sent;
+      if (!cancellation.buyer_deleted) {
+        const sent = await sendFCMToUser(
+          supabase,
+          await creatorAccountForSchedule(supabase, cancellation.schedule_id),
+          "creator",
+          title,
+          description,
+          notificationData
+        );
+        totalSent += sent;
+      }
 
       // 3. Notify student if cancelled by creator/teacher
       if (cancellation.cancelled_by !== "student" && cancellation.simple_user_id) {

@@ -163,12 +163,12 @@ const CreatorMessagesTab = ({ onMobileChatOpenChange }: Props) => {
   );
 
   useEffect(() => {
-    if (productsLoading) return;
+    if (productsLoading || contactsLoading) return;
     const stillThere =
       channels.some((c) => c.id === selectedId) ||
       contacts.some((c) => `${DIRECT_PREFIX}${c.peer_id}` === selectedId);
     if (!stillThere) setSelectedId(channels[0]?.id ?? null);
-  }, [channels, contacts, productsLoading, selectedId]);
+  }, [channels, contacts, productsLoading, contactsLoading, selectedId]);
 
   // Switching channels must not carry an unfinished edit over to another product.
   useEffect(() => {
@@ -295,7 +295,7 @@ const CreatorMessagesTab = ({ onMobileChatOpenChange }: Props) => {
           )
         }
       >
-        {directPeer ? (
+        {directPeer && openContact ? (
           <DirectChat key={directPeer} side="creator" peerId={directPeer} />
         ) : channelLoading ? (
           <div className="flex h-full items-center justify-center">
