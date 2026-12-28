@@ -429,7 +429,7 @@ export const AccountSettingsView = ({
                   ✓ {{ en: "The app is already installed", kk: "Қолданба орнатылған", ru: "Приложение уже установлено" }[language]}
                 </p>
               ) : (
-                <Link to="/install" className="block">
+                <Link to="/install" state={{ returnToSettings: "app" }} className="block">
                   <Button variant="outline" className="w-full">
                     {t("viewInstallInstructions")}
                   </Button>

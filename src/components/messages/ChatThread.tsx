@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { format, isSameYear, isToday, isYesterday } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
@@ -73,6 +74,7 @@ interface Props {
   /** "embedded" drops the card chrome and title bar so the chat fills a messenger pane. */
   variant?: "card" | "embedded";
   canAttach?: boolean;
+  emptyIcon?: LucideIcon | null;
   uploadFile?: (file: File, kind: ChatAttachmentKind, signal: AbortSignal) => Promise<ChatAttachment>;
   /** Resolves once the message is stored; throws to keep the draft. */
   send: (text: string, attachments: ChatAttachment[]) => Promise<void>;
@@ -107,6 +109,7 @@ const ChatThread = ({
   title,
   variant = "card",
   canAttach = false,
+  emptyIcon = MessageCircle,
   uploadFile,
   send,
   onEdit,
@@ -312,17 +315,17 @@ const ChatThread = ({
     <div
       className={
         variant === "embedded"
-          ? "flex h-full flex-col bg-transparent"
+          ? "flex h-full flex-col overscroll-none bg-transparent"
           : "flex flex-col h-[70vh] max-h-[70vh] border rounded-lg bg-card"
       }
     >
       {variant === "card" && title && <div className="px-4 py-3 border-b font-semibold">{title}</div>}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3">
+      <div ref={scrollRef} data-chat-scroll className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3">
         <div>
           {loading ? (
             <div className="flex justify-center pt-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
           ) : messages.length === 0 ? (
-            <EmptyState icon={MessageCircle} title={t("chatEmpty")} />
+            <EmptyState icon={emptyIcon} title={t("chatEmpty")} />
           ) : (
             days.map((day) => (
               // Like the channels: each day is a block, and its date sticks on top while it is on screen.
@@ -383,7 +386,7 @@ const ChatThread = ({
         <div className="border-t p-3">{composerNotice}</div>
       ) : (
         // One panel: the file tiles sit inside it, above the field, never on its border.
-        <div className="border-t">
+        <div className="border-t overscroll-none">
           {editing && (
             <div className="flex items-center gap-3 px-3 pt-3">
               <Pencil className="h-4 w-4 shrink-0 text-primary" />
@@ -404,7 +407,10 @@ const ChatThread = ({
           )}
 
           {hasStrip && (
-            <div className="flex gap-2 overflow-x-auto px-3 pt-3">
+            <div
+              data-chat-scroll-x
+              className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain touch-pan-x px-3 pt-3"
+            >
               {attachments.map((a) => (
                 <div key={a.localId} className="relative shrink-0 pr-1.5 pt-1.5">
                   <AttachmentTile kind={a.kind} name={a.name} size={a.size} previewUrl={a.previewUrl} />
@@ -493,6 +499,7 @@ const ChatThread = ({
               }}
               placeholder={t("chatPlaceholder")}
               disabled={sending}
+              className="min-w-0 flex-1 rounded-xl border border-input bg-background bg-clip-padding overscroll-x-contain focus-visible:outline-none focus-visible:border-primary"
             />
             <Button
               onClick={() => void submit()}

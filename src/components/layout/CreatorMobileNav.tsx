@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ActiveProfileAvatar } from "@/components/layout/HeaderControls";
+import { useAccountSettingsOpen } from "@/components/account/AccountSettingsDialog";
 import BuyerAccountSheet from "@/components/layout/BuyerAccountSheet";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCreatorMobileNavItems } from "@/lib/mobileNavPreferences";
@@ -20,6 +21,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
   const { t } = useLanguage();
   const { activeItems } = useCreatorMobileNavItems();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const settingsOpen = useAccountSettingsOpen();
 
   const pick = (key: string) => {
     onTabChange(key);
@@ -28,7 +30,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
 
   return (
     <>
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-background/80 backdrop-blur-lg border-t border-border safe-area-inset">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 transform-gpu bg-background/80 backdrop-blur-lg border-t border-border safe-area-inset">
         <div className="max-w-2xl mx-auto">
           <div
             className="w-full h-16 bg-transparent rounded-none grid gap-0"
@@ -47,7 +49,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
                   <span
                     className={cn(
                       "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition duration-200 motion-safe:active:scale-90",
-                      activeTab === item.key
+                      !settingsOpen && activeTab === item.key
                         ? "bg-primary/15 text-primary"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
@@ -66,7 +68,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
               <span
                 className={cn(
                   "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition duration-200 motion-safe:active:scale-90",
-                  activeTab === "users"
+                  !settingsOpen && activeTab === "users"
                     ? "bg-primary/15 text-primary ring-2 ring-primary/40"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}

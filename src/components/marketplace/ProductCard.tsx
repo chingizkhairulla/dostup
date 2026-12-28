@@ -63,7 +63,7 @@ const ProductCard = ({ product }: { product: CatalogProduct }) => {
   );
 
   return (
-    <div className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-card motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:shadow-md">
+    <div className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:shadow-md">
       {isNew && (
         <span className="absolute left-3 top-3 z-10 rounded-full bg-[#FF6B00] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
           {t("newProductBadge")}

@@ -49,7 +49,7 @@ const MarketplaceHeader = ({
             count={notificationCount}
             onClick={onNotificationsClick ?? defaultNotificationsClick}
           />
-          <HeaderAccountControl />
+          <HeaderAccountControl mobileNav={signedIn && profileType === "buyer"} />
         </>
       ) : (
         <>

@@ -268,7 +268,7 @@ const TeacherDashboard = () => {
   if (!teacherName) return null;
 
   return (
-    <div className={`min-h-screen bg-background ${isMobile ? "pb-20" : ""}`}>
+    <div className={`min-h-screen bg-background ${isMobile ? "pb-[calc(4rem+env(safe-area-inset-bottom))]" : ""}`}>
       {/* Header */}
       <AppHeader>
         <HeaderChatsButton
@@ -289,11 +289,11 @@ const TeacherDashboard = () => {
       </AppHeader>
 
       {/* Content */}
-      <main className="max-w-4xl mx-auto px-4 py-6">
+      <main className="max-w-4xl mx-auto px-4 pt-0 pb-6">
         <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
           {/* Desktop Top Tabs */}
           {!isMobile && (
-            <TabsList className="mb-6 grid h-12 w-full grid-cols-2">
+            <TabsList className="mb-4 mt-4 grid h-12 w-full grid-cols-2">
               <TabsTrigger value="schedule" className="gap-2">
                 <Calendar className="w-4 h-4" />
                 {t("schedule")}
