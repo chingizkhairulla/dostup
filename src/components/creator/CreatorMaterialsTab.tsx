@@ -1132,6 +1132,26 @@ const MaterialNode = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const clickTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  // A click or tap outside the name field ends renaming and saves the new name.
+  const renameForm = useRef<HTMLFormElement>(null);
+  const pressedOutside = useRef(false);
+  useEffect(() => {
+    if (!isRenaming) return;
+    const outside = (event: PointerEvent) => !renameForm.current?.contains(event.target as Node);
+    const down = (event: PointerEvent) => { pressedOutside.current = outside(event); };
+    // pointerup, not pointerdown: scrolling on a phone must not end renaming.
+    const up = (event: PointerEvent) => {
+      const clicked = pressedOutside.current && outside(event);
+      pressedOutside.current = false;
+      if (clicked && !isSavingRename) submitRename();
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+    };
+  });
   const title = materialCardTitle(material);
   const canDownload = isDownloadableMaterial(material);
   const downloadUrl = canDownload ? getFileUrl(material, 'download') : null;
@@ -1269,6 +1289,7 @@ const MaterialNode = ({
           </div>
           {isRenaming ? (
             <form
+              ref={renameForm}
               className="flex min-w-0 flex-1 items-center gap-1"
               onClick={(e) => e.stopPropagation()}
               onSubmit={(e) => { e.preventDefault(); submitRename(); }}
