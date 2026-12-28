@@ -82,7 +82,7 @@ const SubcategoryModal = ({
                   "flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                   isSelected
                     ? "bg-[#FFF0E6] text-[#FF6B00]"
-                    : "bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
+                    : "bg-white text-[#6B7280] [@media(hover:hover)]:hover:bg-[#F3F4F6] [@media(hover:hover)]:hover:text-[#1F2328]",
                 )}
               >
                 {emoji && <span aria-hidden>{emoji}</span>}

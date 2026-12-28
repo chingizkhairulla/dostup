@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LanguageProvider } from "@/contexts/LanguageContext";
@@ -284,6 +285,91 @@ describe("catalog redesign UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
     expect(screen.getByRole("option", { name: /Программы/ }).querySelector("svg")).not.toBeNull();
     expect(screen.getByRole("option", { name: /Гайды/ }).querySelector("svg")).toBeNull();
+  });
+
+  const lessonsWithTopics: CatalogCategory = {
+    ...sampleCategories[0],
+    topics: sampleCategories[0].topics!.map((item) => ({
+      ...item,
+      by_subcategory: { individual: { product_count: 1, purchase_count: 1, newest_at: item.newest_at } },
+    })),
+  };
+
+  const StatefulMenu = ({ onSelect }: { onSelect: (...args: string[]) => void }) => {
+    const [selected, setSelected] = useState(["", "", ""]);
+    return (
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[programsCategory, lessonsWithTopics]}
+          selectedCategorySlug={selected[0]}
+          selectedSubcategorySlug={selected[1]}
+          selectedTopic={selected[2]}
+          onSelect={(...args) => {
+            onSelect(...args);
+            setSelected(args);
+          }}
+        />
+      </LanguageProvider>
+    );
+  };
+
+  it("opens nested columns on desktop only after a click and keeps every item in place", () => {
+    isMobileMock.mockReturnValue(false);
+    localStorage.setItem("language", "ru");
+    const onSelect = vi.fn();
+    render(<StatefulMenu onSelect={onSelect} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    const lessons = () => screen.getByRole("option", { name: /Уроки/ });
+
+    fireEvent.mouseEnter(lessons());
+    fireEvent.focus(lessons());
+    expect(screen.queryByRole("option", { name: /Индивидуально/ })).toBeNull();
+
+    fireEvent.click(lessons());
+    expect(onSelect).toHaveBeenLastCalledWith("lessons", "", "");
+    const individual = screen.getByRole("option", { name: /Индивидуально/ });
+    expect(individual.querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("option", { name: /В группе/ }).querySelector("svg")).toBeNull();
+    expect(screen.queryByPlaceholderText("Найти")).toBeNull();
+
+    fireEvent.click(individual);
+    expect(onSelect).toHaveBeenLastCalledWith("lessons", "individual", "");
+    expect(screen.getByText("Языки")).toBeInTheDocument();
+    expect(screen.getAllByRole("option").map((el) => el.textContent)).toEqual([
+      "📋Программы",
+      "🧑‍🏫Уроки",
+      "👤Индивидуально",
+      "👥В группе",
+    ]);
+
+    fireEvent.change(screen.getByPlaceholderText("Найти"), { target: { value: "ЕНТ" } });
+    expect(screen.queryByText("Языки")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /ЕНТ/ }));
+    expect(onSelect).toHaveBeenLastCalledWith("lessons", "individual", "🇰🇿 ЕНТ");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows only subcategories and grouped topics on mobile steps", async () => {
+    isMobileMock.mockReturnValue(true);
+    localStorage.setItem("language", "ru");
+    const onSelect = vi.fn();
+    render(<StatefulMenu onSelect={onSelect} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    fireEvent.click(screen.getByRole("button", { name: /Уроки/ }));
+    expect(screen.queryByRole("button", { name: /Уроки/ })).toBeNull();
+    await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith("lessons", "", ""));
+
+    const individual = screen.getByRole("button", { name: /Индивидуально/ });
+    expect(individual.className).not.toMatch(/(^|\s)hover:bg/);
+    fireEvent.click(individual);
+    expect(screen.queryByRole("button", { name: /Индивидуально/ })).toBeNull();
+    expect(screen.getByText("Языки")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Найти")).toBeInTheDocument();
+    await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith("lessons", "individual", ""));
+
+    fireEvent.click(screen.getByRole("button", { name: /Английский/ }));
+    expect(onSelect).toHaveBeenLastCalledWith("lessons", "individual", "🇬🇧 Английский");
+    isMobileMock.mockReturnValue(false);
   });
 
   it("commits mobile CategoryMenu selection without calling history.back", () => {
@@ -646,8 +732,7 @@ describe("catalog redesign UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
     const catOption = screen.getByRole("option", { name: /Уроки/i });
     const catSubOption = screen.getByRole("option", { name: /Индивидуально/i });
-    const catTopicOption = screen.getByRole("option", { name: /Английский/i });
-    [catOption, catSubOption, catTopicOption].forEach((el) => {
+    [catOption, catSubOption].forEach((el) => {
       expect(el.className).toContain("focus-visible:ring-inset");
       expect(el.className).not.toContain("focus-ring");
     });

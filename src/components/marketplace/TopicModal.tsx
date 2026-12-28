@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Search } from "lucide-react";
+import TopicGroups, { TopicSearchField } from "@/components/marketplace/TopicGroups";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { CatalogTopicItem } from "@/lib/catalog";
-import { groupTopicsForCategory, normalizeTopicKey } from "@/lib/taxonomyData";
 import { cn } from "@/lib/utils";
 
 type TopicModalProps = {
@@ -25,7 +24,7 @@ const TopicModal = ({
   selectedTopic,
   onSelect,
 }: TopicModalProps) => {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const isMobile = useIsMobile();
   const [query, setQuery] = useState("");
   const [dragY, setDragY] = useState(0);
@@ -102,23 +101,6 @@ const TopicModal = ({
     };
   }, [open, isMobile]);
 
-  const selectedKey = normalizeTopicKey(selectedTopic);
-
-  const grouped = useMemo(() => {
-    const sections = groupTopicsForCategory(categorySlug, topics, language);
-    const q = normalizeTopicKey(query);
-    if (!q) return sections;
-    return sections
-      .map((section) => ({
-        ...section,
-        items: section.items.filter(({ item, label }) => {
-          const haystack = `${label.text} ${item.name} ${section.title}`.toLowerCase();
-          return haystack.includes(q) || normalizeTopicKey(haystack).includes(q);
-        }),
-      }))
-      .filter((section) => section.items.length > 0);
-  }, [categorySlug, topics, language, query]);
-
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const y = e.touches[0]?.clientY;
     if (typeof y !== "number") return;
@@ -145,65 +127,26 @@ const TopicModal = ({
   };
 
   const searchField = (
-    <div className="relative mt-3">
-      <Search
-        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9AA0A6]"
-        aria-hidden
-      />
-      <input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t("catalogFindPlaceholder")}
-        aria-label={t("catalogFindPlaceholder")}
-        type="search"
-        autoComplete="off"
-        className="h-10 w-full rounded-xl border border-[#E3E5E8] bg-[#F6F7F8] pl-10 pr-3 text-base sm:text-sm text-[#1F2328] outline-none transition-colors placeholder:text-[#9AA0A6] focus:border-[#FF6B00] focus:bg-white focus:ring-1 focus:ring-[#FF6B00]"
-      />
+    <div className="mt-3">
+      <TopicSearchField value={query} onChange={setQuery} />
     </div>
   );
 
   const topicsList = (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
-      {grouped.length === 0 ? (
-        <p className="py-8 text-center text-sm text-[#6B7280]">{t("catalogNothingFound")}</p>
-      ) : (
-        <div className="space-y-4">
-          {grouped.map((section) => (
-            <div key={section.id} className="space-y-2">
-              <h3 className="text-sm font-medium text-[#6B7280]">{section.title}</h3>
-              <div className="flex flex-wrap gap-2">
-                {section.items.map(({ item, label }) => {
-                  const isSelected =
-                    selectedKey !== "" &&
-                    normalizeTopicKey(item.normalized_name || item.name) === selectedKey;
-                  return (
-                    <button
-                      key={item.normalized_name}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        if (pushedHistoryRef.current) {
-                          closingViaSelectRef.current = true;
-                        }
-                        onSelect(isSelected ? "" : item.name);
-                        onOpenChange(false);
-                      }}
-                      className={cn(
-                        "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
-                        isSelected
-                          ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
-                          : "border-[#E3E5E8] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#1F2328]",
-                      )}
-                    >
-                      <span className="truncate">{label.full}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <TopicGroups
+        categorySlug={categorySlug}
+        topics={topics}
+        query={query}
+        selectedTopic={selectedTopic}
+        onSelect={(topicName) => {
+          if (pushedHistoryRef.current) {
+            closingViaSelectRef.current = true;
+          }
+          onSelect(topicName);
+          onOpenChange(false);
+        }}
+      />
     </div>
   );
 
