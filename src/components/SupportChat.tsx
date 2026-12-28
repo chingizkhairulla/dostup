@@ -174,6 +174,7 @@ const SupportChat = ({ userType, userRef, displayName, asModerator, threadId: in
       canAttach
       uploadFile={uploadFile}
       send={send}
+      emptyIcon={null}
     />
   );
 };
