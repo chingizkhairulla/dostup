@@ -239,7 +239,7 @@ describe("catalog redesign UI", () => {
     isMobileMock.mockReturnValue(false);
   });
 
-  it("opens dialogs with a fade only, without zoom", () => {
+  it("opens dialogs with a fade only and the site scrollbar", () => {
     isMobileMock.mockReturnValue(false);
     render(
       <LanguageProvider>
@@ -256,6 +256,7 @@ describe("catalog redesign UI", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.className).toContain("fade-in-0");
     expect(dialog.className).not.toContain("zoom-");
+    expect(dialog).toHaveClass("editor-scroll");
   });
 
   it("shows arrows on desktop CategoryMenu only for categories with nested items", () => {
