@@ -74,6 +74,11 @@ function callRpc(tables: Tables, name: string, args: Row): unknown {
   if (name === 'post_support_message') {
     tables.support_messages.push({ id: crypto.randomUUID(), thread_id: args.p_thread, sender: args.p_sender, text: args.p_text, attachments: args.p_files })
   }
+  if (name === 'deliver_support_replies') {
+    tables.support_messages.filter((row) => row.thread_id === args.p_thread && row.sender === 'user')
+      .forEach((row) => { row.read_at ??= new Date().toISOString() })
+    return 0
+  }
   return null
 }
 

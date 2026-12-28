@@ -98,9 +98,9 @@ serve(async (req) => {
     const user = await resolveSupportUser(supabase, body)
     if (!user) return json({ error: 'Unauthorized' }, 401)
 
-    // The delayed greeting may already be due while the background task is still waiting.
+    // Ten seconds before the greeting the messages become read; either step may already be due here.
     const deliverDueReply = async (thread: { id: string; auto_reply_at?: string | null; unread_for_user?: number } | null) => {
-      if (!thread?.auto_reply_at || Date.parse(thread.auto_reply_at) > Date.now()) return
+      if (!thread?.auto_reply_at || Date.parse(thread.auto_reply_at) > Date.now() + 10_000) return
       const { data: sent } = await supabase.rpc('deliver_support_replies', { p_thread: thread.id })
       if (sent) thread.unread_for_user = (thread.unread_for_user ?? 0) + 1
     }
@@ -140,9 +140,12 @@ serve(async (req) => {
       if (error) return json({ error: error.message }, 500)
       if (typeof EdgeRuntime !== 'undefined') {
         EdgeRuntime.waitUntil((async () => {
-          await new Promise(resolve => setTimeout(resolve, 25_000))
-          const { error } = await supabase.rpc('deliver_support_replies', { p_thread: thread.id })
-          if (error) console.error('Support reply failed', error)
+          // 15 seconds: the messages become read. 25 seconds: the greeting is sent.
+          for (const wait of [15_000, 10_000]) {
+            await new Promise(resolve => setTimeout(resolve, wait))
+            const { error } = await supabase.rpc('deliver_support_replies', { p_thread: thread.id })
+            if (error) console.error('Support reply failed', error)
+          }
         })())
       }
 

@@ -57,6 +57,16 @@ Deno.test('a message goes to the thread and under the name of its author', async
   expectEqual(db['send-push-notification'].at(-1)?.title, 'Новое сообщение: Name eve', 'push')
 })
 
+Deno.test('messages become read ten seconds before the greeting', async () => {
+  const readWhenReplyIn = async (seconds: number) => {
+    const db = tables()
+    Object.assign(db.support_threads[1], { auto_reply_at: new Date(Date.now() + seconds * 1000).toISOString() })
+    const { data } = await support(db, 'ann', { action: 'get_thread', ...asAnn })
+    return Boolean(data.messages[0].read_at)
+  }
+  expectEqual([await readWhenReplyIn(20), await readWhenReplyIn(5)], [false, true], 'read')
+})
+
 Deno.test('a seller signed in by profile keeps the same thread', async () => {
   const db = tables()
   db.profiles.push({ id: 'seller-profile', type: 'creator', display_name: 'Shop A' })
