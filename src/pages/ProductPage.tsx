@@ -147,14 +147,16 @@ type ProductPageProps = {
   previewProduct?: Product | null;
 };
 
-const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPageProps) => {
+const ProductPage = ({ isPreview: editorPreview = false, previewProduct = null }: ProductPageProps) => {
   const { productId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const moderatorPreview = searchParams.get("moderatorPreview") === "1";
+  const isPreview = editorPreview || moderatorPreview;
   const { t, language } = useLanguage();
   const { user, profileType, profiles, switchProfile } = useSimpleAuth();
-  const { data: fetchedProduct, isLoading: fetchedLoading } = useProduct(isPreview ? undefined : productId);
-  const product = isPreview ? previewProduct : fetchedProduct;
+  const { data: fetchedProduct, isLoading: fetchedLoading } = useProduct(editorPreview ? undefined : productId);
+  const product = editorPreview ? previewProduct : fetchedProduct;
   const headline = product?.headline ?? "";
   const description = product?.description;
   const descriptionHtml = useMemo(
@@ -162,10 +164,10 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
     [description],
   );
   const duplicateHeadline = useMemo(
-    () => !isPreview && matchesDescription(headline, descriptionHtml),
-    [headline, descriptionHtml, isPreview],
+    () => !editorPreview && matchesDescription(headline, descriptionHtml),
+    [headline, descriptionHtml, editorPreview],
   );
-  const isLoading = isPreview ? false : fetchedLoading;
+  const isLoading = editorPreview ? false : fetchedLoading;
   const { paidProductIds } = useAccessibleProducts();
   const [switchBuyerOpen, setSwitchBuyerOpen] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);

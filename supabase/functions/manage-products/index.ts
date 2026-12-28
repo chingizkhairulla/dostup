@@ -1,3 +1,4 @@
+import { checkSignals } from '../_shared/moderation.ts'
 import { json, optionsResponse } from '../_shared/http.ts'
 import { hasAllowedProductLinks } from '../_shared/links.ts'
 import {
@@ -35,8 +36,20 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     const action = String(body.action || '')
     const supabase = serviceClient()
+    if (!(await checkSignals(supabase, req, body))) return json({ error: 'Аккаунт заблокирован' }, 403)
     const caller = await resolveCaller(supabase, body)
     if (!caller) return unauthorized()
+
+    if (action === 'moderation_status') {
+      if (caller.kind !== 'creator') return forbidden()
+      const [account, reports, notices] = await Promise.all([
+        supabase.from('creator_accounts').select('moderation_restricted').eq('id',caller.accountId).single(),
+        supabase.from('product_reports').select('id,reason,status,correction_text,correction_deadline').eq('creator_account_id',caller.accountId).in('status',['pending','correction_requested']),
+        supabase.from('moderation_notifications').select('id,body,event,created_at').eq('creator_account_id',caller.accountId).order('created_at',{ascending:false}).limit(100),
+      ])
+      if (account.error || reports.error || notices.error) return json({ error: 'Не удалось получить статус проверки' },500)
+      return json({ restricted: account.data.moderation_restricted, reports: reports.data, notifications: notices.data })
+    }
 
     if (action === 'list') {
       if (caller.kind === 'creator') {
@@ -47,7 +60,10 @@ serve(async (req) => {
           .is('archived_at', null)
           .order('created_at', { ascending: false })
         if (error) return json({ error: error.message }, 500)
-        return json({ products: await fillLinkedPaymentDetails(supabase, data ?? []) })
+        const { data: account } = await supabase.from('creator_accounts').select('moderation_restricted').eq('id', caller.accountId).single()
+        const { data: openReports, error: reportError } = await supabase.from('product_reports').select('product_id,target_type').eq('creator_account_id',caller.accountId).in('status',['pending','correction_requested'])
+        if (reportError) return json({ error: reportError.message }, 500)
+        return json({ products: (await fillLinkedPaymentDetails(supabase, data ?? [])).map(p => ({ ...p, moderation_flagged: (openReports ?? []).some(r => r.target_type === 'account' || r.product_id === p.id) })), moderation_restricted: account?.moderation_restricted === true })
       }
       if (caller.role === 'teacher') {
         const { data: rows } = await supabase

@@ -35,7 +35,8 @@ Deno.test('the page gets a marker and the browser keeps the token', () => {
   if (!/^cookie:session:[0-9a-f]{32}$/.test(marker)) throw new Error(`marker: ${marker}`)
   const cookies = signedIn.headers.getSetCookie()
   expectEqual(cookies[0], '__Host-dostup_session=secret; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax', 'cookie')
-  expectEqual(cookies.length, 2, 'cookies')
+  expectEqual(cookies[1].split('; ')[0], `__Host-dostup_session_${marker.split(':')[2].slice(0, 8)}=secret`, 'own cookie')
+  expectEqual(cookies.length, 4, 'cookies')
 })
 
 Deno.test('an old page gets the token as before', async () => {
@@ -83,8 +84,54 @@ Deno.test('signing out deletes the session and the cookies', async () => {
   expectEqual(data, { ok: true, token: '', moderatorToken: '' }, 'answer')
   expectEqual(db.creator_sessions.some((row) => row.token === 'ann'), false, 'session')
   expectEqual(db.moderator_sessions, [], 'moderator session')
-  const out = await capture(() => Response.json(data), 'session')(new Request('http://localhost', { headers: wanted }))
-  expectEqual(out.headers.getSetCookie().map((value) => value.split('; ')[2]), ['Max-Age=0', 'Max-Age=0'], 'cookies')
+})
+
+const profile = (name: string) => capture(() => Response.json({ token: name }), 'session')
+const jar = (response: Response, before: string[] = []) => {
+  const values = new Map(before.map((pair) => pair.split('=') as [string, string]))
+  for (const line of response.headers.getSetCookie()) {
+    const [name, value] = line.split('; ')[0].split('=')
+    if (value) values.set(name, value)
+    else values.delete(name)
+  }
+  return [...values].map(([name, value]) => `${name}=${value}`)
+}
+const enter = async (name: string, cookies: string[]) => {
+  const response = await profile(name)(new Request('http://localhost', { headers: { ...wanted, cookie: cookies.join('; ') } }))
+  return { marker: (await response.json()).token as string, cookies: jar(response, cookies) }
+}
+const openAs = async (tab: string, cookies: string[]) => {
+  const response = await echo(new Request('http://localhost', {
+    method: 'POST', headers: { ...wanted, cookie: cookies.join('; '), 'content-type': 'application/json' }, body: JSON.stringify({ token: tab }),
+  }))
+  return { token: JSON.parse((await response.json()).body).token, files: response.headers.get('x-dostup-files')?.split(' ')[0] }
+}
+
+Deno.test('two tabs with different profiles keep their own logins', async () => {
+  const first = await enter('buyer', [])
+  const second = await enter('seller', first.cookies)
+  expectEqual(await openAs(first.marker, second.cookies), { token: 'buyer', files: first.marker }, 'first tab')
+  expectEqual(await openAs(second.marker, second.cookies), { token: 'seller', files: second.marker }, 'second tab')
+
+  const out = await capture(() => Response.json({ ok: true, token: '' }), 'session')(new Request('http://localhost', {
+    method: 'POST', headers: { ...wanted, cookie: second.cookies.join('; '), 'content-type': 'application/json' }, body: JSON.stringify({ token: second.marker }),
+  }))
+  const left = jar(out, second.cookies)
+  expectEqual((await openAs(first.marker, left)).token, 'buyer', 'first tab after the second signed out')
+  expectEqual((await openAs(second.marker, left)).token, second.marker, 'second tab signed out')
+})
+
+Deno.test('old logins make room for new ones', async () => {
+  let cookies: string[] = []
+  const tabs: string[] = []
+  for (let index = 0; index < 12; index++) {
+    const next = await enter(`login-${index}`, cookies)
+    cookies = next.cookies
+    tabs.push(next.marker)
+  }
+  expectEqual(cookies.length, 11, 'cookies')
+  expectEqual((await openAs(tabs[1], cookies)).token, tabs[1], 'oldest')
+  expectEqual((await openAs(tabs[2], cookies)).token, 'login-2', 'recent')
 })
 
 Deno.test('a file link opens with its own short pass', async () => {

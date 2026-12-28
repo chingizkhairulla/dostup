@@ -1,3 +1,4 @@
+import { browserDeviceId } from './deviceId';
 import { FUNCTIONS_URL } from "@/lib/functionsApi";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -47,6 +48,7 @@ export async function invokeApi<T = Record<string, unknown>>(
 
   const enrichedBody: Record<string, unknown> = {
     token: body.token || creatorToken,
+    deviceId: browserDeviceId(),
     ...body,
   };
 

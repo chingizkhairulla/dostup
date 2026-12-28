@@ -7,6 +7,8 @@ const COOKIES: Record<Kind, { name: string; maxAge: number }> = {
   session: { name: '__Host-dostup_session', maxAge: 7 * 24 * 60 * 60 },
   moderator: { name: '__Host-dostup_moderator', maxAge: 30 * 24 * 60 * 60 },
 }
+// Every login keeps its own cookie, so tabs with different profiles do not sign each other out.
+const MAX_LOGINS = 10
 const MARKER = /cookie:(?:session|moderator):[0-9a-f]{32}/g
 
 async function markerFor(kind: Kind, token: string): Promise<string> {
@@ -15,15 +17,22 @@ async function markerFor(kind: Kind, token: string): Promise<string> {
   return `cookie:${kind}:${hex.slice(0, 32)}`
 }
 
-async function tokensFromCookies(req: Request): Promise<Map<string, string>> {
-  const tokens = new Map<string, string>()
+type Login = { kind: Kind; name: string; token: string; marker: string }
+
+const loginCookieName = (kind: Kind, marker: string) => `${COOKIES[kind].name}_${marker.split(':')[2].slice(0, 8)}`
+
+async function readLogins(req: Request): Promise<Login[]> {
+  const logins: Login[] = []
   for (const part of (req.headers.get('cookie') || '').split(';')) {
-    const [name, value] = part.trim().split('=')
+    const [name, token] = part.trim().split('=')
     for (const kind of Object.keys(COOKIES) as Kind[]) {
-      if (value && name === COOKIES[kind].name) tokens.set(await markerFor(kind, value), value)
+      const base = COOKIES[kind].name
+      if (token && (name === base || name.startsWith(`${base}_`))) {
+        logins.push({ kind, name, token, marker: await markerFor(kind, token) })
+      }
     }
   }
-  return tokens
+  return logins
 }
 
 async function readBody(req: Request, headers: Headers, unmask: (value: string) => string): Promise<BodyInit | null> {
@@ -47,32 +56,56 @@ async function readBody(req: Request, headers: Headers, unmask: (value: string) 
   }
 }
 
-async function withCookieTokens(req: Request): Promise<Request> {
-  const tokens = await tokensFromCookies(req)
-  if (!tokens.size) return req
-  const unmaskWithin = (value: string) => value.replace(MARKER, (marker) => tokens.get(marker) ?? marker)
+/** Puts the real tokens back into the request and reports which logins it used. */
+async function withCookieTokens(req: Request, logins: Login[]): Promise<{ req: Request; used: Login[] }> {
+  if (!logins.length) return { req, used: [] }
+  const tokens = new Map(logins.map(({ marker, token }) => [marker, token]))
+  const usedMarkers = new Set<string>()
+  const unmask = (value: string) => {
+    const token = tokens.get(value)
+    if (token === undefined) return value
+    usedMarkers.add(value)
+    return token
+  }
   const url = new URL(req.url)
   for (const [key, value] of [...url.searchParams]) {
-    if (tokens.has(value)) url.searchParams.set(key, tokens.get(value)!)
+    if (tokens.has(value)) url.searchParams.set(key, unmask(value))
   }
   const headers = new Headers()
-  for (const [key, value] of req.headers) headers.set(key, unmaskWithin(value))
-  const body = req.body ? await readBody(req, headers, (value) => tokens.get(value) ?? value) : null
-  return new Request(url, { method: req.method, headers, body })
+  for (const [key, value] of req.headers) headers.set(key, value.replace(MARKER, unmask))
+  const body = req.body ? await readBody(req, headers, unmask) : null
+  return {
+    req: new Request(url, { method: req.method, headers, body }),
+    used: logins.filter(({ marker }) => usedMarkers.has(marker)),
+  }
 }
 
-async function moveTokensToCookies(res: Response, kind: Kind): Promise<Response> {
+async function moveTokensToCookies(res: Response, kind: Kind, logins: Login[], used: Login[]): Promise<Response> {
   if (!res.headers.get('content-type')?.includes('json')) return res
   const data = await res.json()
   const headers = new Headers(res.headers)
   headers.delete('content-length')
   headers.set('Cache-Control', 'no-store')
+  const setCookie = (name: string, token: string, maxAge: number) =>
+    headers.append('Set-Cookie', `${name}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`)
   const move = async (owner: Record<string, unknown> | null | undefined, field: string, tokenKind: Kind) => {
     const token = owner?.[field]
     if (typeof token !== 'string') return
+    if (!token) {
+      // Signing out: only the login this page used goes away.
+      used.filter((login) => login.kind === tokenKind).forEach((login) => setCookie(login.name, '', 0))
+      return
+    }
     const { name, maxAge } = COOKIES[tokenKind]
-    headers.append('Set-Cookie', `${name}=${token}; Path=/; Max-Age=${token ? maxAge : 0}; HttpOnly; Secure; SameSite=Lax`)
-    if (token) owner![field] = await markerFor(tokenKind, token)
+    const marker = await markerFor(tokenKind, token)
+    const own = loginCookieName(tokenKind, marker)
+    // The plain name holds the latest login for functions deployed before every login had its own cookie.
+    setCookie(name, token, maxAge)
+    setCookie(own, token, maxAge)
+    // Browsers send older cookies first, so the oldest logins make room for the new one.
+    const others = logins.filter((login) => login.kind === tokenKind && login.name !== name && login.name !== own)
+    others.slice(0, Math.max(0, others.length + 1 - MAX_LOGINS)).forEach((login) => setCookie(login.name, '', 0))
+    owner![field] = marker
   }
   await move(data, 'token', kind)
   await move(data, 'newToken', kind)
@@ -83,21 +116,23 @@ async function moveTokensToCookies(res: Response, kind: Kind): Promise<Response>
 
 export const wantsCookie = (req: Request) => req.headers.get('x-dostup-cookie') === '1'
 
-async function withFilePass(req: Request, res: Response): Promise<Response> {
-  for (const [marker, token] of await tokensFromCookies(req)) {
-    if (!marker.startsWith('cookie:session:')) continue
-    const headers = new Headers(res.headers)
-    headers.set('x-dostup-files', `${marker} ${await issueFilePass(token)}`)
-    return new Response(res.body, { status: res.status, headers })
-  }
-  return res
+async function withFilePass(res: Response, logins: Login[], used: Login[]): Promise<Response> {
+  const sessions = logins.filter((login) => login.kind === 'session')
+  const single = new Set(sessions.map((login) => login.marker)).size === 1 ? sessions[0] : undefined
+  const login = used.find(({ kind }) => kind === 'session') ?? single
+  if (!login) return res
+  const headers = new Headers(res.headers)
+  headers.set('x-dostup-files', `${login.marker} ${await issueFilePass(login.token)}`)
+  return new Response(res.body, { status: res.status, headers })
 }
 
 export function serve(handler: Handler, issues?: Kind) {
   Deno.serve(async (req) => {
-    const res = await handler(await withCookieTokens(req))
+    const logins = await readLogins(req)
+    const { req: request, used } = await withCookieTokens(req, logins)
+    const res = await handler(request)
     if (!wantsCookie(req)) return res
-    return issues ? moveTokensToCookies(res, issues) : withFilePass(req, res)
+    return issues ? moveTokensToCookies(res, issues, logins, used) : withFilePass(res, logins, used)
   })
 }
 

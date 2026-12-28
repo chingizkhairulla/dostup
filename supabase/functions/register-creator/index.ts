@@ -1,3 +1,4 @@
+import { checkSignals } from '../_shared/moderation.ts'
 import { getServiceKey } from '../_shared/keys.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { hashPassword } from '../_shared/password.ts'
@@ -24,7 +25,8 @@ serve(async (req) => {
   }
 
   try {
-    const { login, password, accountType, recoveryPhone } = await req.json()
+    const body = await req.json()
+    const { login, password, accountType, recoveryPhone } = body
 
     const trimmedLogin = parseLogin(login)
     if (!trimmedLogin) {
@@ -54,6 +56,8 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       getServiceKey()
     )
+
+    if (!(await checkSignals(supabase, req, body))) return new Response(JSON.stringify({ error: 'Аккаунт заблокирован' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
     if (await isLoginTaken(supabase, trimmedLogin)) {
       return new Response(JSON.stringify({ error: 'login_taken' }), {
@@ -95,6 +99,7 @@ serve(async (req) => {
       expires_at: expiresAt.toISOString(),
     })
 
+    await checkSignals(supabase, req, body, sessionToken)
     return new Response(JSON.stringify({
       success: true,
       token: sessionToken,

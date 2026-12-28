@@ -1,3 +1,5 @@
+import { useModerationStatus } from "@/hooks/useModerationStatus";
+import ModerationStatusNotice from "./ModerationStatusNotice";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,7 +16,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PlayCircle, DollarSign, Sparkles, ArrowRight } from "lucide-react";
 import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
-import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
+import { similarTopicMessage, validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
 import ShareProductButton from "@/components/share/ShareProductButton";
 import SectionHeader from "@/components/layout/SectionHeader";
 import DeleteProductDialog from "@/components/creator/DeleteProductDialog";
@@ -93,6 +95,8 @@ interface Product {
   has_schedule: boolean;
   is_active: boolean;
   is_published?: boolean;
+  moderation_locked?: boolean;
+  moderation_flagged?: boolean;
   image_url?: string | null;
   video_url?: string | null;
   media?: Array<{ type: "image" | "video"; url: string; objectPosition?: string }> | null;
@@ -1865,34 +1869,29 @@ const ProductForm = ({
                           return;
                         }
                         const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-                        const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-                        const presetList = getPresetTopics(currentCat?.slug || "", currentSub?.slug);
-                        const allTopics = Array.from(new Set([...presetList, ...customTopics]));
+                        const allTopics = [...getPresetTopicsForCategory(currentCat?.slug || ""), ...customTopics];
                         const check = validateNewTopic(newTopicName, allTopics);
                         if (!check.isValid) {
-                          toast.error(check.error || "Недопустимое название");
+                          toast.error(check.duplicate ? similarTopicMessage[language] : check.error || "Недопустимое название");
                           return;
                         }
                         try {
                           const { error } = await supabase
                             .from("topics" as any)
-                            .upsert(
-                              {
-                                category_id: formData.categoryId,
-                                subcategory_id: formData.subcategoryId || null,
-                                name: check.formatted,
-                                normalized_name: check.normalized,
-                                status: "pending",
-                                created_by:
-                                  (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
-                                  creatorCreds().creatorName ||
-                                  null,
-                              },
-                              { onConflict: "category_id,normalized_name" }
-                            );
+                            .insert({
+                              category_id: formData.categoryId,
+                              subcategory_id: formData.subcategoryId || null,
+                              name: check.formatted,
+                              normalized_name: check.normalized,
+                              status: "pending",
+                              created_by:
+                                (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
+                                creatorCreds().creatorName ||
+                                null,
+                            });
                           if (error) {
                             if (error.message?.includes("duplicate") || error.code === "23505") {
-                              toast.info("Эта тема уже была предложена и находится на проверке");
+                              toast.info(similarTopicMessage[language]);
                             } else {
                               console.warn("Failed to suggest topic:", error);
                               toast.error("Не удалось отправить тему");
@@ -2346,6 +2345,8 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   const [savingPaymentDetails, setSavingPaymentDetails] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [materialsProduct, setMaterialsProduct] = useState<{ id: string; title: string } | null>(null);
+  const { data: moderationStatus } = useModerationStatus();
+  const restricted = moderationStatus?.restricted || products.some((product) => product.moderation_locked);
   const [visibilityProductId, setVisibilityProductId] = useState<string | null>(null);
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
   const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
@@ -2843,10 +2844,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
   return (
     <div className="space-y-6">
+      <ModerationStatusNotice />
       <SectionHeader
         title={t("products")}
         actions={
-          <Button variant="default" size="sm" onClick={openCreate}>
+          <Button variant="default" size="sm" disabled={restricted} onClick={openCreate}>
             <Plus className="w-4 h-4 mr-2" />
             {t("create")}
           </Button>
@@ -2962,7 +2964,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
           const coverVid = (firstMedia && firstMedia.type === "video" ? firstMedia.url : null) || product.video_url;
 
           return (
-          <Card key={product.id} className="overflow-hidden">
+          <Card key={product.id} className={product.moderation_flagged ? "overflow-hidden border-amber-400 bg-amber-500/10" : "overflow-hidden"}>
             <CardContent className={isMobile ? "p-3" : "p-4"}>
               <div className="flex items-start gap-3 mb-2">
                 {/* Thumbnail */}
@@ -2999,6 +3001,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
 
                   {/* Badges */}
                   <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                    {product.moderation_flagged && <span className="rounded-full bg-amber-200 px-2 py-0.5 text-xs text-amber-900">Поступила жалоба</span>}
                     {visibilityState(product) !== "published" && (
                       <span className={`bg-muted text-muted-foreground px-2 py-0.5 rounded-full ${isMobile ? "text-[10px]" : "text-xs"}`}>
                         {visibilityState(product) === "private"
@@ -3023,7 +3026,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
               
               {/* Actions */}
               <div className={`flex items-center justify-end ${isMobile ? "flex-wrap gap-1.5" : "gap-2 flex-wrap"}`}>
-                <ShareProductButton
+                {!restricted && <ShareProductButton
                   title={product.title}
                   id={product.id}
                   slug={product.slug}
@@ -3034,10 +3037,11 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                       ? "Перед отправкой добавьте необходимые материалы и/или расписание. Иначе после оплаты покупатель может получить доступ к продукту, в котором пока нет содержимого."
                       : "Жібермес бұрын қажетті материалдарды және/немесе кестені қосыңыз. Әйтпесе төлемнен кейін сатып алушы әлі мазмұны жоқ өнімге қол жеткізуі мүмкін."
                   }
-                />
+                />}
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={restricted}
                   onClick={() => setVisibilityProductId(product.id)}
                   className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
                 >
@@ -3053,7 +3057,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                   <Edit className="w-3.5 h-3.5" />
                   <span className="ml-1">{t("edit")}</span>
                 </Button>
-                {product.is_paused ? (
+                {product.is_paused && !restricted ? (
                   <Button
                     variant="outline"
                     size="sm"
