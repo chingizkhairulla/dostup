@@ -47,7 +47,7 @@ const PublicLocaleToggle = () => {
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
-        align="end"
+        align="center"
         side="bottom"
         sideOffset={6}
         collisionPadding={12}
