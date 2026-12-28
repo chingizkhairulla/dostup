@@ -8,6 +8,24 @@ import { toast } from "sonner";
 const BIO_MAX_LENGTH = 500;
 const AUTO_SAVE_DELAY_MS = 700;
 
+function readCachedBio(profileId: string): string | null {
+  if (!profileId || typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem(`profile_bio_${profileId}`);
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedBio(profileId: string, bio: string) {
+  if (!profileId || typeof window === "undefined") return;
+  try {
+    localStorage.setItem(`profile_bio_${profileId}`, bio);
+  } catch {
+    // private mode
+  }
+}
+
 /**
  * Profile description. Shared by creator and online-school profiles, which are both rows in
  * `profiles`, so one card serves both; the buyer profile has one too, without the storefront note.
@@ -16,9 +34,11 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean; storefrontN
   const inputId = useId();
   const profileId = localStorage.getItem("profile_id") || "";
   const { t } = useLanguage();
-  const [value, setValue] = useState("");
-  const [initial, setInitial] = useState("");
-  const [loading, setLoading] = useState(true);
+  const cached = readCachedBio(profileId);
+  const [value, setValue] = useState(() => cached ?? "");
+  const [initial, setInitial] = useState(() => cached ?? "");
+  const [loading, setLoading] = useState(() => cached === null);
+  const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const timerRef = useRef<number | null>(null);
 
@@ -32,8 +52,11 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean; storefrontN
       .then((data) => {
         if (!active) return;
         const bio = data.bio || "";
-        setValue(bio);
-        setInitial(bio);
+        writeCachedBio(profileId, bio);
+        if (!dirtyRef.current) {
+          setValue(bio);
+          setInitial(bio);
+        }
       })
       .catch(() => undefined)
       .finally(() => {
@@ -56,6 +79,8 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean; storefrontN
           bio: nextValue,
         });
         setInitial(nextValue);
+        writeCachedBio(profileId, nextValue);
+        dirtyRef.current = false;
       } catch {
         toast.error(t("sellerDescriptionError"));
       } finally {
@@ -99,7 +124,10 @@ const BioSettingsCard = ({ embedded = false }: { embedded?: boolean; storefrontN
         <AutoResizeTextarea
           id={inputId}
           value={value}
-          onChange={(event) => setValue(event.target.value.slice(0, BIO_MAX_LENGTH))}
+          onChange={(event) => {
+            dirtyRef.current = true;
+            setValue(event.target.value.slice(0, BIO_MAX_LENGTH));
+          }}
           onBlur={handleBlur}
           rows={2}
           maxHeight={600}
