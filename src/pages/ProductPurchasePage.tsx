@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,6 +41,7 @@ const formatKaspiPhone = (phone: string) => {
 const ProductPurchasePage = () => {
   const { productId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { t, language } = useLanguage();
@@ -313,6 +315,8 @@ const ProductPurchasePage = () => {
       setPurchaseId(purchase.id);
       setPendingPrice(purchase.amount == null ? null : Number(purchase.amount));
       setPurchaseStatus("pending");
+      void queryClient.invalidateQueries({ queryKey: ["purchase-history"] });
+      void queryClient.invalidateQueries({ queryKey: ["simple-purchases"] });
     } catch (err) {
       const message = err instanceof Error && err.message ? err.message : "";
       console.error("create_purchase failed", err);
@@ -372,42 +376,40 @@ const ProductPurchasePage = () => {
   if (purchaseStatus === "pending") {
     return (
       <div className="min-h-screen bg-gradient-hero flex flex-col">
-        <div className="absolute top-4 left-4 z-20">
-          <button
-            onClick={handleBackToPayment}
-            className="flex items-center gap-2 text-muted-foreground hover:text-foreground touch-manipulation"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-        </div>
+        <main className="flex flex-1 items-center justify-center px-4 py-8">
+          <div className="w-full max-w-2xl">
+            <button
+              onClick={handleBackToPayment}
+              aria-label={t("back")}
+              className="mb-3 flex items-center text-muted-foreground hover:text-foreground touch-manipulation"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <Card className="w-full text-center animate-fade-in">
+              <CardContent className="pt-8 pb-6">
+                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
+                  <Clock className="w-8 h-8 text-primary animate-pulse" />
+                </div>
+                <h2 className="text-xl font-bold text-foreground mb-2">{t("receiptWaitTitle")}</h2>
+                <p className="text-muted-foreground mb-6">{t("receiptWaitBody")}</p>
 
-
-
-        <main className="flex-1 flex items-center justify-center px-4 pb-8 pt-20">
-          <Card className="w-full max-w-md text-center animate-fade-in">
-            <CardContent className="pt-8 pb-6">
-              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
-                <Clock className="w-8 h-8 text-primary animate-pulse" />
-              </div>
-              <h2 className="text-xl font-bold text-foreground mb-2">{t("receiptWaitTitle")}</h2>
-              <p className="text-muted-foreground mb-6">{t("receiptWaitBody")}</p>
-
-              {purchaseId && (
-                <ReceiptUploadCard
-                  purchaseId={purchaseId}
-                  sessionToken={sessionToken || studentCreds().sessionToken}
-                  submission={receiptSubmission}
-                  onSubmitted={(result) => {
-                    setReceiptSubmission(result.submission);
-                    if (result.purchase_status === "completed" || result.verification_status === "confirmed") {
-                      setPurchaseStatus("completed");
-                      navigate("/dashboard");
-                    }
-                  }}
-                />
-              )}
-            </CardContent>
-          </Card>
+                {purchaseId && (
+                  <ReceiptUploadCard
+                    purchaseId={purchaseId}
+                    sessionToken={sessionToken || studentCreds().sessionToken}
+                    submission={receiptSubmission}
+                    onSubmitted={(result) => {
+                      setReceiptSubmission(result.submission);
+                      if (result.purchase_status === "completed" || result.verification_status === "confirmed") {
+                        setPurchaseStatus("completed");
+                        navigate("/dashboard");
+                      }
+                    }}
+                  />
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </main>
       </div>
     );
@@ -415,7 +417,7 @@ const ProductPurchasePage = () => {
 
   return (
     <div className="min-h-screen bg-muted/30 py-6 px-4">
-      <div className="max-w-lg mx-auto">
+      <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <button

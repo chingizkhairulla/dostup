@@ -380,9 +380,10 @@ function authRedirectOrigin() {
   return `http://localhost:${port}`;
 }
 
-export function authCallbackUrl(profileType?: ProfileType) {
+export function authCallbackUrl(profileType?: ProfileType, nextPath?: string | null) {
   const url = new URL(`${authRedirectOrigin()}/auth/callback`);
   if (profileType && profileType !== "buyer") url.searchParams.set("profile_type", profileType);
+  if (isSafeInternalPath(nextPath) && nextPath !== "/") url.searchParams.set("next", nextPath);
   return url.toString();
 }
 
@@ -538,13 +539,13 @@ export async function completeGoogleOAuthSession(session: Session): Promise<Goog
   return exchangeCreatorSession(session);
 }
 
-export async function startGoogleOAuth(profileType?: ProfileType): Promise<GoogleOAuthResult> {
+export async function startGoogleOAuth(profileType?: ProfileType, nextPath?: string | null): Promise<GoogleOAuthResult> {
   rememberOAuthProfileType(profileType);
   try {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: authCallbackUrl(profileType, nextPath),
         queryParams: { prompt: "select_account" },
       },
     });

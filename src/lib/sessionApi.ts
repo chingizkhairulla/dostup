@@ -212,3 +212,19 @@ export async function fetchCreatorReceiptBlob(submissionId: string): Promise<Blo
   if (!res.ok) throw new Error("Failed to load receipt");
   return await res.blob();
 }
+
+export async function fetchBuyerReceiptBlob(submissionId: string, sessionToken: string): Promise<Blob> {
+  const anonKey =
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const res = await fetch(`${FUNCTIONS_URL}/payment-receipt`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+    },
+    body: JSON.stringify({ submissionId, sessionToken }),
+  });
+  if (!res.ok) throw new Error("Failed to load receipt");
+  return await res.blob();
+}

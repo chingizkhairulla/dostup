@@ -138,6 +138,7 @@ serve(async (req) => {
       buyer_id: user.userId,
       receipt_path: receiptPath,
       receipt_mime_type: mime,
+      receipt_name: safeReceiptName(parsed.fileName, mime),
       receipt_sha256: fileSha,
       detected_amount: null as number | null,
       detected_currency: null as string | null,
@@ -195,7 +196,14 @@ serve(async (req) => {
       .select('id, status').eq('product_id', purchase.product_id)
       .eq('buyer_profile_id', user.userId).maybeSingle()
     if (application?.status === 'payment_issue' && needsReview) {
-      await supabase.from('product_applications').delete().eq('id', application.id)
+      // Keep the buyer in the seller's waiting list after a replacement receipt is sent.
+      // Returning to `allowed` clears the old issue marker and lets the seller report another
+      // problem for this new receipt if needed.
+      const { error: applicationError } = await supabase.from('product_applications')
+        .update({ status: 'allowed', decided_at: new Date().toISOString() })
+        .eq('id', application.id)
+        .eq('status', 'payment_issue')
+      if (applicationError) console.error('payment issue application was not restored', applicationError)
       if (product.creator_account_id) await pushToSeller(product.creator_account_id, newBuyerText(), purchase.id)
     }
 
@@ -303,6 +311,19 @@ function extFromMime(mime: string): string {
   if (mime === 'image/webp') return 'webp'
   if (mime === 'image/gif') return 'gif'
   return 'jpg'
+}
+
+function safeReceiptName(fileName: string, mime: string): string {
+  const ext = mime === 'application/pdf' ? 'pdf' : extFromMime(mime)
+  const base = fileName
+    .replace(/\\/g, '/')
+    .split('/')
+    .pop()
+    ?.replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\.[^.]*$/, '')
+    .trim()
+    .slice(0, 160)
+  return `${base || 'receipt'}.${ext}`
 }
 
 function dbMessage(raw: string): string {

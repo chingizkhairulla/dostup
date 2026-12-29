@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { parseCallbackError } from "@/lib/authErrors";
-import { exchangeCreatorSession } from "@/lib/creatorAuth";
+import { exchangeCreatorSession, isSafeInternalPath, rememberAuthNext } from "@/lib/creatorAuth";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 type CallbackPhase = "exchanging" | "error";
@@ -27,6 +27,8 @@ const AuthCallback = () => {
 
   const exchangeSession = useCallback(
     async (session: Session, retryCount = 0) => {
+      const requestedPath = new URLSearchParams(window.location.search).get("next");
+      if (isSafeInternalPath(requestedPath)) rememberAuthNext(requestedPath);
       sessionRef.current = session;
       setPhase("exchanging");
       setMessage(t("authExchanging"));

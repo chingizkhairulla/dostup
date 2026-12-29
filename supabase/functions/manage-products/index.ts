@@ -545,6 +545,8 @@ serve(async (req) => {
         pay_until: null,
       }, { onConflict: 'product_id,buyer_profile_id' })
       if (applicationError) {
+        await supabase.from('simple_purchases').update({ payment_problem_at: null })
+          .eq('id', purchaseId).eq('status', 'pending')
         if (applicationError.code === 'P0001') return json({ error: 'Payment is already closed' }, 409)
         return json({ error: applicationError.message }, 500)
       }

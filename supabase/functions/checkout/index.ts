@@ -273,7 +273,9 @@ serve(async (req) => {
         optionId: completed.pricing_option_id,
       } : null
 
-      const current = purchase ?? (!purchaseId && !renewal ? completed : null)
+      // Existing completed payments are not an open checkout request. Returning one here made
+      // the checkout page redirect buyers away before they could intentionally buy again.
+      const current = purchase
       if (!current) return json({ purchase: null, renewal })
       const submission = await latestSubmissionForPurchase(supabase, current.id)
       return json({ purchase: { ...current, latest_submission: submission }, renewal })
@@ -371,8 +373,6 @@ serve(async (req) => {
       // Free lifetime access is grandfathered when the seller starts charging.
       const renewingPeriod = body.renew === true && paid && Number(paid.amount) > 0
         && accessPeriodFor(product as PeriodProduct, paid.amount, paid.pricing_option_id, paid.pricing_payment_type)
-      if (paid && !subscription && !renewingPeriod) return json({ purchase: paid })
-
       const options = Array.isArray(product.pricing_options) ? product.pricing_options : []
       const option = options.find(opt => opt.id === (paid?.pricing_option_id ?? body.optionId)) ?? options[0]
       const price = subscription ? subscription.next_price ?? subscription.price

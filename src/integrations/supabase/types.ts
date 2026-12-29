@@ -667,6 +667,7 @@ export type Database = {
           parsed_metadata: Json
           purchase_id: string
           receipt_mime_type: string
+          receipt_name: string | null
           receipt_path: string
           receipt_sha256: string
           receipt_type: string
@@ -687,6 +688,7 @@ export type Database = {
           parsed_metadata?: Json
           purchase_id: string
           receipt_mime_type: string
+          receipt_name?: string | null
           receipt_path: string
           receipt_sha256: string
           receipt_type?: string
@@ -707,6 +709,7 @@ export type Database = {
           parsed_metadata?: Json
           purchase_id?: string
           receipt_mime_type?: string
+          receipt_name?: string | null
           receipt_path?: string
           receipt_sha256?: string
           receipt_type?: string

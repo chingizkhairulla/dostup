@@ -38,12 +38,13 @@ const LoginPage = () => {
     navigate("/", { replace: true });
   }, [location.state, navigate]);
 
-  const applyAuthRedirect = useCallback(
-    async (path: string) => {
-      window.location.href = path;
-    },
-    [],
-  );
+  const applyAuthRedirect = useCallback(async (path: string) => {
+    // Keep the destination carried by the login URL as a fallback. Some mobile OAuth/PWA
+    // handoffs can lose sessionStorage even though the `next` query survives.
+    const requestedPath = isSafeInternalPath(nextPath) && nextPath !== "/" ? nextPath : null;
+    const destination = path === ONBOARDING_PATH || path === "/moderator" ? path : requestedPath || path;
+    window.location.assign(destination);
+  }, [nextPath]);
 
   const auth = useEmailAuth({ onAuthRedirect: applyAuthRedirect });
 
@@ -95,7 +96,7 @@ const LoginPage = () => {
   };
 
   const handleGoogle = async () => {
-    const result = await auth.handleGoogle();
+    const result = await auth.handleGoogle(nextPath);
     if (result.error) {
       toast.error(t(authErrorKeyFromUnknown(result.error)));
     }

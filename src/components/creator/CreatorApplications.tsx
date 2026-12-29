@@ -465,6 +465,7 @@ const WaitlistSettingsDialog = ({
         {auto && (
           <div className="space-y-1.5">
             <p className="text-sm text-muted-foreground">{t("waitlistPayTime")}</p>
+            <p className="text-xs text-muted-foreground">{t("waitlistPayTimeScope")}</p>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex h-10 items-center gap-1 rounded-xl border border-input bg-background pl-3 pr-1">
                 <input
