@@ -19,6 +19,7 @@ import { calendarDayClass, calendarDayNumberClass } from "@/components/schedule/
 import DayDots from "@/components/schedule/DayDots";
 import { isOverlayClick } from "@/components/schedule/outsideClick";
 import { useLanguage } from "@/contexts/LanguageContext";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { useTimezone } from "@/contexts/TimezoneContext";
 import { convertUserTimeToSlotTime } from "@/lib/timezones";
 import { getLessonCycleMinutes, sendSlotsDroppingMissingColumns } from "@/lib/timeSlots";
@@ -1601,31 +1602,30 @@ const TeacherScheduleTab = ({ teacherName, productIds }: TeacherScheduleTabProps
 
   return (
     <div className="space-y-6">
-      {/* Header row: title + product switcher & actions */}
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="text-lg font-semibold text-foreground leading-7">
-          {tr("Расписание", "Кесте", "Schedule")}
-        </h2>
-        <div className="flex items-center gap-2 flex-wrap justify-end">
-          {products.length > 0 ? (
-            <ProductSwitcher
-              products={products.map((p) => ({ id: p.id, title: p.title }))}
-              selectedId={selectedProductId}
-              onChange={setSelectedProductId}
-            />
-          ) : null}
-          <Button
-            size="sm"
-            onClick={() => {
-              setIsWizardOpen(true);
-            }}
-            className="gap-1.5 bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:scale-[1.02] active:scale-[0.98] transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            {t("add")}
-          </Button>
-        </div>
-      </div>
+      <SectionHeader
+        title={tr("Расписание", "Кесте", "Schedule")}
+        actions={
+          <>
+            {products.length > 0 ? (
+              <ProductSwitcher
+                products={products.map((p) => ({ id: p.id, title: p.title }))}
+                selectedId={selectedProductId}
+                onChange={setSelectedProductId}
+              />
+            ) : null}
+            <Button
+              size="sm"
+              onClick={() => {
+                setIsWizardOpen(true);
+              }}
+              className="gap-1.5 bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:scale-[1.02] active:scale-[0.98] transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              {t("add")}
+            </Button>
+          </>
+        }
+      />
 
       {/* Week Calendar Mode */}
       {viewMode === "week" && (

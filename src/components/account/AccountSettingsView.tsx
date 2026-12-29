@@ -34,7 +34,7 @@ import BuyerNameSettings from "@/components/account/BuyerNameSettings";
 import { invokeApi } from "@/lib/sessionApi";
 import { profileHomePath, type AppProfile, type SessionPayload } from "@/lib/creatorAuth";
 import { format, parseISO } from "date-fns";
-import { ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -250,30 +250,40 @@ export const AccountSettingsView = ({
 
   const formattedDate = useMemo(() => {
     if (!createdAt) return null;
+
     try {
-      const date = typeof createdAt === "string" ? parseISO(createdAt) : createdAt;
-      return format(date, "LLLL yyyy", { locale: ru });
+      const date =
+        typeof createdAt === "string"
+          ? parseISO(createdAt)
+          : createdAt;
+
+      if (language === "kk") {
+        const year = format(date, "yyyy");
+        const month = format(date, "LLLL", { locale: kk });
+
+        return `${year} жылдың ${month} айынан бері мүше`;
+      }
+
+      const locale = language === "ru" ? ru : enUS;
+
+      return `${t("memberSince")} ${format(date, "MMMM yyyy", { locale })}`;
     } catch {
       return null;
     }
-  }, [createdAt]);
+  }, [createdAt, language, t]);
 
   const renderSectionContent = () => {
     switch (activeSection) {
       case "profile":
         return (
-          <div className="flex-1 flex flex-col justify-between min-h-full">
+          <div className="flex-1 flex flex-col justify-between">
             <div className="space-y-4">
               {/* Profile Information & Avatar */}
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <User className="w-5 h-5 text-primary" />
-                    {t("profile")}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-5">
+                <CardContent className="space-y-5 pt-6">
                   <AvatarSettings displayName={nameInput || displayName} />
+
+                  <NicknameSettings />
 
                   {isBuyerProfile ? (
                     <BuyerNameSettings />
@@ -319,14 +329,17 @@ export const AccountSettingsView = ({
                   </div>
                   )}
 
-                  {/* Order: name, description, nickname (one nickname for both profiles). */}
-                  {role !== "teacher" && <BioSettingsCard key={activeProfileId || role} embedded storefrontNote={isSeller} />}
-
-                  <NicknameSettings />
+                  {role !== "teacher" && (
+                    <BioSettingsCard
+                      key={activeProfileId || role}
+                      embedded
+                      storefrontNote={isSeller}
+                    />
+                  )}
 
                   {formattedDate && (
                     <p className="text-xs text-muted-foreground pt-1">
-                      {t("memberSince")} {formattedDate}
+                      {formattedDate}
                     </p>
                   )}
                 </CardContent>
@@ -368,13 +381,7 @@ export const AccountSettingsView = ({
       case "language":
         return (
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Globe className="w-4 h-4 text-primary" />
-                {t("interfaceLanguage")}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+            <CardContent className="pt-6">
               <LanguageSwitcher />
             </CardContent>
           </Card>
@@ -383,13 +390,7 @@ export const AccountSettingsView = ({
       case "timezone":
         return (
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Clock className="w-4 h-4 text-primary" />
-                {{ en: "Time zone", kk: "Уақыт белдеуі", ru: "Часовой пояс" }[language]}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+            <CardContent className="pt-6">
               <TimezoneSelector />
             </CardContent>
           </Card>
@@ -424,7 +425,7 @@ export const AccountSettingsView = ({
                   ✓ {{ en: "The app is already installed", kk: "Қолданба орнатылған", ru: "Приложение уже установлено" }[language]}
                 </p>
               ) : (
-                <Link to="/install" className="block">
+                <Link to="/install" state={{ returnToSettings: "app" }} className="block">
                   <Button variant="outline" className="w-full">
                     {t("viewInstallInstructions")}
                   </Button>
@@ -480,20 +481,6 @@ export const AccountSettingsView = ({
             {t("accountSettings")}
           </h2>
         </div>
-
-        {/* Desktop Close Button */}
-        {onClose && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            className="hidden md:flex h-8 w-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-ring"
-            aria-label={t("close")}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        )}
       </header>
 
       {/* 2-column layout (Sidebar + Content) */}
@@ -595,7 +582,7 @@ export const AccountSettingsView = ({
             !mobileSectionOpen && "hidden md:flex",
           )}
         >
-          <div key={String(mobileSectionOpen)} className="animate-fade-in flex-1 flex flex-col min-h-full">{renderSectionContent()}</div>
+          <div key={String(mobileSectionOpen)} className="motion-safe:animate-fade-in-flat flex-1 flex flex-col">{renderSectionContent()}</div>
         </main>
       </div>
 
@@ -603,7 +590,7 @@ export const AccountSettingsView = ({
       {showLogoutConfirm &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-[95] flex items-start sm:items-center justify-center p-4 pt-24 sm:pt-4 motion-safe:animate-fade-in">
+          <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 motion-safe:animate-fade-in">
             <div
               className="login-modal-backdrop absolute inset-0"
               onClick={() => setShowLogoutConfirm(false)}
