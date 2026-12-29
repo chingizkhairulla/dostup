@@ -16,6 +16,9 @@ import {
 import { cn } from "@/lib/utils";
 import { EDITOR_HEADING_CLASS } from "@/components/creator/editorHeading";
 
+/** The longest the editor window waits for the preview before opening without it. */
+const PREVIEW_WAIT_MS = 600;
+
 type ProductPreviewPaneProps = {
   product: Product | null;
   /** Hides the desktop option where a desktop preview is not useful. */
@@ -39,6 +42,12 @@ const ProductPreviewPane = ({
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const readyRef = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), PREVIEW_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const productRef = useRef(product);
   productRef.current = product;
   const scaleRef = useRef(metrics.scale);
@@ -57,6 +66,7 @@ const ProductPreviewPane = ({
       if (event.data.type !== "ready") return;
       if (event.source !== frameRef.current?.contentWindow) return;
       readyRef.current = true;
+      setReady(true);
       post();
     };
     window.addEventListener("message", onMessage);
@@ -89,7 +99,11 @@ const ProductPreviewPane = ({
   ];
 
   return (
-    <div className={cn("flex min-h-0 min-w-0 flex-col", className)}>
+    <div
+      className={cn("flex min-h-0 min-w-0 flex-col", className)}
+      // Holds the window's opening fade (EDITOR_DIALOG_CLASS), so it shows up with the preview filled in.
+      data-preview-loading={(!phoneOnly && !ready && !late) || undefined}
+    >
       {/* Three columns so the viewport switch sits at the pane's true centre,
           whatever the widths of the heading and the close control beside it. */}
       <div className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border px-4">
@@ -121,7 +135,7 @@ const ProductPreviewPane = ({
       </div>
       <div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden bg-muted/30">
         <div
-          className="absolute left-1/2 -translate-x-1/2"
+          className="absolute left-1/2 -translate-x-1/2 rounded-t-xl bg-background shadow-lg"
           style={{
             top: PREVIEW_TOP_GAP,
             width: metrics.displayWidth,
@@ -132,7 +146,12 @@ const ProductPreviewPane = ({
             ref={frameRef}
             src={PREVIEW_ROUTE}
             title={t("previewTab")}
-            className="rounded-t-xl border border-border bg-background shadow-lg"
+            className={cn(
+              "rounded-t-xl border border-border bg-background",
+              !ready && "opacity-0",
+              // The window is already on screen: the page fades in instead of popping up.
+              (phoneOnly || late) && "transition-opacity duration-200 motion-reduce:transition-none",
+            )}
             style={{
               width: PREVIEW_VIEWPORT[viewport].width,
               height: metrics.frameHeight,

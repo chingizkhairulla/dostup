@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildPaymentDetailsUpdate, createDefaultPricingOption, kaspiSettingsFromStored, serializePricingOption } from "./paymentEditor.ts";
 
-const option = { ...createDefaultPricingOption("monthly"), kaspiLink: "https://example.com/pay", lastPaymentMethod: "link" as const };
+const option = { ...createDefaultPricingOption("monthly"), price: "49000", kaspiLink: "https://example.com/pay", lastPaymentMethod: "link" as const };
 const stored = { price: 49000, pricing_options: [serializePricingOption(option)] };
 
 test("a new product opens transfer and phone by default", () => {
@@ -52,7 +52,7 @@ test("closing the editor without Save does not remove existing tariffs", () => {
 });
 
 test("entered details in a new tariff survive closing the editor", () => {
-  const second = { ...createDefaultPricingOption("second"), kaspiPhone: "+7 700 000 00-00" };
+  const second = { ...createDefaultPricingOption("second"), price: "90000", kaspiPhone: "+7 700 000 00-00" };
   const updates = buildPaymentDetailsUpdate(stored, [option], [option, second])!;
   assert.equal(updates.pricing_options.length, 2);
   assert.equal(updates.pricing_options[1].kaspi_phone, second.kaspiPhone);
@@ -61,6 +61,11 @@ test("entered details in a new tariff survive closing the editor", () => {
 test("an incomplete new tariff keeps the editor open instead of publishing a zero price", () => {
   const second = { ...createDefaultPricingOption("second"), price: "", kaspiPhone: "+7 700 000 00-00" };
   assert.throws(() => buildPaymentDetailsUpdate(stored, [option], [option, second]), /Укажите цену/);
+});
+
+test("an added tariff with nothing typed in does not stop the editor from closing", () => {
+  const copied = { ...option, id: "second", price: "" };
+  assert.equal(buildPaymentDetailsUpdate(stored, [option], [option, copied]), null);
 });
 
 test("legacy products receive matching tariff and product fields when details change", () => {
