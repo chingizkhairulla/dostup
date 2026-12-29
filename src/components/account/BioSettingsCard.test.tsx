@@ -52,13 +52,15 @@ describe("BioSettingsCard", () => {
     });
   });
 
-  it("shows a character counter against the limit", async () => {
+  it("does not show a character counter", async () => {
     invokeApi.mockResolvedValue({ bio: "abc" });
     renderCard();
 
     await waitFor(() => {
-      expect(screen.getByText("3 / 500")).toBeInTheDocument();
+      expect(screen.getByRole("textbox")).toHaveValue("abc");
     });
+
+    expect(screen.queryByText(/\d+\s*\/\s*500/)).not.toBeInTheDocument();
   });
 
   it("refuses to accept more than the limit", async () => {
@@ -71,7 +73,7 @@ describe("BioSettingsCard", () => {
     await user.paste("x".repeat(600));
 
     expect(textbox.value).toHaveLength(500);
-    expect(screen.getByText("500 / 500")).toBeInTheDocument();
+    expect(textbox).toHaveAttribute("maxlength", "500");
   });
 
   // AC 31: the seller can change their public description.

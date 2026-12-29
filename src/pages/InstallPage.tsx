@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -10,7 +10,9 @@ import { ArrowLeft, Smartphone, Monitor, ChevronDown, ChevronUp, Share, MoreVert
 
 const InstallPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useLanguage();
+  const returnToSettings = (location.state as { returnToSettings?: string } | null)?.returnToSettings;
   const deviceType = useDeviceDetection();
   const [showOtherDevices, setShowOtherDevices] = useState(false);
 
@@ -98,6 +100,19 @@ const InstallPage = () => {
   };
 
   const handleBack = () => {
+    if (returnToSettings) {
+      try {
+        sessionStorage.setItem("dostup_reopen_settings", returnToSettings);
+      } catch {
+        // private mode
+      }
+      if (window.history.length > 1) {
+        navigate(-1);
+      } else {
+        navigate("/", { replace: true });
+      }
+      return;
+    }
     if (window.history.length > 1) {
       navigate(-1);
     } else {
@@ -109,16 +124,16 @@ const InstallPage = () => {
     <div className="flex min-h-screen flex-col bg-background">
       {/* Header */}
       <header className="sticky top-0 z-10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
-        <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
+        <div className="flex h-14 items-center px-2 sm:px-4">
           <button
             type="button"
             onClick={handleBack}
             aria-label={t("back")}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring"
+            className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 text-foreground transition-colors hover:bg-muted focus-ring"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-5 w-5 shrink-0 text-muted-foreground" />
+            <span className="truncate text-base font-semibold">{t("installApp")}</span>
           </button>
-          <span className="truncate text-base font-semibold text-foreground">{t("installApp")}</span>
         </div>
       </header>
 

@@ -1589,7 +1589,12 @@ const CreatorScheduleTab = ({ creatorName, onGoToProducts }: CreatorScheduleTabP
 
   if (productIds.length === 0) {
     if (allProductIds.length === 0) {
-      return <NoProductsEmptyState section="schedule" onGoToProducts={onGoToProducts} />;
+      return (
+        <div className="space-y-6">
+          <SectionHeader title={tr("Расписание", "Кесте", "Schedule")} />
+          <NoProductsEmptyState section="schedule" onGoToProducts={onGoToProducts} />
+        </div>
+      );
     }
     return (
       <div className="flex items-center justify-center py-12">

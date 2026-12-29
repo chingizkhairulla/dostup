@@ -43,7 +43,7 @@ export const AutoResizeTextarea = React.forwardRef<
         onChange?.(e);
       }}
       className={cn(
-        "w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-base text-foreground font-normal leading-relaxed bg-clip-padding shadow-xs focus-visible:outline-none focus-visible:border-primary transition-colors resize-none overflow-hidden",
+        "w-full rounded-xl border border-input bg-background bg-clip-padding px-3.5 py-2.5 text-base text-foreground font-normal leading-relaxed placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-primary focus-visible:ring-ring transition-colors disabled:cursor-not-allowed disabled:opacity-50 resize-none overflow-hidden",
         className
       )}
       {...props}
