@@ -35,8 +35,9 @@ const AuthEntryScreen = ({
   return (
     <Card className={cn(LOGIN_CARD_CLASS, "motion-safe:animate-fade-in")}>
       <CardContent className="space-y-5 px-6 pb-6 pt-14">
-        <div className="flex justify-center pb-6">
+        <div className="flex flex-col items-center gap-6 text-center">
           <AuthMark variant="brand" className="h-9 w-auto object-center" />
+          <h1 className="text-2xl font-bold leading-[1.25] tracking-tight">{t("signInVia")}</h1>
         </div>
 
         <GoogleSignInButton loading={googleLoading} disabled={sending} onClick={onGoogle} />

@@ -271,6 +271,7 @@ export const englishTranslations = {
   passwordsDontMatch: "Passwords do not match",
   loginAlreadyTaken: "This name is already taken. Choose another.",
   registrationFailed: "Could not create your account",
+  signInVia: "Sign in with",
   continueWithGoogle: "Continue with Google",
   magicLink: "Sign in by email",
   magicLinkSent: "Link sent. Check your inbox.",
