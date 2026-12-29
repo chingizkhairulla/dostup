@@ -65,7 +65,7 @@ Deno.test('picks a 6-digit OTP from generateLink payloads', () => {
 })
 
 Deno.test('login email contains the code and no confirmation link', () => {
-  const html = loginCodeEmailHtml('424242')
+  const html = loginCodeEmailHtml('424242', 'ru')
   if (!html.includes('424242')) throw new Error('missing code')
   if (/confirmationurl|\/auth\/v1\/verify|token_hash/i.test(html)) {
     throw new Error('must not include a magic link that email apps can prefetch')

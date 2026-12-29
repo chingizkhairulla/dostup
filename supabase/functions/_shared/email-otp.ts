@@ -1,3 +1,5 @@
+import type { Language } from './pushText.ts'
+
 export type AuthUser = {
   id: string
   email?: string | null
@@ -89,10 +91,33 @@ export function pickEmailOtp(data: unknown): string | null {
   return /^\d{6}$/.test(trimmed) ? trimmed : null
 }
 
-export function loginCodeEmailHtml(otp: string): string {
+const LOGIN_CODE_EMAIL: Record<Language, { subject: string; intro: string; note: string }> = {
+  ru: {
+    subject: 'код входа',
+    intro: 'Ваш код для входа:',
+    note: 'Код действует несколько минут. Если вы не запрашивали вход, просто игнорируйте письмо.',
+  },
+  kk: {
+    subject: 'кіру коды',
+    intro: 'Кіру кодыңыз:',
+    note: 'Код бірнеше минут жарамды. Кіруді сұрамаған болсаңыз, хатты елемеңіз.',
+  },
+  en: {
+    subject: 'sign-in code',
+    intro: 'Your sign-in code:',
+    note: 'The code is valid for a few minutes. If you did not ask to sign in, just ignore this email.',
+  },
+}
+
+export function loginCodeEmailSubject(otp: string, language: Language): string {
+  return `${otp} — ${LOGIN_CODE_EMAIL[language].subject}`
+}
+
+export function loginCodeEmailHtml(otp: string, language: Language): string {
+  const { intro, note } = LOGIN_CODE_EMAIL[language]
   return [
-    '<p>Ваш код для входа:</p>',
+    `<p>${intro}</p>`,
     `<p style="font-size:28px;letter-spacing:8px;font-weight:700">${otp}</p>`,
-    '<p>Код действует несколько минут. Если вы не запрашивали вход, просто игнорируйте письмо.</p>',
+    `<p>${note}</p>`,
   ].join('')
 }

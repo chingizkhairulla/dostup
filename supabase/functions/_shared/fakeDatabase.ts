@@ -72,6 +72,7 @@ function matches(row: Row, column: string, filter: string): boolean {
 async function answer(tables: Tables, req: Request): Promise<Response> {
   const url = new URL(req.url)
   if (url.pathname.startsWith('/storage/')) return Response.json({ Key: url.pathname })
+  if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'test', expires_in: 3600 })
   if (url.pathname === '/auth/v1/user') return Response.json(tables.auth_users[0])
   const table = url.pathname.split('/').pop() ?? ''
   const stored = tables[table] ??= []

@@ -1,9 +1,12 @@
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { Button } from "@/components/ui/button";
 import { languageOptions } from "@/lib/translations";
 
 const LanguageSwitcher = () => {
-  const { language, setLanguage, t } = useLanguage();
+  const { language, setLanguage, adoptLanguage, t } = useLanguage();
+  // A moderator has no account to save the language to: it stays on this device.
+  const { sessionToken } = useSimpleAuth();
 
   return (
     <div role="group" aria-label={t("languageSwitcherLabel")} className="flex flex-wrap gap-2">
@@ -15,7 +18,7 @@ const LanguageSwitcher = () => {
           aria-pressed={language === code}
           variant={language === code ? "default" : "outline"}
           size="sm"
-          onClick={() => setLanguage(code)}
+          onClick={() => (sessionToken ? setLanguage : adoptLanguage)(code)}
           className="flex-1"
         >
           {label}
