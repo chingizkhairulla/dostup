@@ -62,6 +62,7 @@ export default function LessonCard({
   deleteLabel,
   past = false,
   unavailable = false,
+  saving = false,
   openLabel,
   confirmDelete = false,
 }: {
@@ -82,6 +83,8 @@ export default function LessonCard({
   deleteLabel?: string;
   past?: boolean;
   unavailable?: boolean;
+  /** Just created and not saved yet: shown, but not clickable. */
+  saving?: boolean;
   openLabel?: string;
   /** The cross asks «Точно отменить занятие?» with one «Да» first; a click outside closes it. */
   confirmDelete?: boolean;
@@ -93,7 +96,7 @@ export default function LessonCard({
   const showActions = !past && !unavailable;
 
   return (
-    <div className={cn("rounded-xl border overflow-hidden", past || unavailable ? "border-border bg-muted/70" : "border-primary/30 bg-card")}>
+    <div className={cn("rounded-xl border overflow-hidden", saving && "pointer-events-none", past || unavailable ? "border-border bg-muted/70" : "border-primary/30 bg-card")}>
       <div
         className={cn("relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 p-3", onOpen && "transition-colors hover:bg-muted/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring")}
       >
@@ -101,8 +104,9 @@ export default function LessonCard({
           <button type="button" className="absolute inset-0 cursor-pointer rounded-xl" onClick={onOpen}
             aria-label={`${openLabel ?? t("scheduleLessonDetails")} · ${timeLabel}${title ? ` · ${title}` : ""}`} />
         )}
-        {/* Phone: the whole first row, so the fill label sits right of the time. */}
-        <div className="relative pointer-events-none col-span-2 sm:col-span-1 flex min-w-0 flex-wrap items-center gap-1.5">
+        {/* Phone: with a title below, the whole first row; without one, the buttons share the row
+            and sit level with the fill label and the names. */}
+        <div className={cn("relative pointer-events-none sm:col-span-1 flex min-w-0 flex-wrap items-center gap-1.5", title && "col-span-2")}>
           <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-sm font-semibold tabular-nums">{timeLabel}</span>
           {/* Time and fill label first; who booked wraps to the next line when the row is full. */}
           <>
@@ -149,7 +153,7 @@ export default function LessonCard({
           </span>
         )}
 
-        <div className="relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto col-start-2 row-start-2 sm:row-start-1 sm:row-span-2 flex items-center justify-end gap-1">
+        <div className={cn("relative pointer-events-none [&>button]:pointer-events-auto [&>a]:pointer-events-auto col-start-2 flex items-center justify-end gap-1", title ? "row-start-2 sm:row-start-1 sm:row-span-2" : "self-end sm:self-center")}>
           {past && <span className="text-xs text-muted-foreground">{t("schedulePast")}</span>}
           {showActions && action}
           {/* A real link, not window.open: popup and ad blockers let it through. */}

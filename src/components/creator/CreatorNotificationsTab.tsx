@@ -727,10 +727,6 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
         onClose={() => setCancelingBooking(null)}
         onConfirm={handleCancelBookingWithReason}
         isPending={cancelBooking.isPending}
-        title={language === "ru" ? "Отменить запись?" : "Жазбаны бас тарту керек пе?"}
-        description={language === "ru"
-          ? `Вы отменяете запись ученика "${cancelingBooking?.userName || "—"}". Укажите причину.`
-          : `"${cancelingBooking?.userName || "—"}" оқушысының жазбасын бас тартасыз. Себебін көрсетіңіз.`}
       />
       <RejectRescheduleDialog
         isOpen={!!rejectingRequestId}

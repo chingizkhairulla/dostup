@@ -46,12 +46,12 @@ describe("Move lesson dialog", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  // Mockup «Перенос уроков», step 0: nothing changed yet, the same time, a gray «Готово».
-  it("opens on the lesson's time with a gray Done and no colour", async () => {
+  // Mockup «Перенос уроков», step 0: nothing changed yet, the same time, no «Готово».
+  it("opens on the lesson's time without Done and without colour", async () => {
     vi.mocked(invokeApi).mockResolvedValue(context);
     openMoveDialog();
 
-    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
     expect(screen.getByTestId("move-time")).toHaveAttribute("data-tone", "neutral");
     expect(screen.getByRole("button", { name: "10:00" })).toBeVisible();
   });
@@ -74,7 +74,7 @@ describe("Move lesson dialog", () => {
     expect(screen.getByTestId("move-time")).toHaveAttribute("data-tone", "busy");
 
     fireEvent.click(screen.getByRole("button", { name: "+1 hour" }));
-    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
     expect(screen.getByTestId("move-time")).toHaveAttribute("data-tone", "neutral");
     // One load for the whole day: the changes above asked the server nothing.
     expect(invokeApi).toHaveBeenCalledTimes(1);

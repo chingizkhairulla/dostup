@@ -3,25 +3,23 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 
-export const CANCELLATION_REASONS = {
-  plans_changed: { ru: "Изменились планы", kk: "Жоспарлар өзгерді" },
-  felt_unwell: { ru: "Стало плохо", kk: "Жаман болды" },
-  family: { ru: "Семейные обстоятельства", kk: "Отбасылық жағдайлар" },
-  schedule_changed: { ru: "Поменялся график", kk: "Кестем өзгерді" },
-  reschedule: { ru: "Хочу перенести запись", kk: "Жазбаны ауыстырғым келеді" },
+const CANCELLATION_REASONS = {
+  plans_changed: { ru: "Изменились планы", kk: "Жоспарлар өзгерді", en: "Plans changed" },
+  felt_unwell: { ru: "Стало плохо", kk: "Жаман болды", en: "Feeling unwell" },
+  family: { ru: "Семейные обстоятельства", kk: "Отбасылық жағдайлар", en: "Family circumstances" },
+  schedule_changed: { ru: "Поменялся график", kk: "Кестем өзгерді", en: "My schedule changed" },
 };
 
-export type CancellationReasonKey = keyof typeof CANCELLATION_REASONS;
+type CancellationReasonKey = keyof typeof CANCELLATION_REASONS;
+
+const TEXTS = {
+  ru: { title: "Причина", comment: "Дополнительный комментарий", submit: "Отменить запись" },
+  kk: { title: "Себебі", comment: "Қосымша түсініктеме", submit: "Жазбадан бас тарту" },
+  en: { title: "Reason", comment: "Additional comment", submit: "Cancel booking" },
+};
 
 interface CancellationReasonDialogProps {
   isOpen: boolean;
@@ -29,108 +27,62 @@ interface CancellationReasonDialogProps {
   onConfirm: (reasons: string[], comment: string) => void;
   isPending?: boolean;
   title?: string;
-  description?: string;
 }
 
-const CancellationReasonDialog = ({
-  isOpen,
-  onClose,
-  onConfirm,
-  isPending = false,
-  title,
-  description,
-}: CancellationReasonDialogProps) => {
+const CancellationReasonDialog = ({ isOpen, onClose, onConfirm, isPending = false, title }: CancellationReasonDialogProps) => {
   const { language } = useLanguage();
+  const text = TEXTS[language];
   const [selectedReasons, setSelectedReasons] = useState<CancellationReasonKey[]>([]);
   const [comment, setComment] = useState("");
 
   const handleReasonToggle = (reason: CancellationReasonKey) => {
-    setSelectedReasons((prev) =>
-      prev.includes(reason)
-        ? prev.filter((r) => r !== reason)
-        : [...prev, reason]
-    );
-  };
-
-  const handleConfirm = () => {
-    const reasonTexts = selectedReasons.map(
-      (key) => CANCELLATION_REASONS[key][language === "kk" ? "kk" : "ru"]
-    );
-    onConfirm(reasonTexts, comment.trim());
+    setSelectedReasons((prev) => (prev.includes(reason) ? prev.filter((r) => r !== reason) : [...prev, reason]));
   };
 
   const handleClose = () => {
+    if (isPending) return;
     setSelectedReasons([]);
     setComment("");
     onClose();
   };
 
-  const defaultTitle = language === "ru" ? "Отменить запись?" : "Жазбадан бас тарту?";
-  const defaultDescription =
-    language === "ru"
-      ? "Пожалуйста, укажите причину отмены"
-      : "Бас тарту себебін көрсетіңіз";
-
   return (
-    <AlertDialog open={isOpen} onOpenChange={handleClose}>
-      <AlertDialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title || defaultTitle}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {description || defaultDescription}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
+      <DialogContent
+        hideCloseButton
+        aria-describedby={undefined}
+        className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md gap-4 overflow-y-auto rounded-2xl"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <DialogTitle className="text-center text-lg font-semibold">{title || text.title}</DialogTitle>
 
-        <div className="space-y-3 py-2">
-          {(Object.keys(CANCELLATION_REASONS) as CancellationReasonKey[]).map(
-            (key) => (
-              <label
-                key={key}
-                className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 cursor-pointer transition-colors"
-              >
-                <Checkbox
-                  checked={selectedReasons.includes(key)}
-                  onCheckedChange={() => handleReasonToggle(key)}
-                />
-                <span className="text-sm">
-                  {CANCELLATION_REASONS[key][language === "kk" ? "kk" : "ru"]}
-                </span>
-              </label>
-            )
-          )}
-
-          <div className="pt-2">
-            <Textarea
-              placeholder={
-                language === "ru"
-                  ? "Дополнительный комментарий"
-                  : "Қосымша түсініктеме"
-              }
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              rows={3}
-              className="resize-none"
-            />
-          </div>
+        <div className="space-y-3">
+          {(Object.keys(CANCELLATION_REASONS) as CancellationReasonKey[]).map((key) => (
+            <label key={key} className="flex cursor-pointer items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted/50">
+              <Checkbox checked={selectedReasons.includes(key)} onCheckedChange={() => handleReasonToggle(key)} />
+              <span className="text-sm">{CANCELLATION_REASONS[key][language]}</span>
+            </label>
+          ))}
+          <Textarea
+            placeholder={text.comment}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            rows={3}
+            className="resize-none"
+          />
         </div>
 
-        <AlertDialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={handleClose} disabled={isPending}>
-            {language === "ru" ? "Назад" : "Артқа"}
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleConfirm}
-            disabled={isPending || (selectedReasons.length === 0 && comment.trim().length === 0)}
-          >
-            {isPending ? (
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-            ) : null}
-            {language === "ru" ? "Отменить запись" : "Жазбадан бас тарту"}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        <Button
+          variant="destructive"
+          className="mx-auto"
+          onClick={() => onConfirm(selectedReasons.map((key) => CANCELLATION_REASONS[key][language]), comment.trim())}
+          disabled={isPending || (selectedReasons.length === 0 && comment.trim().length === 0)}
+        >
+          {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {text.submit}
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 };
 

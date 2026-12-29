@@ -76,3 +76,15 @@ Deno.test('Google Meet is not available to students or for another account', asy
   const { status } = await call(scheduleTables(), 'seller-a', { action: 'save_google_meet_token', code: 'code', state })
   expectEqual(status, 403, 'state of another account')
 })
+
+Deno.test('slots of any schedule of the seller suit every product a buyer has from them', async () => {
+  const tables = scheduleTables()
+  tables.products.push({ ...tables.products[0], id: 'a2', title: 'Product a2' })
+  tables.simple_purchases.push({ ...tables.simple_purchases[0], product_id: 'a2' })
+  tables.schedules.push({ ...tables.schedules[0], id: 'schedule-a2', product_id: 'a2' })
+  const { data } = await call(tables, 'ann', { action: 'student_list_schedules', productIds: ['a', 'a2'] })
+  const products = (id: string) => data.schedules.find((s: Row) => s.id === id)?.accessible_product_ids
+  expectEqual([products('schedule-a'), products('schedule-a2')], [['a', 'a2'], ['a', 'a2']], 'shared schedules')
+  expectEqual(products('schedule-teacher'), ['a'], 'a teacher\'s schedule stays with its product')
+  expectEqual(products('schedule-b'), undefined, 'another seller')
+})

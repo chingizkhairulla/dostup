@@ -391,7 +391,7 @@ serve(async (req) => {
         .in('product_id', filtered)
       const { data, error } = await supabase.from('schedules').select('*').in('product_id', filtered)
       if (error) return json({ error: error.message }, 500)
-      // The seller's single author schedule may live under another of their products.
+      // A seller keeps one schedule: author slots under any of their products suit every product.
       type ProductOwner = { id: string; creator_account_id: string | null }
       type Schedule = { id: string; product_id: string; teacher_id: string | null }
       const { data: products } = await supabase.from('products').select('id, creator_account_id').in('id', filtered)
@@ -417,7 +417,6 @@ serve(async (req) => {
         }
       }
       const owned = (data ?? []) as Schedule[]
-      const productsWithAuthorSchedule = new Set(owned.filter((s) => !s.teacher_id).map((s) => s.product_id))
       const ownerByProduct = new Map([...purchasedProducts, ...sellerProducts].map((p) => [p.id, p.creator_account_id]))
       const teacherIds = [...new Set(owned.flatMap((s) => s.teacher_id ? [s.teacher_id] : []))]
       const { data: teachers } = teacherIds.length
@@ -427,7 +426,7 @@ serve(async (req) => {
       const schedules = [...owned, ...shared].map((schedule) => {
         const creator = ownerByProduct.get(schedule.product_id)
         const accessible_product_ids = purchasedProducts.filter((p) => p.id === schedule.product_id ||
-          (!schedule.teacher_id && !!creator && p.creator_account_id === creator && !productsWithAuthorSchedule.has(p.id)))
+          (!schedule.teacher_id && !!creator && p.creator_account_id === creator))
           .map((p) => p.id)
         return {
           ...schedule, accessible_product_ids,
