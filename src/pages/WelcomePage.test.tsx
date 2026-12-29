@@ -19,6 +19,13 @@ const logoutMock = vi.hoisted(() =>
 );
 const createProfileMock = vi.hoisted(() => vi.fn());
 const invokeApiMock = vi.hoisted(() => vi.fn().mockResolvedValue({ nickname: "alex", exists: false }));
+const rpcMock = vi.hoisted(() => vi.fn().mockResolvedValue({ data: true, error: null }));
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    rpc: rpcMock,
+  },
+}));
 
 vi.mock("@/contexts/SimpleAuthContext", () => ({
   useSimpleAuth: () => {
@@ -269,5 +276,41 @@ describe("WelcomePage role selection modal", () => {
       URL.revokeObjectURL = origRevokeObjectURL;
       globalThis.Image = origImage;
     }
+  });
+
+  it("keeps seller name empty with IELTS Coach placeholder while autofilling nickname and submits both", async () => {
+    createProfileMock.mockResolvedValueOnce({ path: "/creator" });
+    renderWelcome();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Курсы и коучинг/i }));
+
+    const nameInput = (await waitFor(() => {
+      const el = document.getElementById("seller-setup-name");
+      expect(el).toBeInTheDocument();
+      return el;
+    })) as HTMLInputElement;
+    const nickInput = document.getElementById("profile-setup-nickname") as HTMLInputElement;
+
+    await waitFor(() => {
+      expect(nickInput.value).toBe("alex");
+    });
+
+    expect(nameInput.value).toBe("");
+    expect(nameInput.placeholder).toBe("IELTS Coach");
+
+    fireEvent.change(nameInput, { target: { value: "alex.coach" } });
+    const continueBtn = screen.getByRole("button", { name: "Продолжить" });
+    await waitFor(() => {
+      expect(continueBtn).toBeEnabled();
+    });
+    fireEvent.click(continueBtn);
+
+    await waitFor(() => {
+      expect(createProfileMock).toHaveBeenCalledWith({
+        profileType: "creator",
+        displayName: "alex.coach",
+        nickname: "alex",
+      });
+    });
   });
 });

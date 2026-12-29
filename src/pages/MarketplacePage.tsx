@@ -349,16 +349,18 @@ const MarketplacePage = () => {
       setPriceMin(null);
       setPriceMax(null);
     }
-    setLastCategorySlug(catSlug);
-    setPinnedSlugs((prev) => {
-      const current = prev ?? visibleCategories.map((c) => c.slug);
-      return promoteCategoryToFirst(current, catSlug, categories, VISIBLE_CATEGORY_COUNT);
-    });
-    recordInterest({
-      categorySlug: catSlug || null,
-      subcategorySlug: subSlug || null,
-      topic: nextTopic || null,
-    });
+    if (catSlug) {
+      setLastCategorySlug(catSlug);
+      setPinnedSlugs((prev) => {
+        const current = prev ?? visibleCategories.map((c) => c.slug);
+        return promoteCategoryToFirst(current, catSlug, categories, VISIBLE_CATEGORY_COUNT);
+      });
+      recordInterest({
+        categorySlug: catSlug,
+        subcategorySlug: subSlug || null,
+        topic: nextTopic || null,
+      });
+    }
     setScope(catSlug, subSlug, nextTopic);
   };
 

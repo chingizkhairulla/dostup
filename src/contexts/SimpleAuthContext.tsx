@@ -457,6 +457,9 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
         handle: data.handle ?? null,
         profiles: data.profiles,
       });
+      if (opts.nickname?.trim()) {
+        setNickname(opts.nickname.trim());
+      }
       ensureUserTimezoneDetected();
       const nextType = parseProfileType(data.profileType) || "buyer";
       setNeedsOnboarding(false);

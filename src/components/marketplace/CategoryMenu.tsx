@@ -8,10 +8,12 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import {
   categoryLabel,
   getActiveTopicsForScope,
+  resolveTopicForSubcategory,
   subcategoryEmoji,
   subcategoryLabel,
   type CatalogCategory,
 } from "@/lib/catalog";
+import { normalizeTopicKey } from "@/lib/taxonomyData";
 import { cn } from "@/lib/utils";
 
 type CategoryMenuProps = {
@@ -38,9 +40,13 @@ const CategoryMenu = ({
   const [activeSubcategorySlug, setActiveSubcategorySlug] = useState<string>("");
   const [mobileStep, setMobileStep] = useState<MobileStep>("categories");
   const [topicQuery, setTopicQuery] = useState("");
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [viewportStyle, setViewportStyle] = useState<{ bottom: number; height: number } | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
   const pushedHistoryRef = useRef(false);
   const closingViaPopRef = useRef(false);
-  const pendingSelectionRef = useRef<{ category: string; subcategory: string } | null>(null);
+  const pendingSelectionRef = useRef<{ category: string; subcategory: string; topic: string } | null>(null);
   const onSelectRef = useRef(onSelect);
   const prevOpenRef = useRef(false);
   const mobileStepRef = useRef<MobileStep>(mobileStep);
@@ -59,6 +65,10 @@ const CategoryMenu = ({
       setActiveSubcategorySlug("");
       setMobileStep("categories");
       setTopicQuery("");
+      setDragY(0);
+      setDragging(false);
+      setViewportStyle(null);
+      touchStartYRef.current = null;
       if (pushedHistoryRef.current && !closingViaPopRef.current) {
         pushedHistoryRef.current = false;
         window.history.back();
@@ -74,6 +84,34 @@ const CategoryMenu = ({
   }, [open, selectedCategorySlug, selectedSubcategorySlug]);
 
   useEffect(() => {
+    if (!open || !isMobile) {
+      setViewportStyle(null);
+      return;
+    }
+    const update = () => {
+      const vv = window.visualViewport;
+      if (!vv) {
+        setViewportStyle(null);
+        return;
+      }
+      const bottom = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      const available = Math.max(0, Math.floor(vv.height));
+      const height = Math.min(available, Math.max(Math.min(260, available), Math.round(available * 0.82)));
+      setViewportStyle({ bottom, height });
+    };
+    update();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    return () => {
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [open, isMobile]);
+
+  useEffect(() => {
     if (!open || !isMobile) return;
     if (!pushedHistoryRef.current) {
       window.history.pushState({ ...(window.history.state ?? {}), catalogMoreModal: true, step: mobileStepRef.current }, "");
@@ -83,7 +121,7 @@ const CategoryMenu = ({
       const pending = pendingSelectionRef.current;
       if (pending) {
         pendingSelectionRef.current = null;
-        onSelectRef.current(pending.category, pending.subcategory, "");
+        onSelectRef.current(pending.category, pending.subcategory, pending.topic);
         window.history.pushState({ ...(window.history.state ?? {}), catalogMoreModal: true, step: mobileStepRef.current }, "");
         pushedHistoryRef.current = true;
         return;
@@ -99,7 +137,6 @@ const CategoryMenu = ({
           pushedHistoryRef.current = true;
         } else {
           setMobileStep("categories");
-          setActiveSubcategorySlug("");
           window.history.pushState({ ...(window.history.state ?? {}), catalogMoreModal: true, step: "categories" }, "");
           pushedHistoryRef.current = true;
         }
@@ -107,7 +144,6 @@ const CategoryMenu = ({
       }
       if (step === "subcategories") {
         setMobileStep("categories");
-        setActiveSubcategorySlug("");
         window.history.pushState({ ...(window.history.state ?? {}), catalogMoreModal: true, step: "categories" }, "");
         pushedHistoryRef.current = true;
         return;
@@ -135,6 +171,11 @@ const CategoryMenu = ({
       ? selectedTopic
       : "";
 
+  const canResetCategory = Boolean(selectedCategorySlug);
+  const canResetSubcategory = Boolean(
+    activeCategory && activeCategory.slug === selectedCategorySlug && selectedSubcategorySlug,
+  );
+
   const hasNestedItems = (category: CatalogCategory) =>
     category.subcategories.length > 0 || getActiveTopicsForScope(category, "").length > 0;
 
@@ -148,36 +189,89 @@ const CategoryMenu = ({
     setOpen(false);
   };
 
-  const selectAndStayOpen = (catSlug: string, subSlug: string) => {
+  const selectAndStayOpen = (catSlug: string, subSlug: string, nextTopic = "") => {
     setActiveCategorySlug(catSlug);
     setActiveSubcategorySlug(subSlug);
     setTopicQuery("");
-    if (catSlug === selectedCategorySlug && subSlug === selectedSubcategorySlug) return;
+    if (
+      catSlug === selectedCategorySlug &&
+      subSlug === selectedSubcategorySlug &&
+      nextTopic === selectedTopic
+    ) {
+      return;
+    }
     if (pushedHistoryRef.current) {
-      pendingSelectionRef.current = { category: catSlug, subcategory: subSlug };
+      pendingSelectionRef.current = { category: catSlug, subcategory: subSlug, topic: nextTopic };
       pushedHistoryRef.current = false;
       window.history.back();
       return;
     }
-    onSelect(catSlug, subSlug, "");
+    onSelect(catSlug, subSlug, nextTopic);
+  };
+
+  const handleResetCategory = () => {
+    selectAndStayOpen("", "", "");
+  };
+
+  const handleResetSubcategory = () => {
+    if (!activeCategory) return;
+    selectAndStayOpen(activeCategory.slug, "", "");
   };
 
   const pickCategory = (category: CatalogCategory) => {
+    if (category.slug === selectedCategorySlug) {
+      setActiveCategorySlug(category.slug);
+      setActiveSubcategorySlug(selectedSubcategorySlug);
+      if (isMobile && hasNestedItems(category)) {
+        setMobileStep(category.subcategories.length > 0 ? "subcategories" : "topics");
+      }
+      return;
+    }
     if (!hasNestedItems(category)) {
       commitSelection(category.slug, "", "");
       return;
     }
-    setMobileStep(category.subcategories.length > 0 ? "subcategories" : "topics");
-    selectAndStayOpen(category.slug, "");
+    if (isMobile) {
+      setMobileStep(category.subcategories.length > 0 ? "subcategories" : "topics");
+    }
+    selectAndStayOpen(category.slug, "", "");
   };
 
-  const pickSubcategory = (categorySlug: string, subcategorySlug: string, hasTopics: boolean) => {
-    if (!hasTopics) {
-      commitSelection(categorySlug, subcategorySlug, "");
+  const pickSubcategory = (category: CatalogCategory, subcategorySlug: string, hasTopics: boolean) => {
+    if (category.slug === selectedCategorySlug && subcategorySlug === selectedSubcategorySlug) {
+      setActiveSubcategorySlug(subcategorySlug);
+      if (isMobile && hasTopics) {
+        setMobileStep("topics");
+      }
       return;
     }
-    setMobileStep("topics");
-    selectAndStayOpen(categorySlug, subcategorySlug);
+    const nextTopic =
+      category.slug === selectedCategorySlug
+        ? resolveTopicForSubcategory(category, subcategorySlug, selectedTopic)
+        : "";
+    if (!hasTopics) {
+      commitSelection(category.slug, subcategorySlug, "");
+      return;
+    }
+    if (isMobile) {
+      setMobileStep("topics");
+    }
+    selectAndStayOpen(category.slug, subcategorySlug, nextTopic);
+  };
+
+  const pickTopic = (catSlug: string, subSlug: string, topicName: string) => {
+    if (!topicName) {
+      selectAndStayOpen(catSlug, subSlug, "");
+      return;
+    }
+    const isSelected =
+      Boolean(topicInMenu) &&
+      (topicName === topicInMenu || normalizeTopicKey(topicName) === normalizeTopicKey(topicInMenu));
+    if (isSelected) {
+      selectAndStayOpen(catSlug, subSlug, "");
+      return;
+    }
+    commitSelection(catSlug, subSlug, topicName);
   };
 
   const handleMobileBack = () => {
@@ -186,17 +280,43 @@ const CategoryMenu = ({
         setMobileStep("subcategories");
       } else {
         setMobileStep("categories");
-        setActiveSubcategorySlug("");
       }
       return;
     }
     if (mobileStep === "subcategories") {
       setMobileStep("categories");
-      setActiveSubcategorySlug("");
       return;
     }
     setOpen(false);
   };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const y = e.touches[0]?.clientY;
+    if (typeof y !== "number") return;
+    touchStartYRef.current = y;
+    setDragging(true);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const startY = touchStartYRef.current;
+    const currentY = e.touches[0]?.clientY;
+    if (startY === null || typeof currentY !== "number") return;
+    setDragY(Math.max(0, currentY - startY));
+  };
+
+  const handleTouchEnd = () => {
+    setDragging(false);
+    touchStartYRef.current = null;
+    if (dragY > 70) {
+      setDragY(0);
+      setOpen(false);
+      return;
+    }
+    setDragY(0);
+  };
+
+  const resetButtonClass =
+    "shrink-0 rounded border-0 bg-transparent p-0 text-sm font-medium text-[#FF6B00] transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]";
 
   const mobileTitle =
     mobileStep === "categories"
@@ -204,6 +324,18 @@ const CategoryMenu = ({
       : mobileStep === "subcategories"
         ? t("catalogSubcategoriesTitle")
         : t("catalogTopicsTitle");
+
+  const showMobileReset =
+    (mobileStep === "categories" && canResetCategory) ||
+    (mobileStep === "subcategories" && canResetSubcategory);
+
+  const handleMobileReset = () => {
+    if (mobileStep === "categories") {
+      handleResetCategory();
+    } else if (mobileStep === "subcategories") {
+      handleResetSubcategory();
+    }
+  };
 
   const triggerButton = (
     <button
@@ -224,101 +356,132 @@ const CategoryMenu = ({
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-            <DialogPrimitive.Content className="fixed inset-0 z-50 h-[100dvh] w-screen bg-white outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+            <DialogPrimitive.Content
+              onOpenAutoFocus={(e) => e.preventDefault()}
+              style={{
+                bottom: viewportStyle ? `${viewportStyle.bottom}px` : undefined,
+                height: viewportStyle ? `${viewportStyle.height}px` : undefined,
+                transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
+              }}
+              className={cn(
+                "fixed inset-x-0 bottom-0 z-50 flex h-[82dvh] flex-col rounded-t-2xl border-t border-[#E3E5E8] bg-white pb-[env(safe-area-inset-bottom)] shadow-xl outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
+                !dragging && dragY > 0 && "transition-transform",
+              )}
+            >
               <DialogTitle className="sr-only">{mobileTitle}</DialogTitle>
-              <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-                <div className="flex h-14 shrink-0 items-center gap-2 border-b border-[#E3E5E8] px-3">
-                  <button
-                    type="button"
-                    aria-label={t("back")}
-                    onClick={handleMobileBack}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#1F2328] transition-colors hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0"
-                  >
-                    <ArrowLeft className="h-5 w-5" aria-hidden />
-                  </button>
-                  <h2 className="truncate text-lg font-semibold text-[#1F2328]">{mobileTitle}</h2>
+              <div
+                className="shrink-0 touch-none border-b border-[#E3E5E8] px-4 pt-2.5 pb-3"
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onTouchEnd={handleTouchEnd}
+                onTouchCancel={handleTouchEnd}
+              >
+                <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-[#D1D5DB]" />
+                <div className="flex min-h-8 items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {mobileStep !== "categories" && (
+                      <button
+                        type="button"
+                        aria-label={t("back")}
+                        onClick={handleMobileBack}
+                        className="-ml-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#1F2328] transition-colors hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0"
+                      >
+                        <ArrowLeft className="h-5 w-5" aria-hidden />
+                      </button>
+                    )}
+                    <h2 className="truncate text-left text-lg font-semibold text-[#1F2328]">{mobileTitle}</h2>
+                  </div>
+                  {showMobileReset && (
+                    <button
+                      type="button"
+                      onClick={handleMobileReset}
+                      className={resetButtonClass}
+                    >
+                      {t("catalogReset")}
+                    </button>
+                  )}
                 </div>
-
-                {mobileStep === "categories" && (
-                  <ul className="flex-1 overflow-y-auto py-2">
-                    {categories.map((category) => {
-                      const selected = category.slug === selectedCategorySlug;
-                      return (
-                        <li key={category.slug} className="px-3 py-0.5">
-                          <button
-                            type="button"
-                            onClick={() => pickCategory(category)}
-                            className={cn(
-                              "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
-                              selected
-                                ? "bg-[#FFF0E6] text-[#FF6B00]"
-                                : "bg-white text-[#6B7280] [@media(hover:hover)]:hover:bg-[#F3F4F6] [@media(hover:hover)]:hover:text-[#1F2328]",
-                            )}
-                          >
-                            <span className="truncate">
-                              {category.emoji ? `${category.emoji} ` : ""}
-                              {categoryLabel(category, language)}
-                            </span>
-                            {hasNestedItems(category) && (
-                              <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-
-                {mobileStep === "subcategories" && activeCategory && (
-                  <ul className="flex-1 overflow-y-auto py-2">
-                    {subcategories.map((sub) => {
-                      const selected =
-                        activeCategory.slug === selectedCategorySlug && sub.slug === selectedSubcategorySlug;
-                      const emoji = subcategoryEmoji(sub, activeCategory.slug);
-                      const hasTopics = getActiveTopicsForScope(activeCategory, sub.slug).length > 0;
-                      return (
-                        <li key={sub.slug} className="px-3 py-0.5">
-                          <button
-                            type="button"
-                            onClick={() => pickSubcategory(activeCategory.slug, sub.slug, hasTopics)}
-                            className={cn(
-                              "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
-                              selected
-                                ? "bg-[#FFF0E6] text-[#FF6B00]"
-                                : "bg-white text-[#6B7280] [@media(hover:hover)]:hover:bg-[#F3F4F6] [@media(hover:hover)]:hover:text-[#1F2328]",
-                            )}
-                          >
-                            <span className="truncate">
-                              {emoji ? `${emoji} ` : ""}
-                              {subcategoryLabel(sub, language)}
-                            </span>
-                            {hasTopics && (
-                              <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-
-                {mobileStep === "topics" && activeCategory && (
-                  <>
-                    <div className="shrink-0 px-4 py-3">
-                      <TopicSearchField value={topicQuery} onChange={setTopicQuery} />
-                    </div>
-                    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
-                      <TopicGroups
-                        categorySlug={activeCategory.slug}
-                        topics={activeTopics}
-                        query={topicQuery}
-                        selectedTopic={topicInMenu}
-                        onSelect={(topicName) => commitSelection(activeCategory.slug, activeSubcategorySlug, topicName)}
-                      />
-                    </div>
-                  </>
-                )}
               </div>
+
+              {mobileStep === "categories" && (
+                <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
+                  {categories.map((category) => {
+                    const selected = category.slug === selectedCategorySlug;
+                    return (
+                      <li key={category.slug} className="px-3 py-0.5">
+                        <button
+                          type="button"
+                          onClick={() => pickCategory(category)}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                            selected
+                              ? "bg-[#FFF0E6] text-[#FF6B00]"
+                              : "bg-white text-[#6B7280] [@media(hover:hover)]:hover:bg-[#F3F4F6] [@media(hover:hover)]:hover:text-[#1F2328]",
+                          )}
+                        >
+                          <span className="truncate">
+                            {category.emoji ? `${category.emoji} ` : ""}
+                            {categoryLabel(category, language)}
+                          </span>
+                          {hasNestedItems(category) && (
+                            <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {mobileStep === "subcategories" && activeCategory && (
+                <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
+                  {subcategories.map((sub) => {
+                    const selected =
+                      activeCategory.slug === selectedCategorySlug && sub.slug === selectedSubcategorySlug;
+                    const emoji = subcategoryEmoji(sub, activeCategory.slug);
+                    const hasTopics = getActiveTopicsForScope(activeCategory, sub.slug).length > 0;
+                    return (
+                      <li key={sub.slug} className="px-3 py-0.5">
+                        <button
+                          type="button"
+                          onClick={() => pickSubcategory(activeCategory, sub.slug, hasTopics)}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left text-[16px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-0",
+                            selected
+                              ? "bg-[#FFF0E6] text-[#FF6B00]"
+                              : "bg-white text-[#6B7280] [@media(hover:hover)]:hover:bg-[#F3F4F6] [@media(hover:hover)]:hover:text-[#1F2328]",
+                          )}
+                        >
+                          <span className="truncate">
+                            {emoji ? `${emoji} ` : ""}
+                            {subcategoryLabel(sub, language)}
+                          </span>
+                          {hasTopics && (
+                            <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {mobileStep === "topics" && activeCategory && (
+                <>
+                  <div className="shrink-0 px-4 py-3">
+                    <TopicSearchField value={topicQuery} onChange={setTopicQuery} />
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5">
+                    <TopicGroups
+                      categorySlug={activeCategory.slug}
+                      topics={activeTopics}
+                      query={topicQuery}
+                      selectedTopic={topicInMenu}
+                      onSelect={(topicName) => pickTopic(activeCategory.slug, activeSubcategorySlug, topicName)}
+                    />
+                  </div>
+                </>
+              )}
             </DialogPrimitive.Content>
           </DialogPrimitive.Portal>
         </Dialog>
@@ -341,8 +504,17 @@ const CategoryMenu = ({
           <DialogTitle className="sr-only">{t("catalogCategoriesTitle")}</DialogTitle>
           <div className="grid h-[480px] max-h-[72vh] grid-cols-3">
             <div className="flex min-h-0 min-w-0 flex-col border-r border-[#E3E5E8]">
-              <div className="shrink-0 border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold text-[#1F2328]">
-                {t("catalogCategoriesTitle")}
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E3E5E8] px-4 py-3 text-left text-sm font-semibold text-[#1F2328]">
+                <span className="truncate">{t("catalogCategoriesTitle")}</span>
+                {canResetCategory && (
+                  <button
+                    type="button"
+                    onClick={handleResetCategory}
+                    className={resetButtonClass}
+                  >
+                    {t("catalogReset")}
+                  </button>
+                )}
               </div>
               <ul className="flex-1 overflow-y-auto p-2" role="listbox" aria-label={t("catalogCategoriesTitle")}>
                 {categories.map((category) => {
@@ -374,11 +546,20 @@ const CategoryMenu = ({
             <div className="flex min-h-0 min-w-0 flex-col border-r border-[#E3E5E8]">
               <div
                 className={cn(
-                  "shrink-0 border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold",
+                  "flex shrink-0 items-center justify-between gap-2 border-b border-[#E3E5E8] px-4 py-3 text-left text-sm font-semibold",
                   showSubsColumn ? "text-[#1F2328]" : "text-[#9AA0A6]",
                 )}
               >
-                {t("catalogSubcategoriesTitle")}
+                <span className="truncate">{t("catalogSubcategoriesTitle")}</span>
+                {canResetSubcategory && (
+                  <button
+                    type="button"
+                    onClick={handleResetSubcategory}
+                    className={resetButtonClass}
+                  >
+                    {t("catalogReset")}
+                  </button>
+                )}
               </div>
               {showSubsColumn && activeCategory && (
                 <ul className="flex-1 overflow-y-auto p-2" role="listbox" aria-label={t("catalogSubcategoriesTitle")}>
@@ -393,7 +574,7 @@ const CategoryMenu = ({
                           type="button"
                           role="option"
                           aria-selected={isSelected}
-                          onClick={() => pickSubcategory(activeCategory.slug, sub.slug, hasTopics)}
+                          onClick={() => pickSubcategory(activeCategory, sub.slug, hasTopics)}
                           className={cn(
                             "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF6B00]",
                             isSelected
@@ -415,11 +596,11 @@ const CategoryMenu = ({
             <div className="flex min-h-0 min-w-0 flex-col">
               <div
                 className={cn(
-                  "shrink-0 border-b border-[#E3E5E8] px-4 py-3 text-center text-sm font-semibold",
+                  "flex shrink-0 items-center justify-between gap-2 border-b border-[#E3E5E8] px-4 py-3 text-left text-sm font-semibold",
                   showTopicsColumn ? "text-[#1F2328]" : "text-[#9AA0A6]",
                 )}
               >
-                {t("catalogTopicsTitle")}
+                <span className="truncate">{t("catalogTopicsTitle")}</span>
               </div>
               {showTopicsColumn && activeCategory && (
                 <>
@@ -432,7 +613,7 @@ const CategoryMenu = ({
                       topics={activeTopics}
                       query={topicQuery}
                       selectedTopic={topicInMenu}
-                      onSelect={(topicName) => commitSelection(activeCategory.slug, activeSubcategorySlug, topicName)}
+                      onSelect={(topicName) => pickTopic(activeCategory.slug, activeSubcategorySlug, topicName)}
                     />
                   </div>
                 </>

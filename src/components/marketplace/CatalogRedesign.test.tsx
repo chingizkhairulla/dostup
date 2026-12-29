@@ -851,4 +851,192 @@ describe("catalog redesign UI", () => {
     });
     expect(right).toHaveTextContent("Фильтры");
   });
+
+  it("left-aligns desktop CategoryMenu headers and shows Reset only in Categories and Subcategories", () => {
+    isMobileMock.mockReturnValue(false);
+    localStorage.setItem("language", "ru");
+    const onSelect = vi.fn();
+    render(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[lessonsWithTopics]}
+          selectedCategorySlug="lessons"
+          selectedSubcategorySlug="individual"
+          selectedTopic="🇰🇿 ЕНТ"
+          onSelect={onSelect}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    const catHeader = screen.getAllByText("Категории").find((el) => el.tagName === "SPAN")!.parentElement!;
+    const subHeader = screen.getByText("Подкатегории").parentElement!;
+    const topicHeader = screen.getByText("Темы").parentElement!;
+
+    expect(catHeader.className).toContain("text-left");
+    expect(subHeader.className).toContain("text-left");
+    expect(topicHeader.className).toContain("text-left");
+
+    const resetButtons = screen.getAllByRole("button", { name: "Сбросить" });
+    expect(resetButtons).toHaveLength(2);
+    expect(catHeader.contains(resetButtons[0])).toBe(true);
+    expect(subHeader.contains(resetButtons[1])).toBe(true);
+    expect(topicHeader.querySelector("button")).toBeNull();
+    expect(resetButtons[0].className).toContain("text-[#FF6B00]");
+    expect(resetButtons[0].className).toContain("bg-transparent");
+
+    fireEvent.click(resetButtons[1]);
+    expect(onSelect).toHaveBeenLastCalledWith("lessons", "", "");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    fireEvent.click(resetButtons[0]);
+    expect(onSelect).toHaveBeenLastCalledWith("", "", "");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("hides Reset when nothing is selected and keeps selection on re-clicking category or subcategory", () => {
+    isMobileMock.mockReturnValue(false);
+    localStorage.setItem("language", "ru");
+    const onSelect = vi.fn();
+    const { rerender } = render(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[lessonsWithTopics]}
+          selectedCategorySlug=""
+          selectedSubcategorySlug=""
+          selectedTopic=""
+          onSelect={onSelect}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    expect(screen.queryByRole("button", { name: "Сбросить" })).toBeNull();
+
+    rerender(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[lessonsWithTopics]}
+          selectedCategorySlug="lessons"
+          selectedSubcategorySlug="individual"
+          selectedTopic="🇰🇿 ЕНТ"
+          onSelect={onSelect}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("option", { name: /Уроки/ }));
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("option", { name: /Индивидуально/ }));
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /ЕНТ/ }));
+    expect(onSelect).toHaveBeenCalledWith("lessons", "individual", "");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("preserves topic when switching to another subcategory that has it and clears it when absent", () => {
+    isMobileMock.mockReturnValue(false);
+    localStorage.setItem("language", "ru");
+    const mixedCategory: CatalogCategory = {
+      ...sampleCategories[0],
+      topics: [
+        {
+          name: "🇬🇧 Английский",
+          normalized_name: "английский",
+          product_count: 2,
+          purchase_count: 5,
+          newest_at: "2026-12-01T00:00:00Z",
+          by_subcategory: {
+            individual: { product_count: 1, purchase_count: 3, newest_at: "2026-12-01T00:00:00Z" },
+            group: { product_count: 1, purchase_count: 2, newest_at: "2026-12-01T00:00:00Z" },
+          },
+        },
+        {
+          name: "🇰🇿 ЕНТ",
+          normalized_name: "ент",
+          product_count: 1,
+          purchase_count: 2,
+          newest_at: "2026-12-02T00:00:00Z",
+          by_subcategory: {
+            individual: { product_count: 1, purchase_count: 2, newest_at: "2026-12-02T00:00:00Z" },
+          },
+        },
+      ],
+    };
+
+    const onSelect = vi.fn();
+    const { rerender } = render(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[mixedCategory]}
+          selectedCategorySlug="lessons"
+          selectedSubcategorySlug="individual"
+          selectedTopic="🇬🇧 Английский"
+          onSelect={onSelect}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    fireEvent.click(screen.getByRole("option", { name: /В группе/ }));
+    expect(onSelect).toHaveBeenLastCalledWith("lessons", "group", "🇬🇧 Английский");
+
+    rerender(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[mixedCategory]}
+          selectedCategorySlug="lessons"
+          selectedSubcategorySlug="individual"
+          selectedTopic="🇰🇿 ЕНТ"
+          onSelect={onSelect}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("option", { name: /В группе/ }));
+    expect(onSelect).toHaveBeenLastCalledWith("lessons", "group", "");
+  });
+
+  it("renders mobile CategoryMenu as a bottom sheet without back arrow on Categories and advances on re-click", async () => {
+    isMobileMock.mockReturnValue(true);
+    localStorage.setItem("language", "ru");
+    const onSelect = vi.fn();
+    render(
+      <LanguageProvider>
+        <CategoryMenu
+          categories={[lessonsWithTopics]}
+          selectedCategorySlug="lessons"
+          selectedSubcategorySlug="individual"
+          selectedTopic="🇰🇿 ЕНТ"
+          onSelect={onSelect}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ещё" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("h-[82dvh]");
+    expect(dialog.className).toContain("rounded-t-2xl");
+    expect(dialog.parentElement?.querySelector(".bg-black\\/50")).not.toBeNull();
+    expect(dialog.querySelector(".bg-\\[\\#D1D5DB\\]")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Назад" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Сбросить" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Уроки/ }));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Назад" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Сбросить" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Индивидуально/ }));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Назад" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Сбросить" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /ЕНТ/ }));
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith("lessons", "individual", ""));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    isMobileMock.mockReturnValue(false);
+  });
 });

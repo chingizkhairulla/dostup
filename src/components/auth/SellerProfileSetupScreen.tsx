@@ -40,10 +40,9 @@ const SellerProfileSetupScreen = ({
 }: SellerProfileSetupScreenProps) => {
   const { t } = useLanguage();
   const inputRef = useRef<HTMLInputElement>(null);
-  const nameTouchedRef = useRef(false);
   const nicknameTouchedRef = useRef(false);
   const crop = useAvatarCrop();
-  const [value, setValue] = useState(suggestedNickname ?? "");
+  const [value, setValue] = useState("");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -70,9 +69,6 @@ const SellerProfileSetupScreen = ({
     if (!suggestedNickname) return;
     if (!nicknameTouchedRef.current) {
       setNickname(suggestedNickname);
-    }
-    if (!nameTouchedRef.current) {
-      setValue((prev) => prev || suggestedNickname);
     }
   }, [suggestedNickname]);
 
@@ -206,7 +202,6 @@ const SellerProfileSetupScreen = ({
             id="seller-setup-name"
             value={value}
             onChange={(e) => {
-              nameTouchedRef.current = true;
               setValue(e.target.value);
               if (localError) setLocalError(null);
             }}

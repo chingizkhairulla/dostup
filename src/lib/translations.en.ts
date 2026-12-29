@@ -342,6 +342,7 @@ export const englishTranslations = {
   catalogCategoriesTitle: "Categories",
   catalogSubcategoriesTitle: "Subcategories",
   catalogTopicsTitle: "Topics",
+  catalogReset: "Reset",
   catalogSubcategoryLabel: "Subcategories",
   catalogTopicLabel: "Topics",
   catalogFindPlaceholder: "Find",

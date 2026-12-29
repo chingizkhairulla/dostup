@@ -8,13 +8,9 @@ export function looksLikeEmailLocal(displayName: string): boolean {
 
 export function needsDisplayNamePrompt(
   displayName: string | null | undefined,
-  email: string | null | undefined,
+  _email?: string | null | undefined,
 ): boolean {
-  const name = (displayName ?? "").trim();
-  if (!name) return true;
-  const local = (email ?? "").split("@")[0]?.trim().toLowerCase();
-  if (local && name.toLowerCase() === local) return true;
-  return looksLikeEmailLocal(name);
+  return !(displayName ?? "").trim();
 }
 
 export function isDisplayNameValid(value: string): boolean {
