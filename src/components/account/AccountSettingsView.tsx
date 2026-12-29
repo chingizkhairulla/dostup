@@ -276,7 +276,7 @@ export const AccountSettingsView = ({
     switch (activeSection) {
       case "profile":
         return (
-          <div className="flex-1 flex flex-col justify-between min-h-full">
+          <div className="flex-1 flex flex-col justify-between">
             <div className="space-y-4">
               {/* Profile Information & Avatar */}
               <Card>
@@ -582,7 +582,7 @@ export const AccountSettingsView = ({
             !mobileSectionOpen && "hidden md:flex",
           )}
         >
-          <div key={String(mobileSectionOpen)} className="animate-fade-in flex-1 flex flex-col min-h-full">{renderSectionContent()}</div>
+          <div key={String(mobileSectionOpen)} className="motion-safe:animate-fade-in-flat flex-1 flex flex-col">{renderSectionContent()}</div>
         </main>
       </div>
 

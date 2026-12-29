@@ -1,33 +1,26 @@
 import { useState, useEffect } from "react";
 
+function detectPWA(): boolean {
+  if (typeof window === "undefined") return false;
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
+  const isIOSStandalone = (navigator as any).standalone === true;
+  const isAndroidTWA = document.referrer.includes("android-app://");
+  return isStandalone || isIOSStandalone || isAndroidTWA;
+}
+
 export function usePWADetection(): boolean {
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(detectPWA);
 
   useEffect(() => {
-    // Check if running in standalone mode (installed PWA)
-    const checkPWA = () => {
-      // Check display-mode media query
-      const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
-      
-      // Check iOS standalone mode
-      const isIOSStandalone = (navigator as any).standalone === true;
-      
-      // Check if launched from home screen on Android
-      const isAndroidTWA = document.referrer.includes('android-app://');
-      
-      setIsInstalled(isStandalone || isIOSStandalone || isAndroidTWA);
-    };
+    setIsInstalled(detectPWA());
 
-    checkPWA();
-
-    // Listen for changes (in case user installs while on page)
-    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    const mediaQuery = window.matchMedia("(display-mode: standalone)");
     const handleChange = (e: MediaQueryListEvent) => {
       setIsInstalled(e.matches);
     };
 
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
+    mediaQuery.addEventListener("change", handleChange);
+    return () => mediaQuery.removeEventListener("change", handleChange);
   }, []);
 
   return isInstalled;

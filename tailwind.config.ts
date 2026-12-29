@@ -105,6 +105,10 @@ export default {
           from: { opacity: "0", transform: "translateY(8px)" },
           to: { opacity: "1", transform: "translateY(0)" },
         },
+        "fade-in-flat": {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
         "slide-up": {
           from: { opacity: "0", transform: "translateY(100%)" },
           to: { opacity: "1", transform: "translateY(0)" },
@@ -124,6 +128,7 @@ export default {
         "collapsible-up": "collapsible-up 0.18s ease-in",
         "section-open": "section-open 0.2s ease-out",
         "fade-in": "fade-in 0.3s ease-out",
+        "fade-in-flat": "fade-in-flat 0.2s ease-out",
         "card-in": "fade-in 0.35s ease-out backwards",
         "slide-up": "slide-up 0.3s ease-out",
         "scale-in": "scale-in 0.2s ease-out",
