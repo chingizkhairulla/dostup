@@ -47,11 +47,11 @@ const PublicLocaleToggle = () => {
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
-        align="end"
+        align="center"
         side="bottom"
         sideOffset={6}
         collisionPadding={12}
-        className="min-w-[156px] rounded-xl border-border p-1.5 shadow-lg"
+        className="min-w-0 w-max rounded-xl border-border p-1.5 shadow-lg"
       >
         {languageOptions.map(({ code, label }) => {
           const isSelected = language === code;
