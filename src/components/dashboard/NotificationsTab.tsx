@@ -17,6 +17,7 @@ import { buildPaymentReminders, type PaymentReminderItem } from "@/lib/paymentRe
 import { format, formatDistanceToNow } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
 import { AppNotificationCard, useAppNotifications, type AppNotification } from "@/components/notifications/AppNotificationsList";
+import { reasonText } from "@/lib/cancellationReasons";
 import LessonMovedNotice, { type LessonMovedRecord } from "@/components/schedule/LessonMovedNotice";
 
 interface BookingCancellation {
@@ -371,16 +372,10 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
               const reminder = item.data as PaymentReminderItem;
               const dueText =
                 reminder.daysLeft === 0
-                  ? language === "ru"
-                    ? "Последний день оплаты"
-                    : "Төлемнің соңғы күні"
+                  ? { ru: "Последний день оплаты", kk: "Төлемнің соңғы күні", en: "Last day to pay" }[language]
                   : reminder.daysLeft === 1
-                    ? language === "ru"
-                      ? "Доступ закроется завтра"
-                      : "Қолжетімділік ертең жабылады"
-                    : language === "ru"
-                      ? `Доступ закроется через ${reminder.daysLeft} дн.`
-                      : `Қолжетімділік ${reminder.daysLeft} күннен кейін жабылады`;
+                    ? { ru: "Доступ закроется завтра", kk: "Қолжетімділік ертең жабылады", en: "Access closes tomorrow" }[language]
+                    : { ru: `Доступ закроется через ${reminder.daysLeft} дн.`, kk: `Қолжетімділік ${reminder.daysLeft} күннен кейін жабылады`, en: `Access closes in ${reminder.daysLeft} days` }[language];
               return (
                 <Card
                   key={`payment-${reminder.id}`}
@@ -409,9 +404,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-base font-medium text-foreground">
-                          {language === "ru"
-                            ? "Скоро оплата! Вы можете оплатить в разделе «Покупки»"
-                            : "Төлем уақыты жақындады! «Сатып алулар» бөлімінде төлей аласыз"}
+                          {{ ru: "Скоро оплата! Вы можете оплатить в разделе «Покупки»", kk: "Төлем уақыты жақындады! «Сатып алулар» бөлімінде төлей аласыз", en: "Payment is due soon! You can pay in the “Purchases” section" }[language]}
                         </p>
                         {reminder.productTitle && (
                           <p className="text-sm text-muted-foreground mt-1">
@@ -451,7 +444,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-base font-medium text-foreground">
-                          {language === "ru" ? "Материал доступен" : "Материал қолжетімді"}
+                          {{ ru: "Материал доступен", kk: "Материал қолжетімді", en: "Material available" }[language]}
                         </p>
                         <p className="text-sm text-muted-foreground mt-1">
                           {unlock.material_title} • {unlock.product_title}
@@ -531,7 +524,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-base font-medium text-foreground">
-                          {language === "ru" ? "Перенос отклонён" : "Ауыстыру қабылданбады"}
+                          {{ ru: "Перенос отклонён", kk: "Ауыстыру қабылданбады", en: "Reschedule declined" }[language]}
                         </p>
                         <p className="text-sm text-muted-foreground mt-1">
                           {rejection.product_title}
@@ -544,7 +537,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                         {rejection.response_comment && (
                           <div className="mt-2 p-2 bg-amber-50 dark:bg-amber-900/20 rounded-md">
                             <p className="text-sm text-muted-foreground italic">
-                              "{rejection.response_comment}"
+                              "{reasonText(rejection.response_comment, language)}"
                             </p>
                           </div>
                         )}
@@ -587,8 +580,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                       <div className="flex-1 min-w-0">
                         <p className="text-base font-medium text-foreground">
                           {reschedule.requested_by === "teacher"
-                            ? (language === "ru" ? "Запрос на перенос от учителя" : "Мұғалімнен ауыстыру сұрауы")
-                            : (language === "ru" ? "Запрос на перенос от автора" : "Автордан ауыстыру сұрауы")}
+                            ? ({ ru: "Запрос на перенос от учителя", kk: "Мұғалімнен ауыстыру сұрауы", en: "Reschedule request from the teacher" }[language])
+                            : ({ ru: "Запрос на перенос от автора", kk: "Автордан ауыстыру сұрауы", en: "Reschedule request from the author" }[language])}
                         </p>
                         <p className="text-sm text-muted-foreground mt-1">
                           {reschedule.product_title}
@@ -646,8 +639,8 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                     <div className="flex-1 min-w-0">
                       <p className="text-base font-medium text-foreground">
                         {cancellation.cancelled_by === "teacher"
-                          ? (language === "ru" ? "Запись отменена учителем" : "Мұғалім жазылуды болдырмады")
-                          : (language === "ru" ? "Запись отменена автором" : "Автор жазылуды болдырмады")}
+                          ? ({ ru: "Запись отменена учителем", kk: "Мұғалім жазылуды болдырмады", en: "Booking cancelled by the teacher" }[language])
+                          : ({ ru: "Запись отменена автором", kk: "Автор жазылуды болдырмады", en: "Booking cancelled by the author" }[language])}
                       </p>
                       <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
                         {cancellation.product_title}
@@ -660,7 +653,7 @@ const NotificationsTab = ({ lastViewedAt, purchasedProductIds = [], onOpenPurcha
                             <div className="flex flex-wrap gap-1.5">
                               {cancellation.cancellation_reasons.map((reason: string, idx: number) => (
                                 <Badge key={idx} variant="outline" className="text-xs px-2 py-0.5 border-destructive/30 text-destructive">
-                                  {reason}
+                                  {reasonText(reason, language)}
                                 </Badge>
                               ))}
                             </div>

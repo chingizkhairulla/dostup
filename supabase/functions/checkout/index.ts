@@ -30,6 +30,7 @@ import {
 import { escapeIlike } from '../_shared/profiles.ts'
 import { namesFromBody, saveBuyerName } from '../_shared/buyerName.ts'
 import { serve } from '../_shared/serve.ts'
+import { toLanguage } from '../_shared/pushText.ts'
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -570,7 +571,7 @@ serve(async (req) => {
           supabase,
           product.creator_account_id,
           user.userId,
-          TRIAL_OPEN_MESSAGE[body.lang === 'kk' ? 'kk' : 'ru'],
+          TRIAL_OPEN_MESSAGE[toLanguage(body.lang)],
         )
       }
       return json({ ok: true, trialMode: mode, trialEndsAt: endsAt, trialDays: days })

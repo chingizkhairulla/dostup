@@ -17,8 +17,9 @@ const REASONS: Record<Language, string>[] = [
   { ru: 'Изменились планы', kk: 'Жоспарлар өзгерді', en: 'Plans changed' },
   { ru: 'Стало плохо', kk: 'Жаман болды', en: 'Feeling unwell' },
   { ru: 'Семейные обстоятельства', kk: 'Отбасылық жағдайлар', en: 'Family circumstances' },
-  { ru: 'Поменялся график', kk: 'Кестем өзгерді', en: 'Schedule changed' },
+  { ru: 'Поменялся график', kk: 'Кестем өзгерді', en: 'My schedule changed' },
   { ru: 'Хочу перенести запись', kk: 'Жазбаны ауыстырғым келеді', en: 'Want to reschedule' },
+  { ru: 'Не могу перенести', kk: 'Ауыстыра алмаймын', en: "Can't reschedule" },
 ]
 
 export function reasonsText(reasons: string[] | null | undefined, language: Language): string {
@@ -186,8 +187,8 @@ export function rescheduleResponseText(
   to: 'student' | 'teacher',
   student?: string | null,
 ): LocalizedPush {
-  const comment = r.response_comment ? `. ${r.response_comment}` : ''
   return localized((l) => {
+    const comment = r.response_comment ? `. ${reasonsText([r.response_comment], l)}` : ''
     const after = `${r.new_date} ${time(r.new_time)}`
     if (to === 'student') {
       return {
@@ -325,4 +326,75 @@ export function renewalEmailHtml(product: string, periodEnd: string, url: string
       'Your access continues while you pay for the subscription.',
     ),
   ].map((line) => `<p>${line}</p>`).join('')
+}
+
+/**
+ * The push for a platform notification (waiting list, seats, trial). Same texts as `notif_*` in
+ * src/lib/translations*.ts, which the app shows in its list. Null for a kind not listed here.
+ */
+export function appNotificationText(kind: string, params: Record<string, string | number> = {}): LocalizedPush | null {
+  const product = String(params.product ?? '')
+  const count = Number(params.count ?? 0)
+  const people = count === 1 ? 'person' : 'people'
+  const seats = (l: Language) => pick(l, 'Места освободились', 'Орындар босады', 'Seats opened up')
+  const build: Record<string, (l: Language) => Text> = {
+    payment_allowed: (l) => ({
+      title: pick(l, `Вам открыли оплату на ${product}`, `${product} өніміне төлем ашылды`, `Payment for ${product} is open for you`),
+      body: pick(
+        l,
+        'Можете оплатить его в разделе "Покупки"',
+        'Оны "Сатып алулар" бөлімінде төлей аласыз',
+        'You can pay in the "Purchases" section',
+      ),
+    }),
+    waitlist_removed: (l) => ({
+      title: pick(l, 'Вас убрали из листа ожидания', 'Сізді күту тізімінен алып тастады', 'You were removed from the waiting list'),
+      body: product,
+    }),
+    waitlist_left: (l) => ({
+      title: pick(
+        l,
+        `${params.name} вышел из листа ожидания`,
+        `${params.name} күту тізімінен шықты`,
+        `${params.name} left the waiting list`,
+      ),
+      body: product,
+    }),
+    seat_opened: (l) => ({
+      title: pick(l, 'Место освободилось!', 'Орын босады!', 'A seat opened up!'),
+      body: pick(
+        l,
+        `Теперь вы можете оплатить ${product} в разделе "Покупки"`,
+        `Енді ${product} өнімін "Сатып алулар" бөлімінде төлей аласыз`,
+        `You can now pay for ${product} in the "Purchases" section`,
+      ),
+    }),
+    seats_auto_opened: (l) => ({
+      title: seats(l),
+      body: pick(
+        l,
+        `Оплата автоматически открыта ${count} покупателям из листа ожидания`,
+        `Күту тізіміндегі ${count} сатып алушыға төлем автоматты түрде ашылды`,
+        `Payment was opened automatically for ${count} ${people} on the waiting list`,
+      ),
+    }),
+    seats_free: (l) => ({
+      title: seats(l),
+      body: pick(
+        l,
+        `Вы можете разрешить оплату ${count} людям, стоящих в листе ожидания`,
+        `Күту тізіміндегі ${count} адамға төлемге рұқсат бере аласыз`,
+        `You can allow ${count} ${people} on the waiting list to pay`,
+      ),
+    }),
+    trial_ended: (l) => ({
+      title: pick(l, 'Пробный доступ окончен', 'Сынақ қолжетімділігі аяқталды', 'Trial access has ended'),
+      body: product,
+    }),
+    trial_ending: (l) => ({
+      title: pick(l, 'Пробный доступ закончится завтра', 'Сынақ қолжетімділігі ертең аяқталады', 'Trial access ends tomorrow'),
+      body: product,
+    }),
+  }
+  return build[kind] ? localized(build[kind]) : null
 }

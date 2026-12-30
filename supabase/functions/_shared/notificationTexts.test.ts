@@ -1,5 +1,6 @@
 import { expectEqual, loadFunction, type Tables } from './fakeDatabase.ts'
 import {
+  appNotificationText,
   bookingCancelledText,
   lessonCancelledText,
   lessonMovedText,
@@ -14,6 +15,7 @@ import {
   rescheduleResponseText,
 } from './notificationTexts.ts'
 import { LANGUAGES, parseLocalizedPush } from './pushText.ts'
+import { notify } from './trial.ts'
 
 const cancellation = { user_name: null, product_title: 'P', slot_date: '2026-12-11', slot_time: '14:00:00', cancelled_by: 'teacher' }
 const request = { product_title: 'P', old_date: '2026-12-11', old_time: '14:00:00', new_date: '2026-12-12', new_time: '15:30:00' }
@@ -47,7 +49,7 @@ Deno.test('dates and picked reasons are translated, own words are kept', () => {
   expectEqual(LANGUAGES.map((l) => lessonReminderText(reminder, false)[l].body), [
     '"P" состоится 11 декабря в 14:00', '"P": 11 желтоқсан, 14:00', '"P" is on 11 December at 14:00',
   ], 'dates')
-  expectEqual(reasonsText(['Изменились планы', 'Кестем өзгерді', 'Своё'], 'en'), 'Plans changed, Schedule changed, Своё', 'reasons')
+  expectEqual(reasonsText(['Изменились планы', 'Кестем өзгерді', 'Своё'], 'en'), 'Plans changed, My schedule changed, Своё', 'reasons')
   if (!renewalEmailHtml('P', '2026-12-11T00:00:00Z', 'https://x', 'en').includes('11 December 2026')) throw new Error('email date')
 })
 
@@ -80,4 +82,46 @@ Deno.test('each device gets the push in its own language', async () => {
     ['device-en', 'Access is open!'],
     ['device-null', 'Доступ открыт!'],
   ], 'titles')
+})
+
+Deno.test('waiting list, seat and trial notifications are pushed in three languages', async () => {
+  const kinds = [
+    'payment_allowed', 'waitlist_removed', 'waitlist_left', 'seat_opened', 'seats_auto_opened', 'seats_free', 'trial_ended', 'trial_ending',
+  ]
+  for (const kind of kinds) {
+    const text = appNotificationText(kind, { product: 'P', name: 'N', count: 2 })!
+    expectEqual(parseLocalizedPush(text), text, kind)
+    expectEqual(new Set(LANGUAGES.map((l) => text[l].title)).size, 3, `translated: ${kind}`)
+    if (/[а-яё]|undefined/i.test(text.en.title + text.en.body)) throw new Error(`Not English: ${kind}`)
+  }
+  expectEqual(appNotificationText('unknown'), null, 'unknown kind')
+
+  // Every notification the functions send has its text here.
+  const root = new URL('../', import.meta.url)
+  for (const file of ['_shared/trial.ts', 'checkout/index.ts', 'manage-products/index.ts']) {
+    const source = await Deno.readTextFile(new URL(file, root))
+    for (const [, kind] of source.matchAll(/kind: '([a-z]+_[a-z_]+)'/g)) {
+      if (!kinds.includes(kind)) throw new Error(`No push text for "${kind}" (${file})`)
+    }
+  }
+})
+
+Deno.test('notify sends the push with all languages', async () => {
+  const sent: Record<string, unknown>[] = []
+  const realFetch = globalThis.fetch
+  Deno.env.set('SUPABASE_URL', 'http://test')
+  Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'key')
+  globalThis.fetch = ((_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)))
+    return Promise.resolve(new Response('{}'))
+  }) as typeof fetch
+  try {
+    const db = { from: () => ({ insert: () => Promise.resolve({ error: null }) }) }
+    await notify(db as never, { buyerProfileId: 'b' }, {
+      kind: 'seat_opened', title: 'Место освободилось!', params: { product: 'P' },
+    })
+  } finally {
+    globalThis.fetch = realFetch
+  }
+  expectEqual(parseLocalizedPush(sent[0]?.localized)?.en.title, 'A seat opened up!', 'push text')
 })
