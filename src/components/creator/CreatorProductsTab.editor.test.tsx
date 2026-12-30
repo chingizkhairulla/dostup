@@ -28,7 +28,7 @@ vi.mock("@/hooks/useProducts", () => ({
   useDeleteProduct: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
-const lessons = TAXONOMY_DEFINITIONS.find((d) => d.slug === "online-lessons")!;
+const lessons = TAXONOMY_DEFINITIONS.find((d) => d.slug === "lessons" || d.slug === "online-lessons")!;
 const CATEGORY_ID = "cat-lessons";
 const SUBCATEGORY_ID = "sub-individual";
 

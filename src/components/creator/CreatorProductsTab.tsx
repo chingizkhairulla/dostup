@@ -116,6 +116,7 @@ interface Product {
   subcategory_id?: string | null;
   event_starts_at?: string | null;
   lesson_format?: LessonFormat | string | null;
+  product_format?: "online" | "offline" | null;
   capacity?: number | string | null;
   topic?: string | null;
   slug?: string | null;
@@ -137,6 +138,7 @@ interface FormData {
   subcategoryId: string;
   topic: string;
   lessonFormat: LessonFormat | "";
+  productFormat?: "online" | "offline";
   eventStartsAt: string;
   capacity: string;
   /** "Максимальное число покупателей": digits, "inf" for no limit, "" while not chosen. */
@@ -1134,10 +1136,12 @@ const ProductForm = ({
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    const selectedCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
+    const hasSubcategories = (selectedCat?.subcategories?.length ?? 0) > 0;
     const detailsIssue = !formData.title?.trim() ? "title" : null;
     const categoryIssue = !formData.categoryId
       ? "field-category"
-      : !formData.subcategoryId
+      : hasSubcategories && !formData.subcategoryId
         ? "field-subcategory"
         : null;
     const paymentIssue = findPaymentIssue();
@@ -1664,70 +1668,108 @@ const ProductForm = ({
               <SelectContent>
                 {taxonomyCategories.map((category) => (
                   <SelectItem key={category.id} value={category.id} className="text-base py-2.5">
-                    {categoryLabel(category, language)}
+                    {category.emoji ? `${category.emoji} ` : ""}{categoryLabel(category, language)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
 
+          {(() => {
+            const selectedCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
+            const subcategories = selectedCat?.subcategories ?? [];
+            if (!formData.categoryId || subcategories.length === 0) return null;
+            return (
+              <div className="space-y-2">
+                <Label className="flex items-center text-sm sm:text-base font-semibold text-foreground">
+                  {t("productFormSubcategory")} <ReqStar />
+                </Label>
+                <Select
+                  value={formData.subcategoryId || undefined}
+                  onValueChange={(value) => {
+                    isUserSelectedCategory.current = true;
+                    const sub = subcategories.find((s) => s.id === value);
+                    const topics = selectedCat ? getPresetTopics(selectedCat.slug, sub?.slug) : [];
+                    setFormData((prev) => {
+                      const prevTopics = parseTopicsList(prev.topic);
+                      const remaining = prevTopics.filter((item) =>
+                        topics.some((t) => isExactTopicMatch(item, t))
+                      );
+                      return {
+                        ...prev,
+                        subcategoryId: value,
+                        topic: serializeTopicsList(remaining),
+                      };
+                    });
+                    setTimeout(() => {
+                      const el = document.getElementById("field-subcategory");
+                      if (el) {
+                        el.classList.remove(MISSING_FIELD_CLASS);
+                        el.blur();
+                      }
+                      if (document.activeElement instanceof HTMLElement) {
+                        document.activeElement.blur();
+                      }
+                    }, 50);
+                  }}
+                >
+                  <SelectTrigger
+                    id="field-subcategory"
+                    className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
+                  >
+                    <SelectValue placeholder={t("selectSubcategory")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {subcategories.map((subcategory) => (
+                      <SelectItem key={subcategory.id} value={subcategory.id} className="text-base py-2.5">
+                        {subcategory.emoji ? `${subcategory.emoji} ` : ""}{subcategoryLabel(subcategory, language)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            );
+          })()}
+
           {formData.categoryId && (
             <div className="space-y-2">
               <Label className="flex items-center text-sm sm:text-base font-semibold text-foreground">
-                {t("productFormSubcategory")} <ReqStar />
+                {t("productFormFormat")}
               </Label>
-              <Select
-                value={formData.subcategoryId || undefined}
-                onValueChange={(value) => {
-                  isUserSelectedCategory.current = true;
-                  const cat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-                  const sub = cat?.subcategories?.find((s) => s.id === value);
-                  const topics = cat ? getPresetTopics(cat.slug, sub?.slug) : [];
-                  setFormData((prev) => {
-                    const prevTopics = parseTopicsList(prev.topic);
-                    const remaining = prevTopics.filter((item) =>
-                      topics.some((t) => isExactTopicMatch(item, t))
-                    );
-                    return {
-                      ...prev,
-                      subcategoryId: value,
-                      topic: serializeTopicsList(remaining),
-                    };
-                  });
-                  setTimeout(() => {
-                    const el = document.getElementById("field-subcategory");
-                    if (el) {
-                      el.classList.remove(MISSING_FIELD_CLASS);
-                      el.blur();
-                    }
-                    if (document.activeElement instanceof HTMLElement) {
-                      document.activeElement.blur();
-                    }
-                  }, 50);
-                }}
-              >
-                <SelectTrigger
-                  id="field-subcategory"
-                  className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
-                >
-                  <SelectValue placeholder={t("selectSubcategory")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {(
-                    taxonomyCategories.find((category) => category.id === formData.categoryId)
-                      ?.subcategories ?? []
-                  ).map((subcategory) => (
-                    <SelectItem key={subcategory.id} value={subcategory.id} className="text-base py-2.5">
-                      {subcategoryLabel(subcategory, language)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { value: "online", emoji: "🌐", labelKey: "catalogFormatOnline" },
+                    { value: "offline", emoji: "📍", labelKey: "catalogFormatOffline" },
+                  ] as const
+                ).map((option) => {
+                  const selected = (formData.productFormat || "online") === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        isUserSelectedCategory.current = true;
+                        setFormData((prev) => ({ ...prev, productFormat: option.value }));
+                      }}
+                      className={cn(
+                        "inline-flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-colors focus-ring",
+                        selected
+                          ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
+                          : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      <span aria-hidden>{option.emoji}</span>
+                      <span>{t(option.labelKey)}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
-          {/* Выбор и добавление Темы */}
-          {formData.categoryId && formData.subcategoryId && (() => {
+          {formData.categoryId && (() => {
             const selectedTopics = parseTopicsList(formData.topic);
 
             return (
@@ -2315,21 +2357,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   const isMobile = useIsMobile();
   const { data: products = [], isLoading } = useCreatorProducts(creatorName);
   const { data: taxonomyRaw = [] } = useCatalogTaxonomy();
-  const taxonomyCategories = useMemo(() => {
-    const allowedSlugs = ["online-lessons", "materials", "subscriptions", "events"];
-    return taxonomyRaw
-      .filter((c) => allowedSlugs.includes(c.slug))
-      .map((c) => {
-        const def = TAXONOMY_DEFINITIONS.find((d) => d.slug === c.slug);
-        const allowedSubcatSlugs = def?.subcategories.map((s) => s.slug) || [];
-        return {
-          ...c,
-          subcategories: (c.subcategories || []).filter((s) =>
-            allowedSubcatSlugs.includes(s.slug)
-          ),
-        };
-      });
-  }, [taxonomyRaw]);
+  const taxonomyCategories = useMemo(() => taxonomyRaw, [taxonomyRaw]);
   const sellerHandle = typeof window !== "undefined" ? localStorage.getItem("profile_handle") : null;
   const { profiles } = useSimpleAuth();
   const activeProfile = profiles.find(
@@ -2355,6 +2383,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     subcategoryId: "",
     topic: "",
     lessonFormat: "",
+    productFormat: "online",
     eventStartsAt: "",
     capacity: "",
     maxBuyers: "",
@@ -2424,6 +2453,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       subcategoryId: "",
       topic: "",
       lessonFormat: "",
+      productFormat: "online",
       eventStartsAt: "",
       capacity: "",
       maxBuyers: "",
@@ -2798,6 +2828,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       subcategoryId: product.subcategory_id || "",
       topic: (product as any).topic || "",
       lessonFormat: (product.lesson_format as LessonFormat) || "",
+      productFormat: product.product_format === "offline" ? "offline" : "online",
       eventStartsAt: eventLocal,
       capacity: product.capacity != null ? String(product.capacity) : "",
       maxBuyers: product.max_buyers != null ? String(product.max_buyers) : "inf",

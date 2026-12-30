@@ -65,8 +65,6 @@ serve(async (req) => {
 
     const isSeller = profileType === 'creator' || profileType === 'school'
     const customName = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 100) : ''
-    // Sellers need a public name; a buyer may start without one.
-    if (isSeller && customName.length < 2) return json({ error: 'displayName required' }, 400)
 
     // Only one buyer profile per identity (unique index); seller profiles may repeat.
     const existing = await listProfiles(supabase, authUserId)
@@ -74,7 +72,7 @@ serve(async (req) => {
       return json({ success: false, error: 'profile_exists' }, 409)
     }
 
-    if (isSeller && await isDisplayNameTaken(supabase, customName)) {
+    if (isSeller && customName && await isDisplayNameTaken(supabase, customName)) {
       return json({ success: false, error: 'name_taken', message: 'Это название уже используется. Выберите другое.' }, 409)
     }
 
@@ -118,7 +116,7 @@ serve(async (req) => {
     const profile = created as ProfileRow
     await touchProfile(supabase, profile.id)
 
-    const displayName = profile.display_name || displayNameFrom(userData?.user ?? { email })
+    const displayName = profile.display_name || nickname || displayNameFrom(userData?.user ?? { email })
 
     let account: CreatorAccountRow | null = null
     const sellerType = accountTypeFor(profileType)

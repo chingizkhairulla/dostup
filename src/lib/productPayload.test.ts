@@ -88,8 +88,8 @@ describe("validateProductForm", () => {
   });
 
   it("asks for a category before anything else", () => {
-    expect(validateProductForm(form({ categoryId: "" }))).toBe("Выберите категорию и подкатегорию");
-    expect(validateProductForm(form({ subcategoryId: "" }))).toBe("Выберите категорию и подкатегорию");
+    expect(validateProductForm(form({ categoryId: "" }), categories)).toBe("Выберите категорию и подкатегорию");
+    expect(validateProductForm(form({ subcategoryId: "" }), categories)).toBe("Выберите категорию и подкатегорию");
   });
 
   it("asks for a title", () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 import AvatarCropEditor from "@/components/account/AvatarCropEditor";
 import NicknameField from "@/components/account/NicknameField";
@@ -24,6 +24,7 @@ type SellerProfileSetupScreenProps = {
   /** The person already has this nickname: kept as is unless changed. */
   ownNickname?: string | null;
   nicknameError?: string | null;
+  cancelCropRef?: MutableRefObject<(() => boolean) | null>;
   onContinue: (displayName: string, avatarFile: File | null, nickname: string) => void;
 };
 
@@ -34,12 +35,14 @@ const SellerProfileSetupScreen = ({
   suggestedNickname,
   ownNickname,
   nicknameError,
+  cancelCropRef,
   onContinue,
 }: SellerProfileSetupScreenProps) => {
   const { t } = useLanguage();
   const inputRef = useRef<HTMLInputElement>(null);
+  const nicknameTouchedRef = useRef(false);
   const crop = useAvatarCrop();
-  const [value, setValue] = useState(suggestedNickname ?? "");
+  const [value, setValue] = useState("");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -51,10 +54,22 @@ const SellerProfileSetupScreen = ({
   const [nickServerError, setNickServerError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!cancelCropRef) return;
+    cancelCropRef.current = () => {
+      if (!crop.source) return false;
+      crop.resetCrop();
+      return true;
+    };
+    return () => {
+      cancelCropRef.current = null;
+    };
+  }, [cancelCropRef, crop]);
+
+  useEffect(() => {
     if (!suggestedNickname) return;
-    setNickname(suggestedNickname);
-    // The public name starts as the nickname; the seller may change it.
-    setValue((prev) => prev || suggestedNickname);
+    if (!nicknameTouchedRef.current) {
+      setNickname(suggestedNickname);
+    }
   }, [suggestedNickname]);
 
   useEffect(() => {
@@ -206,6 +221,7 @@ const SellerProfileSetupScreen = ({
             id="profile-setup-nickname"
             value={nickname}
             onChange={(next) => {
+              nicknameTouchedRef.current = true;
               setNickname(next);
               setNickServerError(null);
             }}

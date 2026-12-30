@@ -9,20 +9,23 @@ import BuyerAppShell from "@/components/layout/BuyerAppShell";
 import BuyerMobileNav from "@/components/layout/BuyerMobileNav";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
+import { useCatalogPreferences } from "@/hooks/useCatalogPreferences";
 import { usePagedCatalog } from "@/hooks/useCatalogSearch";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useHideScrollbar } from "@/hooks/useHideScrollbar";
 import { cn } from "@/lib/utils";
 
+type CollectionMode = "newest" | "rating" | "oldest" | "bestsellers" | "for_you";
+
 interface NewProductsPageProps {
-  /** newest: /new, rating: /top-rated, oldest: /all («Все продукты», in the rail's order). */
-  sort?: "newest" | "rating" | "oldest";
+  sort?: CollectionMode;
 }
 
 const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
   const { t } = useLanguage();
   const location = useLocation();
   const { status, profileType, sessionToken } = useSimpleAuth();
+  const { prefs } = useCatalogPreferences();
   const signedIn = status === "authenticated" && Boolean(sessionToken && profileType);
 
   useHideScrollbar();
@@ -41,33 +44,71 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
   const searchParams = new URLSearchParams(location.search);
   const querySort = searchParams.get("sort");
 
-  const effectiveSort: "newest" | "rating" | "oldest" =
+  const effectiveSort: CollectionMode =
     propSort ??
-    (querySort === "rating"
+    (querySort === "rating" || location.pathname === "/top-rated"
       ? "rating"
-      : location.pathname === "/top-rated"
-        ? "rating"
-        : "newest");
+      : location.pathname === "/bestsellers"
+        ? "bestsellers"
+        : location.pathname === "/for-you"
+          ? "for_you"
+          : location.pathname === "/all"
+            ? "oldest"
+            : "newest");
 
   const isTopRated = effectiveSort === "rating";
-  // Opened from a homepage rail with a category chosen: keep showing that category.
+  const isBestsellers = effectiveSort === "bestsellers";
+  const isForYou = effectiveSort === "for_you";
+  const isAll = effectiveSort === "oldest";
+
   const scope = {
     categorySlug: searchParams.get("category") ?? "",
     subcategorySlug: searchParams.get("subcategory") ?? "",
+    format: prefs.format,
   };
-  const isAll = effectiveSort === "oldest";
+
+  const interest = prefs.lastInterest;
+  const forYouFilters = interest?.topic
+    ? { topic: interest.topic, format: prefs.format, sort: "for_you" as const, onlyPurchased: true }
+    : interest?.categorySlug && interest?.subcategorySlug
+      ? {
+          categorySlug: interest.categorySlug,
+          subcategorySlug: interest.subcategorySlug,
+          format: prefs.format,
+          sort: "for_you" as const,
+          onlyPurchased: true,
+        }
+      : {
+          categorySlug: interest?.categorySlug || undefined,
+          format: prefs.format,
+          sort: "for_you" as const,
+          onlyPurchased: true,
+        };
+
   const pageSize = useIsMobile() ? 8 : 16;
   const search = usePagedCatalog(
-    isTopRated
-      ? { ...scope, sort: "rating" }
-      : isAll
-        ? { ...scope, sort: "oldest" }
-        : { ...scope, sort: "newest", onlyNew: true },
+    isForYou
+      ? forYouFilters
+      : isBestsellers
+        ? { ...scope, sort: "bestsellers", onlyPurchased: true }
+        : isTopRated
+          ? { ...scope, sort: "rating" }
+          : isAll
+            ? { ...scope, sort: "oldest" }
+            : { ...scope, sort: "newest", onlyNew: true },
     true,
     pageSize,
     pageSize,
   );
   const products = search.data ?? [];
+
+  const emptyMessage = isBestsellers
+    ? t("emptyBestsellers")
+    : isTopRated
+      ? t("emptyTopRated")
+      : isAll
+        ? t("emptyAllProducts")
+        : t("emptyNewProducts");
 
   const page = (
     <div className="flex min-h-screen flex-col bg-background no-scrollbar">
@@ -75,7 +116,7 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
         className={cn(
           "sticky top-0 z-20 bg-background transition-colors",
           "pt-[env(safe-area-inset-top)]",
-          isScrolled ? "border-b border-border" : "border-b border-transparent"
+          isScrolled ? "border-b border-border" : "border-b border-transparent",
         )}
       >
         <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 py-4">
@@ -97,14 +138,18 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
             <CatalogSectionHeader
               as="h1"
               title={
-                isTopRated ? (
+                isForYou ? (
+                  <>💫 {t("forYouHeading")}</>
+                ) : isBestsellers ? (
+                  <>🔥 {t("bestsellersHeading")}</>
+                ) : isTopRated ? (
                   <>
                     ⭐{" "}
                     <span className="md:hidden">{t("allTopRatedProductsTitleShort")}</span>
                     <span className="hidden md:inline">{t("allTopRatedProductsTitle")}</span>
                   </>
                 ) : isAll ? (
-                  t("allCatalogProducts")
+                  <>🗃️ {t("allCatalogProducts")}</>
                 ) : (
                   <>🆕 {t("allNewProductsTitle")}</>
                 )
@@ -125,7 +170,7 @@ const NewProductsPage = ({ sort: propSort }: NewProductsPageProps) => {
           ) : products.length === 0 ? (
             <EmptyState
               icon={PackageSearch}
-              title={t("catalogEmpty")}
+              title={emptyMessage}
               hint={t("catalogEmptyHint")}
               className="rounded-2xl border border-border py-16"
             />

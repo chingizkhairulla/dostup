@@ -21,7 +21,7 @@ const EDITABLE_FIELDS = new Set([
   'title', 'headline', 'description', 'topic', 'faq', 'slug', 'media', 'image_url', 'video_url',
   'price', 'pricing_options', 'payment_type', 'recurring_interval', 'billing_period', 'access_duration_days',
   'reprice_renewals', 'kaspi_link', 'kaspi_phone', 'telegram_link', 'group_link_label',
-  'category_id', 'subcategory_id', 'lesson_format', 'event_starts_at', 'capacity', 'has_schedule',
+  'category_id', 'subcategory_id', 'lesson_format', 'product_format', 'event_starts_at', 'capacity', 'has_schedule',
   'has_free_trial', 'trial_mode', 'trial_days', 'trial_button_text',
   'max_buyers', 'sales_closed', 'waitlist_auto_open', 'waitlist_pay_days',
   'is_active', 'is_published', 'is_paused', 'paused_message', 'materials_sort_mode',
@@ -74,8 +74,20 @@ serve(async (req) => {
       if (caller.kind !== 'creator') return forbidden()
       const product = body.product && typeof body.product === 'object' ? body.product as Record<string, unknown> : null
       if (!product?.title) return json({ error: 'Missing title' }, 400)
-      if (!product.category_id || !product.subcategory_id) {
+      if (!product.category_id) {
         return json({ error: 'Missing category' }, 400)
+      }
+      const { data: catSubcats } = await supabase
+        .from('subcategories')
+        .select('id')
+        .eq('category_id', product.category_id)
+        .limit(1)
+      const needsSubcategory = Array.isArray(catSubcats) && catSubcats.length > 0
+      const resolvedSubcategoryId = typeof product.subcategory_id === 'string' && product.subcategory_id.trim()
+        ? product.subcategory_id.trim()
+        : null
+      if (needsSubcategory && !resolvedSubcategoryId) {
+        return json({ error: 'Missing subcategory' }, 400)
       }
       if (!hasAllowedProductLinks(product)) return json({ error: 'Invalid link' }, 400)
       const { data, error } = await supabase
@@ -89,7 +101,6 @@ serve(async (req) => {
           telegram_link: product.telegram_link || null,
           has_schedule: product.has_schedule || false,
           is_active: product.is_active ?? true,
-          // New products are always private; publishing is a separate, explicit step.
           is_published: false,
           image_url: product.image_url || null,
           video_url: product.video_url || null,
@@ -101,8 +112,9 @@ serve(async (req) => {
           kaspi_phone: product.kaspi_phone ?? null,
           access_duration_days: product.access_duration_days ?? null,
           category_id: product.category_id,
-          subcategory_id: product.subcategory_id,
+          subcategory_id: resolvedSubcategoryId,
           lesson_format: product.lesson_format ?? null,
+          product_format: product.product_format === 'offline' ? 'offline' : 'online',
           event_starts_at: product.event_starts_at ?? null,
           capacity: product.capacity ?? null,
           billing_period: product.billing_period ?? null,
@@ -133,6 +145,17 @@ serve(async (req) => {
       const input = body.updates && typeof body.updates === 'object' ? body.updates as Record<string, unknown> : null
       if (!id || !input) return json({ error: 'Bad input' }, 400)
       const updates = Object.fromEntries(Object.entries(input).filter(([field]) => EDITABLE_FIELDS.has(field)))
+      if ('subcategory_id' in updates) {
+        updates.subcategory_id =
+          typeof updates.subcategory_id === 'string' && updates.subcategory_id.trim()
+            ? updates.subcategory_id.trim()
+            : null
+      }
+      if ('product_format' in updates) {
+        if (updates.product_format !== 'online' && updates.product_format !== 'offline') {
+          updates.product_format = 'online'
+        }
+      }
       if (!Object.keys(updates).length) return json({ error: 'Bad input' }, 400)
       if (!hasAllowedProductLinks(updates)) return json({ error: 'Invalid link' }, 400)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, id))) return forbidden()
@@ -419,10 +442,11 @@ serve(async (req) => {
         .in('product_id', ids)
         .in('status', ['removed', 'left'])
       const goneKeys = new Set(((gone ?? []) as { product_id: string; buyer_profile_id: string }[]).map((g) => `${g.product_id}:${g.buyer_profile_id}`))
-      const data = ((all ?? []) as { id: string; product_id: string; simple_user_id?: string | null; buyer_profile_id?: string | null; is_trial?: boolean | null; status: string; [key: string]: unknown }[])
+      const data = ((all ?? []) as { id: string; product_id: string; simple_user_id?: string | null; buyer_profile_id?: string | null; buyer_deleted_at?: string | null; deleted_buyer_first_name?: string | null; deleted_buyer_last_name?: string | null; deleted_buyer_nickname?: string | null; is_trial?: boolean | null; status: string; [key: string]: unknown }[])
         .filter((p) => !(p.buyer_profile_id && goneKeys.has(`${p.product_id}:${p.buyer_profile_id}`) && (p.is_trial || p.status !== 'completed')))
-      const simpleIds = [...new Set((data ?? []).map((p: { simple_user_id?: string | null }) => p.simple_user_id).filter(Boolean))] as string[]
-      const profileIds = [...new Set((data ?? []).map((p: { buyer_profile_id?: string | null }) => p.buyer_profile_id).filter(Boolean))] as string[]
+      const activeBuyerRows = (data ?? []).filter((p) => !p.buyer_deleted_at)
+      const simpleIds = [...new Set(activeBuyerRows.map((p: { simple_user_id?: string | null }) => p.simple_user_id).filter(Boolean))] as string[]
+      const profileIds = [...new Set(activeBuyerRows.map((p: { buyer_profile_id?: string | null }) => p.buyer_profile_id).filter(Boolean))] as string[]
       const { data: users } = simpleIds.length
         ? await supabase.from('simple_users').select('id, name, phone').in('id', simpleIds)
         : { data: [] as { id: string; name: string; phone: string | null }[] }
@@ -472,13 +496,43 @@ serve(async (req) => {
       return json({
         purchases: (data ?? []).map((p: {
           id: string
+          product_id?: string
           simple_user_id?: string | null
           buyer_profile_id?: string | null
+          buyer_deleted_at?: string | null
+          deleted_buyer_first_name?: string | null
+          deleted_buyer_last_name?: string | null
+          deleted_buyer_nickname?: string | null
         }) => {
+          const allReceipts = receiptsByPurchase.get(p.id) ?? []
+          if (p.buyer_deleted_at) {
+            const firstName = typeof p.deleted_buyer_first_name === 'string' ? p.deleted_buyer_first_name.trim() : ''
+            const lastName = typeof p.deleted_buyer_last_name === 'string' ? p.deleted_buyer_last_name.trim() : ''
+            const fullName = [firstName, lastName].filter(Boolean).join(' ')
+            const nickname = typeof p.deleted_buyer_nickname === 'string' && p.deleted_buyer_nickname.trim()
+              ? p.deleted_buyer_nickname.trim()
+              : null
+            return {
+              ...p,
+              buyer_deleted: true,
+              user: {
+                id: '',
+                name: fullName,
+                first_name: firstName || null,
+                last_name: lastName || null,
+                phone: '',
+                nickname,
+              },
+              latest_submission: submissions.get(p.id) || null,
+              receipts: allReceipts.slice(0, 1),
+              subscription: null,
+            }
+          }
           const simple = p.simple_user_id ? userMap.get(p.simple_user_id) : null
           const profile = p.buyer_profile_id ? profileMap.get(p.buyer_profile_id) : null
           return {
             ...p,
+            buyer_deleted: false,
             user: simple || (profile
               ? {
                 id: profile.id,
@@ -488,9 +542,9 @@ serve(async (req) => {
               }
               : null),
             latest_submission: submissions.get(p.id) || null,
-            receipts: receiptsByPurchase.get(p.id) ?? [],
+            receipts: allReceipts,
             subscription: p.buyer_profile_id
-              ? subscriptionByKey.get(`${(p as { product_id?: string }).product_id}:${p.buyer_profile_id}`) ?? null
+              ? subscriptionByKey.get(`${p.product_id}:${p.buyer_profile_id}`) ?? null
               : null,
           }
         }),
@@ -504,11 +558,12 @@ serve(async (req) => {
       if (!purchaseId || !updates) return json({ error: 'Bad input' }, 400)
       const { data: purchase } = await supabase
         .from('simple_purchases')
-        .select('id, product_id')
+        .select('id, product_id, buyer_deleted_at')
         .eq('id', purchaseId)
         .maybeSingle()
       if (!purchase) return json({ error: 'Not found' }, 404)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, purchase.product_id))) return forbidden()
+      if (purchase.buyer_deleted_at) return json({ error: 'Профиль покупателя удалён', code: 'buyer_deleted' }, 409)
       const allowed: Record<string, unknown> = {}
       if (typeof updates.status === 'string' && updates.status !== 'rejected') allowed.status = updates.status
       if ('assigned_teacher_id' in updates) allowed.assigned_teacher_id = updates.assigned_teacher_id
@@ -570,11 +625,12 @@ serve(async (req) => {
 
       const { data: purchase } = await supabase
         .from('simple_purchases')
-        .select('id, product_id, buyer_profile_id, status, is_trial')
+        .select('id, product_id, buyer_profile_id, status, is_trial, buyer_deleted_at')
         .eq('id', purchaseId)
         .maybeSingle()
       if (!purchase) return json({ error: 'Not found' }, 404)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, purchase.product_id))) return forbidden()
+      if (purchase.buyer_deleted_at) return json({ error: 'Профиль покупателя удалён', code: 'buyer_deleted' }, 409)
       if (!['completed', 'revoked'].includes(purchase.status)) return json({ error: 'Purchase is not paid' }, 400)
 
       if (mode === 'revoke') {

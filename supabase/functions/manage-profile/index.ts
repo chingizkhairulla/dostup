@@ -12,9 +12,18 @@ import {
   type ProfileRow,
 } from '../_shared/profiles.ts'
 import { parseNamePart, saveBuyerName } from '../_shared/buyerName.ts'
+import { activeBuyerIds } from '../_shared/productBuyers.ts'
+import { releaseSeats } from '../_shared/trial.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { getPublicKey } from '../_shared/keys.ts'
 import { serve } from '../_shared/serve.ts'
+import {
+  buyerDeleteStatus,
+  isTeacherProfile,
+  notifySellersBuyerDeleted,
+  type DeletedBuyerSeller,
+  type DeletedBuyerSnapshot,
+} from './buyerDelete.ts'
 
 const HANDLE_RE = /^[a-z0-9-]{3,30}$/
 
@@ -22,6 +31,41 @@ function parseDisplayName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const trimmed = raw.trim().slice(0, 100)
   return trimmed.length >= 2 ? trimmed : null
+}
+
+async function sellerProductsForProfile(
+  supabase: ReturnType<typeof serviceClient>,
+  profileId: string,
+): Promise<{ account: { id: string } | null; products: { id: string; sales_closed: boolean | null }[] }> {
+  const { data: account } = await supabase
+    .from('creator_accounts')
+    .select('id')
+    .eq('profile_id', profileId)
+    .maybeSingle()
+  if (!account) return { account: null, products: [] }
+  const { data: products, error } = await supabase
+    .from('products')
+    .select('id, sales_closed')
+    .eq('creator_account_id', account.id)
+    .is('archived_at', null)
+  if (error) throw error
+  return {
+    account: account as { id: string },
+    products: (products ?? []) as { id: string; sales_closed: boolean | null }[],
+  }
+}
+
+async function activeBuyersForProducts(
+  supabase: ReturnType<typeof serviceClient>,
+  productIds: string[],
+): Promise<number> {
+  if (!productIds.length) return 0
+  const lists = await Promise.all(productIds.map((id) => activeBuyerIds(supabase, id)))
+  const unique = new Set<string>()
+  for (const list of lists) {
+    for (const id of list) unique.add(id)
+  }
+  return unique.size
 }
 
 /**
@@ -276,13 +320,148 @@ serve(async (req) => {
       return json({ ok: true, bio })
     }
 
+    if (action === 'delete_profile_status') {
+      if (!hintProfileId || row.id !== hintProfileId) {
+        return json({ error: 'Profile not found' }, 404)
+      }
+      if (row.type === 'buyer') {
+        return json(await buyerDeleteStatus(supabase, row.id))
+      }
+      if (row.type !== 'creator' && row.type !== 'school') {
+        return json({ error: 'buyer_profile_permanent' }, 409)
+      }
+      const { products } = await sellerProductsForProfile(supabase, row.id)
+      const activeBuyers = await activeBuyersForProducts(supabase, products.map((p) => p.id))
+      const salesClosed = products.length > 0 && products.every((p) => Boolean(p.sales_closed))
+      return json({ activeBuyers, salesClosed })
+    }
+
+    if (action === 'set_profile_sales_closed') {
+      if (!hintProfileId || row.id !== hintProfileId) {
+        return json({ error: 'Profile not found' }, 404)
+      }
+      if (row.type !== 'creator' && row.type !== 'school') {
+        return json({ error: 'Forbidden' }, 403)
+      }
+      if (typeof body.closed !== 'boolean') {
+        return json({ error: 'Bad input' }, 400)
+      }
+      const { products } = await sellerProductsForProfile(supabase, row.id)
+      if (products.length > 0) {
+        const prodIds = products.map((p) => p.id)
+        const { error } = await supabase
+          .from('products')
+          .update({ sales_closed: body.closed })
+          .in('id', prodIds)
+          .is('archived_at', null)
+        if (error) {
+          console.error('set_profile_sales_closed error:', error)
+          return json({ error: error.message }, 500)
+        }
+      }
+      return json({ ok: true, salesClosed: body.closed })
+    }
+
     if (action === 'delete_profile') {
-      // Never fall back to "some other profile" for a destructive action.
       if (!hintProfileId || row.id !== hintProfileId) {
         return json({ error: 'Profile not found' }, 404)
       }
 
-      // The buyer profile stays with the account for good; only seller profiles can go.
+      if (row.type === 'buyer') {
+        if (await isTeacherProfile(supabase, row.id)) {
+          return json({ error: 'Профиль учителя нельзя удалить, пока он привязан к продуктам', code: 'teacher_profile' }, 409)
+        }
+
+        const allProfiles = await listProfiles(supabase, authUserId)
+        const effectiveToken = token || req.headers.get('x-creator-token')?.trim() || ''
+        let activeProfileId: string | null = null
+        if (effectiveToken) {
+          const { data: callerSession } = await supabase
+            .from('creator_sessions')
+            .select('token, creator_name, profile_id')
+            .eq('token', effectiveToken)
+            .maybeSingle()
+          if (callerSession) {
+            activeProfileId = await resolveSessionProfileId(supabase, callerSession)
+          }
+        }
+        const deletingActive = !activeProfileId || activeProfileId === row.id
+
+        let nextSession: Record<string, unknown> | null = null
+        if (deletingActive && allProfiles.some((p) => p.id !== row.id)) {
+          const { data: userData } = await supabase.auth.admin.getUserById(authUserId)
+          const email = userData?.user?.email?.trim().toLowerCase() ?? ''
+          const next = await pickUsableProfile(supabase, {
+            authUserId,
+            email,
+            profiles: allProfiles,
+            excludeProfileId: row.id,
+          })
+          if (next) {
+            const issued = await issueAppSession(supabase, next)
+            if (!issued.ok) return issued.response
+            nextSession = { ...issued.session, createdAt: next.profile.created_at }
+          }
+        }
+
+        const { data: deletedResult, error: rpcErr } = await supabase.rpc('delete_buyer_profile', {
+          p_profile_id: row.id,
+        })
+
+        if (rpcErr) {
+          if (nextSession && typeof nextSession.token === 'string') {
+            await supabase.from('creator_sessions').delete().eq('token', nextSession.token)
+          }
+          if (rpcErr.message.includes('teacher_profile')) {
+            return json({ error: 'Профиль учителя нельзя удалить, пока он привязан к продуктам', code: 'teacher_profile' }, 409)
+          }
+          if (rpcErr.message.includes('profile_not_found')) {
+            return json({ error: 'Profile not found' }, 404)
+          }
+          console.error('delete_buyer_profile error:', rpcErr)
+          return json({ error: 'Failed to delete profile: ' + rpcErr.message }, 500)
+        }
+
+        const rawSellers = (deletedResult as { sellers?: unknown } | null)?.sellers
+        const sellers = Array.isArray(rawSellers)
+          ? rawSellers.filter((item): item is DeletedBuyerSeller =>
+            Boolean(item && typeof item === 'object' && typeof (item as DeletedBuyerSeller).creator_account_id === 'string' && (item as DeletedBuyerSeller).creator_account_id.length > 0)
+          )
+          : []
+        const rawBuyer = (deletedResult as { buyer?: unknown } | null)?.buyer
+        const buyer: DeletedBuyerSnapshot = rawBuyer && typeof rawBuyer === 'object'
+          ? rawBuyer as DeletedBuyerSnapshot
+          : {}
+        try {
+          await notifySellersBuyerDeleted(supabase, sellers, buyer)
+        } catch (err) {
+          console.error('notifySellersBuyerDeleted error:', err)
+        }
+
+        const rawProductIds = (deletedResult as { product_ids?: unknown } | null)?.product_ids
+        const productIds = Array.isArray(rawProductIds)
+          ? [...new Set(rawProductIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
+          : []
+
+        for (const productId of productIds) {
+          try {
+            await releaseSeats(supabase, productId)
+          } catch (err) {
+            console.error('releaseSeats error:', err)
+          }
+        }
+
+        const remaining = publicProfiles(await listProfiles(supabase, authUserId))
+        if (nextSession) nextSession.profiles = remaining
+
+        return json({
+          ok: true,
+          deletedProfileId: row.id,
+          session: nextSession,
+          profiles: remaining,
+        })
+      }
+
       if (row.type !== 'creator' && row.type !== 'school') {
         return json({ error: 'buyer_profile_permanent' }, 409)
       }
@@ -290,6 +469,12 @@ serve(async (req) => {
       const allProfiles = await listProfiles(supabase, authUserId)
       if (allProfiles.length <= 1) {
         return json({ error: 'last_profile' }, 409)
+      }
+
+      const { products: sellerProducts } = await sellerProductsForProfile(supabase, row.id)
+      const activeBuyers = await activeBuyersForProducts(supabase, sellerProducts.map((p) => p.id))
+      if (activeBuyers > 0) {
+        return json({ error: 'Удалить профиль нельзя, пока есть активные покупатели', code: 'active_buyers' }, 409)
       }
 
       // Which profile does the calling session currently use?
@@ -338,7 +523,7 @@ serve(async (req) => {
           const { data: prods } = await supabase
             .from('products')
             .select('id')
-            .or(`creator_account_id.eq.${creatorAcc.id},creator_id.eq.${creatorAcc.login}`)
+            .eq('creator_account_id', creatorAcc.id)
 
           if (prods && prods.length > 0) {
             const prodIds = prods.map((p: { id: string }) => p.id)
@@ -384,6 +569,65 @@ serve(async (req) => {
         session: nextSession,
         profiles: remaining,
       })
+    }
+
+    if (action === 'get_catalog_prefs') {
+      const { data: prefs } = await supabase
+        .from('user_catalog_preferences')
+        .select('last_category_slug, product_format, sort_mode, last_interest, updated_at')
+        .eq('auth_user_id', authUserId)
+        .maybeSingle()
+      return json({
+        prefs: prefs
+          ? {
+            lastCategorySlug: prefs.last_category_slug ?? null,
+            format: prefs.product_format === 'online' || prefs.product_format === 'offline' ? prefs.product_format : 'any',
+            sort: prefs.sort_mode === 'budget' ? 'budget' : 'best',
+            lastInterest: prefs.last_interest && typeof prefs.last_interest === 'object' ? prefs.last_interest : null,
+          }
+          : null,
+      })
+    }
+
+    if (action === 'save_catalog_prefs') {
+      const patch: Record<string, unknown> = {
+        auth_user_id: authUserId,
+        updated_at: new Date().toISOString(),
+      }
+      if ('lastCategorySlug' in body) {
+        patch.last_category_slug =
+          typeof body.lastCategorySlug === 'string' && body.lastCategorySlug.trim()
+            ? body.lastCategorySlug.trim().slice(0, 64)
+            : null
+      }
+      if ('format' in body) {
+        const fmt = body.format
+        patch.product_format = fmt === 'online' || fmt === 'offline' ? fmt : 'any'
+      }
+      if ('sort' in body) {
+        patch.sort_mode = body.sort === 'budget' ? 'budget' : 'best'
+      }
+      if ('lastInterest' in body) {
+        const rawInterest = body.lastInterest
+        if (rawInterest && typeof rawInterest === 'object' && !Array.isArray(rawInterest)) {
+          const item = rawInterest as Record<string, unknown>
+          patch.last_interest = {
+            categorySlug: typeof item.categorySlug === 'string' && item.categorySlug.trim() ? item.categorySlug.trim().slice(0, 64) : null,
+            subcategorySlug: typeof item.subcategorySlug === 'string' && item.subcategorySlug.trim() ? item.subcategorySlug.trim().slice(0, 64) : null,
+            topic: typeof item.topic === 'string' && item.topic.trim() ? item.topic.trim().slice(0, 80) : null,
+          }
+        } else {
+          patch.last_interest = null
+        }
+      }
+      const { error } = await supabase
+        .from('user_catalog_preferences')
+        .upsert(patch, { onConflict: 'auth_user_id' })
+      if (error) {
+        console.error('save_catalog_prefs error:', error)
+        return json({ error: 'Failed to save catalog preferences' }, 500)
+      }
+      return json({ ok: true })
     }
 
     if (row.type !== 'creator' && row.type !== 'school') {

@@ -102,6 +102,13 @@ async function resolvePair(supabase: Supabase, me: Me, peerId: string) {
   if (!peerId) return null
   const creatorAccountId = me.side === 'creator' ? me.creatorAccountId! : peerId
   const buyerProfileId = me.side === 'buyer' ? me.buyerProfileId! : peerId
+  const { data: buyerProfile } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('id', buyerProfileId)
+    .eq('type', 'buyer')
+    .maybeSingle()
+  if (!buyerProfile) return null
   const purchases = await pairPurchases(supabase, creatorAccountId, buyerProfileId)
   // A buyer who opened the chat from a storefront has a thread without any purchase.
   if (!purchases.length && !(await findThread(supabase, creatorAccountId, buyerProfileId))) return null
@@ -164,7 +171,7 @@ async function listForCreator(supabase: Supabase, creatorAccountId: string) {
   const threadByBuyer = new Map(((threads ?? []) as { buyer_profile_id: string }[]).map((t) => [t.buyer_profile_id, t]))
   const profileById = new Map(((profiles ?? []) as { id: string }[]).map((p) => [p.id, p]))
 
-  return buyerIds.map((buyerId) => {
+  return buyerIds.filter((buyerId) => profileById.has(buyerId)).map((buyerId) => {
     const mine = rows.filter((r) => r.buyer_profile_id === buyerId)
     const active = mine.some((r) => purchaseActive(r, subByKey.get(`${r.product_id}:${buyerId}`)))
     const profile = profileById.get(buyerId) as { display_name?: string | null; avatar_url?: string | null } | undefined

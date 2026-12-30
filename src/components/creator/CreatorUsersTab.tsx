@@ -36,6 +36,9 @@ interface CreatorUsersTabProps {
   creatorName: string;
 }
 
+const isDeletedBuyer = (purchase: { buyer_deleted?: boolean; buyer_deleted_at?: string | null }) =>
+  Boolean(purchase.buyer_deleted || purchase.buyer_deleted_at);
+
 /**
  * "Buyers": who paid for which product, filtered by product (or all of them) and by when they
  * bought. A buyer's card holds their access period, payment date, status and receipts.
@@ -76,7 +79,9 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
           is_trial?: boolean | null;
           trial_ends_at?: string | null;
           access_expires_at?: string | null;
-          user: { id: string; name: string; phone: string; nickname?: string | null } | null;
+          buyer_deleted?: boolean;
+          buyer_deleted_at?: string | null;
+          user: { id: string; name: string; first_name?: string | null; last_name?: string | null; phone: string; nickname?: string | null } | null;
           latest_submission?: { id: string; verification_status: string } | null;
           receipts?: BuyerPurchase["receipts"];
           subscription?: BuyerPurchase["subscription"];
@@ -226,7 +231,11 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
       if (!showAll && p.product_id !== selectedProductId) return false;
       if (from && new Date(p.created_at) < from) return false;
       if (!q) return true;
-      return p.simple_user.name.toLowerCase().includes(q) || p.simple_user.phone.includes(q) || (p.simple_user.nickname || "").includes(q);
+      const qNick = q.replace(/^@+/, "");
+      const nick = (p.simple_user.nickname || "").toLowerCase();
+      return p.simple_user.name.toLowerCase().includes(q)
+        || p.simple_user.phone.includes(q)
+        || (qNick.length > 0 && nick.includes(qNick));
     });
   }, [purchases, period, searchQuery, showAll, selectedProductId, applications]);
 
@@ -235,7 +244,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
     const inactive: PurchaseWithUser[] = [];
     for (const p of filtered) {
       const { urgency } = accessUrgency(p);
-      if (p.status === "revoked" || urgency === "closed" || urgency === "expired") {
+      if (isDeletedBuyer(p) || p.status === "revoked" || urgency === "closed" || urgency === "expired") {
         inactive.push(p);
       } else {
         active.push(p);
@@ -267,9 +276,10 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
   }
 
   const renderBuyerCard = (purchase: PurchaseWithUser, index: number) => {
-    const grantedPeriod = getGrantedAccessPeriod(purchase, language);
+    const deleted = isDeletedBuyer(purchase);
+    const grantedPeriod = deleted ? t("buyerProfileDeleted") : getGrantedAccessPeriod(purchase, language);
     const { urgency } = accessUrgency(purchase);
-    const isClosedOrExpired = purchase.status === "revoked" || urgency === "closed" || urgency === "expired";
+    const isClosedOrExpired = !deleted && (purchase.status === "revoked" || urgency === "closed" || urgency === "expired");
 
     return (
       <Card
@@ -288,8 +298,13 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
       >
         <CardContent className="p-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-success/10 flex items-center justify-center flex-shrink-0">
-              <span className="text-sm font-bold text-success">
+            <div
+              className={cn(
+                "w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0",
+                deleted ? "bg-muted" : "bg-success/10",
+              )}
+            >
+              <span className={cn("text-sm font-bold", deleted ? "text-muted-foreground" : "text-success")}>
                 {buyerInitial(purchase.simple_user.name, purchase.simple_user.nickname)}
               </span>
             </div>
@@ -312,7 +327,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
               <span
                 className={cn(
                   "text-xs font-medium",
-                  isClosedOrExpired ? "text-destructive font-semibold" : "text-muted-foreground"
+                  deleted ? "text-muted-foreground" : isClosedOrExpired ? "text-destructive font-semibold" : "text-muted-foreground",
                 )}
               >
                 {grantedPeriod}
