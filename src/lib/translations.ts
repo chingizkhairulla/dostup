@@ -451,13 +451,16 @@ export const translations = {
 
     // Account types / register flow
     chooseAccountType: "Выберите тип аккаунта",
-    chooseYourRole: "Выберите свою роль",
+    chooseYourRole: "Выбрать роль",
     roleBuyer: "Покупатель",
     roleBuyerDescription:
       "Можно найти и приобрести любые цифровые продукты. А так же продолжить обучение прямо на платформе.",
     roleCreator: "Курсы и коучинг",
     roleCreatorDescription:
-      "Подходит для ведения онлайн-уроков, консультаций и/или продажи любых материалов, видео, курсов, подписок и других продуктов.",
+      "Для проведения консультаций, а также продажи курсов, абонементов, подписок, книг и других цифровых продуктов",
+    roleTutor: "Преподаватель",
+    roleTutorDescription:
+      "Для проведения онлайн и офлайн уроков с учениками: автоматические напоминания, перенос уроков и многое другое",
     roleSchool: "Онлайн-школа",
     roleSchoolDescription:
       "Удобен для тех, кто имеет свою школу / образовательный-центр с 1 или 2+ учителями. Включает в себя возможности режима «Курсы и коучинг».",
@@ -527,6 +530,7 @@ export const translations = {
     goToSellerCabinet: "Перейти в кабинет продавца",
     profileBuyer: "Покупатель",
     profileCreator: "Курсы и коучинг",
+    profileTutor: "Преподаватель",
     profileSchool: "Онлайн-школа",
     switchProfileTitle: "Переключение профиля",
     switchProfileAction: "Переключиться",
@@ -763,7 +767,7 @@ export const translations = {
     handleSaved: "Адрес сохранён",
     handleSave: "Сохранить адрес",
     sellerNameTitle: "Название",
-    sellerNameLabel: "Название",
+    sellerNameLabel: "Имя / Название",
     sellerNamePlaceholder: "IELTS Coach",
     displayNameRequiredTitle: "Название",
     displayNameRequiredDescription: "Покупатели увидят это имя на вашей странице и в каталоге.",
@@ -1398,13 +1402,16 @@ export const translations = {
 
     // Account types / register flow
     chooseAccountType: "Аккаунт түрін таңдаңыз",
-    chooseYourRole: "Рөліңізді таңдаңыз",
+    chooseYourRole: "Рөлді таңдау",
     roleBuyer: "Сатып алушы",
     roleBuyerDescription:
       "Кез келген цифрлық өнімді табуға және сатып алуға болады. Сондай-ақ оқуды платформада жалғастыруға болады.",
     roleCreator: "Курстар мен коучинг",
     roleCreatorDescription:
-      "Онлайн-сабақтар, консультациялар және/немесе материалдар, видео, курстар, жазылымдар мен басқа өнімдерді сатуға арналған.",
+      "Кеңес беру, сондай-ақ курстар, абонементтер, жазылымдар, кітаптар және басқа да цифрлық өнімдерді сату үшін",
+    roleTutor: "Оқытушы",
+    roleTutorDescription:
+      "Оқушылармен онлайн және офлайн сабақ өткізу үшін: автоматты еске салғыштар, сабақты ауыстыру және тағы басқалар",
     roleSchool: "Онлайн-мектеп",
     roleSchoolDescription:
       "1 немесе 2+ мұғалімі бар өз мектебі / білім орталығы барларға ыңғайлы. «Курстар мен коучинг» режимінің мүмкіндіктерін қамтиды.",
@@ -1474,6 +1481,7 @@ export const translations = {
     goToSellerCabinet: "Сатушы кабинетіне өту",
     profileBuyer: "Сатып алушы",
     profileCreator: "Курстар мен коучинг",
+    profileTutor: "Оқытушы",
     profileSchool: "Онлайн-мектеп",
     switchProfileTitle: "Профильді ауыстыру",
     switchProfileAction: "Ауысу",
@@ -1710,7 +1718,7 @@ export const translations = {
     handleSaved: "Мекенжай сақталды",
     handleSave: "Мекенжайды сақтау",
     sellerNameTitle: "Атауы",
-    sellerNameLabel: "Атауы",
+    sellerNameLabel: "Аты / Атауы",
     sellerNamePlaceholder: "IELTS Coach",
     displayNameRequiredTitle: "Атауы",
     displayNameRequiredDescription: "Сатып алушылар бұл атты сіздің бетіңізде және каталогта көреді.",

@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { type ProfileType } from "@/lib/creatorAuth";
+import { type ProfileChoice } from "@/lib/creatorAuth";
 import { LOGIN_CARD_CLASS } from "@/lib/loginModal";
 import { cn } from "@/lib/utils";
-import { BookOpen, Loader2, School, ShoppingBag } from "lucide-react";
+import { BookOpen, GraduationCap, Loader2, School, ShoppingBag } from "lucide-react";
 
 const ROLE_OPTIONS: {
-  type: ProfileType;
+  type: ProfileChoice;
   icon: typeof BookOpen;
-  titleKey: "roleBuyer" | "roleCreator" | "roleSchool";
-  descriptionKey: "roleBuyerDescription" | "roleCreatorDescription" | "roleSchoolDescription";
+  titleKey: "roleBuyer" | "roleCreator" | "roleTutor" | "roleSchool";
+  descriptionKey: "roleBuyerDescription" | "roleCreatorDescription" | "roleTutorDescription" | "roleSchoolDescription";
 }[] = [
   {
     type: "buyer",
@@ -24,6 +24,13 @@ const ROLE_OPTIONS: {
     titleKey: "roleCreator",
     descriptionKey: "roleCreatorDescription",
   },
+  // «Преподаватель»: a seller profile in teacher mode, drawn like «Курсы и коучинг».
+  {
+    type: "tutor",
+    icon: GraduationCap,
+    titleKey: "roleTutor",
+    descriptionKey: "roleTutorDescription",
+  },
   {
     type: "school",
     icon: School,
@@ -33,20 +40,20 @@ const ROLE_OPTIONS: {
 ];
 
 interface RoleSelectionScreenProps {
-  onSelect: (type: ProfileType) => void | Promise<void>;
-  types?: ProfileType[];
+  onSelect: (type: ProfileChoice) => void | Promise<void>;
+  types?: ProfileChoice[];
   /** A card that does not fill a phone screen (opened over the page, closed with a tap around it). */
   compact?: boolean;
 }
 
 const RoleSelectionScreen = ({ onSelect, types, compact = false }: RoleSelectionScreenProps) => {
   const { t } = useLanguage();
-  const [busyType, setBusyType] = useState<ProfileType | null>(null);
+  const [busyType, setBusyType] = useState<ProfileChoice | null>(null);
   const options = types?.length
     ? ROLE_OPTIONS.filter((option) => types.includes(option.type))
     : ROLE_OPTIONS;
 
-  const handleSelect = async (type: ProfileType) => {
+  const handleSelect = async (type: ProfileChoice) => {
     if (busyType) return;
     setBusyType(type);
     try {

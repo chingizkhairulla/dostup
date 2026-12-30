@@ -75,7 +75,7 @@ describe("public description in account settings", () => {
   it("shows a seller the title field above the description", () => {
     renderSettings("creator");
 
-    expect(screen.getByLabelText("Название")).toBeInTheDocument();
+    expect(screen.getByLabelText("Имя / Название")).toBeInTheDocument();
     expect(screen.getByTestId("bio-settings-card")).toHaveAttribute("data-storefront-note", "true");
   });
 

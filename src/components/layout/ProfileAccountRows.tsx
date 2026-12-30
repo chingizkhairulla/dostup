@@ -12,7 +12,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { cn } from "@/lib/utils";
-import { type AppProfile, readAuthEmail, type ProfileType } from "@/lib/creatorAuth";
+import { type AppProfile, readAuthEmail, type ProfileType, type ProfileChoice } from "@/lib/creatorAuth";
 import { initialsFrom } from "@/lib/displayName";
 import { profilesInSidebarOrder } from "@/lib/profileOrder";
 import { invalidateAvatarQueries, uploadProfileAvatar } from "@/lib/avatarUpload";
@@ -28,6 +28,7 @@ export function profileRoleLabel(
 ) {
   if (profile.type === "buyer") return t("profileBuyer");
   if (profile.type === "school") return t("profileSchool");
+  if (profile.accountType === "tutor") return t("profileTutor");
   return t("profileCreator");
 }
 
@@ -46,10 +47,10 @@ type ProfileAccountRowsProps = {
   activeProfileId: string;
   profiles: AppProfile[];
   busyProfileId: string | null;
-  creatingType: ProfileType | null;
+  creatingType: ProfileChoice | null;
   onSwitch: (profile: AppProfile) => void;
   onCreateSeller: (
-    type: ProfileType,
+    type: ProfileChoice,
     displayName: string,
     avatarFile?: File | null,
   ) => void | Promise<boolean | { ok: boolean; error?: string } | void> | boolean | { ok: boolean; error?: string };
@@ -297,7 +298,7 @@ export function useProfileAccountActions() {
   };
 
   const createSeller = async (
-    type: ProfileType,
+    type: ProfileChoice,
     displayName: string,
     navigate: (path: string) => void,
     onDone?: () => void,

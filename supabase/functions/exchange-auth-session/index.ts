@@ -9,7 +9,7 @@ import {
   needsDisplayNamePrompt,
   normalizeEmail,
   pickUsableProfile,
-  publicProfiles,
+  publicProfileList,
 } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { serve } from '../_shared/serve.ts'
@@ -94,7 +94,7 @@ serve(async (req) => {
     return json({
       success: true,
       ...issued.session,
-      profiles: publicProfiles(profiles),
+      profiles: await publicProfileList(supabase, profiles),
       needsNamePrompt: needsDisplayNamePrompt(picked.profile.display_name || displayName, email),
     })
   } catch (error) {

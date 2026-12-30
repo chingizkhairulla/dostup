@@ -1,8 +1,9 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { json } from './http.ts'
+import { sessionAccountType, type SellerAccountType } from './sellerMode.ts'
 
 export type ProfileType = 'buyer' | 'creator' | 'school'
-export type AccountType = 'course_creator' | 'online_school'
+export type AccountType = SellerAccountType
 
 export const PROFILE_COLUMNS =
   'id, auth_user_id, type, display_name, handle, avatar_url, bio, last_used_at, created_at'
@@ -595,11 +596,7 @@ export async function issueAppSession(
 
   await touchProfile(supabase, args.profile.id)
 
-  const accountType = args.account
-    ? args.account.account_type === 'online_school'
-      ? 'online_school'
-      : 'course_creator'
-    : null
+  const accountType = sessionAccountType(args.account?.account_type)
 
   return {
     ok: true,
@@ -642,11 +639,7 @@ export async function activateSessionProfile(
 
   await touchProfile(supabase, profile.id)
 
-  const accountType = account
-    ? account.account_type === 'online_school'
-      ? 'online_school'
-      : 'course_creator'
-    : null
+  const accountType = sessionAccountType(account?.account_type)
 
   return {
     ok: true,
@@ -662,12 +655,30 @@ export async function activateSessionProfile(
   }
 }
 
-export function publicProfiles(rows: ProfileRow[]) {
+/**
+ * The seller account mode of each seller profile ('course_creator', 'tutor', 'online_school'),
+ * so profile lists can say «Курсы и коучинг» or «Преподаватель».
+ */
+export async function sellerModesFor(supabase: SupabaseClient, rows: ProfileRow[]): Promise<Map<string, string>> {
+  const ids = rows.filter((p) => p.type === 'creator' || p.type === 'school').map((p) => p.id)
+  if (!ids.length) return new Map()
+  const { data, error } = await supabase.from('creator_accounts').select('profile_id, account_type').in('profile_id', ids)
+  if (error) console.error('sellerModesFor error:', error)
+  return new Map((data ?? []).map((a: { profile_id: string; account_type: string }) => [a.profile_id, a.account_type]))
+}
+
+export function publicProfiles(rows: ProfileRow[], accountTypes?: Map<string, string>) {
   return rows.map((p) => ({
     id: p.id,
     type: p.type,
     displayName: p.display_name,
     createdAt: p.created_at,
     avatarUrl: p.avatar_url,
+    accountType: sessionAccountType(accountTypes?.get(p.id)),
   }))
+}
+
+/** publicProfiles with each seller profile's mode looked up. */
+export async function publicProfileList(supabase: SupabaseClient, rows: ProfileRow[]) {
+  return publicProfiles(rows, await sellerModesFor(supabase, rows))
 }

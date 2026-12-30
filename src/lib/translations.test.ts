@@ -32,8 +32,9 @@ function readRepoFile(relativePath: string) {
 test("seller name field asks for a title with an example", () => {
   expect(translations.ru.sellerNamePlaceholder).toBe("IELTS Coach");
   expect(translations.kk.sellerNamePlaceholder).toBe("IELTS Coach");
-  expect(translations.ru.sellerNameLabel).toBe("Название");
-  expect(translations.kk.sellerNameLabel).toBe("Атауы");
+  // Ticket: «Имя / Название» in both seller profiles and in settings.
+  expect(translations.ru.sellerNameLabel).toBe("Имя / Название");
+  expect(translations.kk.sellerNameLabel).toBe("Аты / Атауы");
 });
 
 test("add-profile button stays visible and both seller modes stay available", () => {
@@ -43,7 +44,8 @@ test("add-profile button stays visible and both seller modes stay available", ()
   expect(rows).toMatch(/\{newProfileControl\}/);
 
   const dialog = readRepoFile("src/components/layout/AddSellerProfileDialog.tsx");
-  expect(dialog).toMatch(/const SELLER_TYPES: ProfileType\[\] = \["creator"\]/);
+  // «Курсы и коучинг», then «Преподаватель» (ticket: a teacher profile under it).
+  expect(dialog).toMatch(/const SELLER_TYPES: ProfileChoice\[\] = \["creator", "tutor"\]/);
   expect(dialog).toMatch(/types=\{availableTypes\}/);
 
   const switchProfile = readRepoFile("supabase/functions/switch-profile/index.ts");

@@ -5,7 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useRailExpanded } from "@/hooks/useRailExpanded";
 import { cn } from "@/lib/utils";
-import { type ProfileType } from "@/lib/creatorAuth";
+import { type ProfileType, type ProfileChoice } from "@/lib/creatorAuth";
 import {
   BUYER_NAV_ITEMS,
   buyerSectionFromPath,
@@ -34,7 +34,7 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
   const { profiles, runSwitch, createSeller } = useProfileAccountActions();
   const { expanded, width, toggle } = useRailExpanded();
   const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
-  const [creatingType, setCreatingType] = useState<ProfileType | null>(null);
+  const [creatingType, setCreatingType] = useState<ProfileChoice | null>(null);
 
   const isSellerProfile = profileType === "creator" || profileType === "school";
 

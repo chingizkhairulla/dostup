@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import AddSellerProfileDialog from "@/components/layout/AddSellerProfileDialog";
-import { type ProfileType } from "@/lib/creatorAuth";
+import { type ProfileType, type ProfileChoice } from "@/lib/creatorAuth";
 import { cn } from "@/lib/utils";
 
 export interface ExtraSectionItem {
@@ -67,7 +67,7 @@ const AccountSheet = ({
   const { profileType } = useSimpleAuth();
   const { profiles, runSwitch, createSeller } = useProfileAccountActions();
   const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
-  const [creatingType, setCreatingType] = useState<ProfileType | null>(null);
+  const [creatingType, setCreatingType] = useState<ProfileChoice | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [sectionsDialogOpen, setSectionsDialogOpen] = useState(false);
 

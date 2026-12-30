@@ -1,6 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import {
-  accountTypeFor,
   activateSessionProfile,
   displayNameFrom,
   ensureCreatorAccount,
@@ -9,12 +8,13 @@ import {
   normalizeEmail,
   parseProfileType,
   PROFILE_COLUMNS,
-  publicProfiles,
   touchProfile,
   type CreatorAccountRow,
   type ProfileRow,
+  publicProfileList,
 } from '../_shared/profiles.ts'
 import { serviceClient } from '../_shared/session.ts'
+import { sellerAccountTypeFor } from '../_shared/sellerMode.ts'
 import { serve } from '../_shared/serve.ts'
 
 serve(async (req) => {
@@ -121,7 +121,8 @@ serve(async (req) => {
     const displayName = profile.display_name || displayNameFrom(userData?.user ?? { email })
 
     let account: CreatorAccountRow | null = null
-    const sellerType = accountTypeFor(profileType)
+    // «Преподаватель» is a seller profile like «Курсы и коучинг»; its account carries the mode.
+    const sellerType = sellerAccountTypeFor(profileType, body.sellerMode)
     if (sellerType) {
       account = await ensureCreatorAccount(supabase, {
         authUserId,
@@ -143,7 +144,7 @@ serve(async (req) => {
     return json({
       success: true,
       ...activated.session,
-      profiles: publicProfiles(profiles),
+      profiles: await publicProfileList(supabase, profiles),
     })
   } catch (error) {
     console.error('create-profile error:', error)
