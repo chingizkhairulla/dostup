@@ -16,7 +16,7 @@ const CreatorAccountTab = ({ creatorName }: CreatorAccountTabProps) => {
   const shownName =
     profiles.find((profile) => profile.id === activeProfileId)?.displayName?.trim() ||
     (typeof window !== "undefined" ? localStorage.getItem("profile_display_name")?.trim() : "") ||
-    creatorName;
+    "";
 
   useEffect(() => {
     let active = true;

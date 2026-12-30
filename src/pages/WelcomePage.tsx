@@ -175,7 +175,7 @@ const WelcomePage = () => {
             key={setupType}
             saving={saving}
             errorMessage={setupError}
-            askName={setupType !== "buyer"}
+            askName={false}
             suggestedNickname={suggestedNickname}
             ownNickname={ownNickname}
             nicknameError={nicknameError}

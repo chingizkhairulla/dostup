@@ -78,3 +78,11 @@ Deno.test('a newcomer finishes signing up', async () => {
   expectEqual([created.status, created.data.success], [200, true], 'profile created')
   expectEqual((db.profiles.at(-1) as Row).auth_user_id, NEWCOMER, 'owner')
 })
+
+Deno.test('a newcomer creates a seller profile without a display name', async () => {
+  const db = tables()
+  const created = await createProfile(db, 'nobody', { token: 'newcomer', profileType: 'creator', displayName: '', nickname: 'new_seller' })
+  expectEqual([created.status, created.data.success, created.data.displayName], [200, true, ''], 'seller created')
+  const saved = db.profiles.at(-1) as Row
+  expectEqual([saved.auth_user_id, saved.type, saved.display_name], [NEWCOMER, 'creator', ''], 'saved seller')
+})

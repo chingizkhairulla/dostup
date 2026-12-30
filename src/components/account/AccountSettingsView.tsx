@@ -76,7 +76,7 @@ export const AccountSettingsView = ({
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { logout, profileType, profiles, switchProfile, setProfileName, applySession, removeProfile } = useSimpleAuth();
+  const { logout, profileType, profiles, switchProfile, setProfileName, applySession, removeProfile, nickname } = useSimpleAuth();
   const isAppInstalled = usePWADetection();
   const [activeSection, setActiveSection] = useState<SettingsSectionKey>(initialSection || "profile");
   const [searchQuery, setSearchQuery] = useState("");
@@ -296,7 +296,7 @@ export const AccountSettingsView = ({
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-5">
-                  <AvatarSettings displayName={nameInput || displayName} />
+                  <AvatarSettings displayName={nameInput || displayName || nickname || ""} />
 
                   {isBuyerProfile ? (
                     <BuyerNameSettings />

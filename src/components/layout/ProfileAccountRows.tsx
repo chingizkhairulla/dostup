@@ -31,14 +31,16 @@ export function profileRoleLabel(
   return t("profileCreator");
 }
 
-export function profileDisplayLabel(profile: AppProfile) {
+export function profileDisplayLabel(profile: AppProfile, nickname?: string | null) {
   const name = profile.displayName?.trim();
   if (name) return name;
+  const nick = nickname?.trim();
+  if (nick) return nick;
   if (profile.type === "buyer") {
     const local = readAuthEmail().split("@")[0]?.trim();
     if (local) return local;
   }
-  return "—";
+  return "-";
 }
 
 type ProfileAccountRowsProps = {
@@ -93,6 +95,7 @@ export function ProfileAccountRows({
   showAccountActions = false,
 }: ProfileAccountRowsProps) {
   const { t } = useLanguage();
+  const { nickname } = useSimpleAuth();
   const [wizardOpen, setWizardOpen] = useState(false);
   const orderedProfiles = profilesInSidebarOrder(profiles);
   const showBottomGroup = Boolean(
@@ -131,7 +134,7 @@ export function ProfileAccountRows({
   const profileRow = (profile: AppProfile) => {
     const active = profile.id === activeProfileId;
     const busy = busyProfileId === profile.id;
-    const displayName = profileDisplayLabel(profile);
+    const displayName = profileDisplayLabel(profile, nickname);
     const role = profileRoleLabel(profile, t);
 
     const button = (

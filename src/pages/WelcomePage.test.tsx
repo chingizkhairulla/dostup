@@ -101,15 +101,15 @@ describe("WelcomePage role selection modal", () => {
     expect(screen.getByRole("dialog", { name: "Выберите свою роль" })).toBeInTheDocument();
   });
 
-  it("opens seller setup on creator choice and only signs out on backdrop click from role step", async () => {
+  it("opens seller setup on creator choice without name field and only signs out on backdrop click from role step", async () => {
     renderWelcome();
 
     fireEvent.click(screen.getByRole("button", { name: /^Курсы и коучинг/i }));
 
     await waitFor(() => {
-      expect(document.getElementById("seller-setup-name")).toBeInTheDocument();
+      expect(document.getElementById("profile-setup-nickname")).toBeInTheDocument();
     });
-    expect(document.getElementById("profile-setup-nickname")).toBeInTheDocument();
+    expect(document.getElementById("seller-setup-name")).toBeNull();
 
     fireEvent.click(screen.getByTestId("welcome-modal-backdrop"));
     expect(logoutMock).not.toHaveBeenCalled();
@@ -191,7 +191,7 @@ describe("WelcomePage role selection modal", () => {
     expect(clearedInput.value).toBe("");
   });
 
-  it("closes only photo crop on Back and Escape while keeping name, nickname, and saved photo", async () => {
+  it("closes only photo crop on Back and Escape while keeping nickname and saved photo", async () => {
     const origCreateObjectURL = URL.createObjectURL;
     const origRevokeObjectURL = URL.revokeObjectURL;
     const origImage = globalThis.Image;
@@ -223,14 +223,12 @@ describe("WelcomePage role selection modal", () => {
       renderWelcome();
       fireEvent.click(screen.getByRole("button", { name: /^Курсы и коучинг/i }));
 
-      const nameInput = (await waitFor(() => {
-        const el = document.getElementById("seller-setup-name");
+      const nickInput = (await waitFor(() => {
+        const el = document.getElementById("profile-setup-nickname");
         expect(el).toBeInTheDocument();
         return el;
       })) as HTMLInputElement;
-      const nickInput = document.getElementById("profile-setup-nickname") as HTMLInputElement;
 
-      fireEvent.change(nameInput, { target: { value: "My Studio" } });
       fireEvent.change(nickInput, { target: { value: "mystudio" } });
 
       const getFileInput = () => document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -252,7 +250,6 @@ describe("WelcomePage role selection modal", () => {
         expect(screen.queryByText("Настройка фото профиля")).toBeNull();
       });
       expect(screen.getByRole("dialog", { name: "Оформите профиль" })).toBeInTheDocument();
-      expect((document.getElementById("seller-setup-name") as HTMLInputElement).value).toBe("My Studio");
       expect((document.getElementById("profile-setup-nickname") as HTMLInputElement).value).toBe("mystudio");
       expect(screen.getByRole("button", { name: "Удалить" })).toBeInTheDocument();
 
@@ -265,7 +262,6 @@ describe("WelcomePage role selection modal", () => {
         expect(screen.queryByText("Настройка фото профиля")).toBeNull();
       });
       expect(screen.getByRole("dialog", { name: "Оформите профиль" })).toBeInTheDocument();
-      expect((document.getElementById("seller-setup-name") as HTMLInputElement).value).toBe("My Studio");
       expect((document.getElementById("profile-setup-nickname") as HTMLInputElement).value).toBe("mystudio");
       expect(screen.getByRole("button", { name: "Удалить" })).toBeInTheDocument();
 
@@ -278,27 +274,24 @@ describe("WelcomePage role selection modal", () => {
     }
   });
 
-  it("keeps seller name empty with IELTS Coach placeholder while autofilling nickname and submits both", async () => {
+  it("autofills nickname on seller setup without asking for a name and submits empty displayName", async () => {
     createProfileMock.mockResolvedValueOnce({ path: "/creator" });
     renderWelcome();
 
     fireEvent.click(screen.getByRole("button", { name: /^Курсы и коучинг/i }));
 
-    const nameInput = (await waitFor(() => {
-      const el = document.getElementById("seller-setup-name");
+    const nickInput = (await waitFor(() => {
+      const el = document.getElementById("profile-setup-nickname");
       expect(el).toBeInTheDocument();
       return el;
     })) as HTMLInputElement;
-    const nickInput = document.getElementById("profile-setup-nickname") as HTMLInputElement;
 
     await waitFor(() => {
       expect(nickInput.value).toBe("alex");
     });
 
-    expect(nameInput.value).toBe("");
-    expect(nameInput.placeholder).toBe("IELTS Coach");
+    expect(document.getElementById("seller-setup-name")).toBeNull();
 
-    fireEvent.change(nameInput, { target: { value: "alex.coach" } });
     const continueBtn = screen.getByRole("button", { name: "Продолжить" });
     await waitFor(() => {
       expect(continueBtn).toBeEnabled();
@@ -308,7 +301,7 @@ describe("WelcomePage role selection modal", () => {
     await waitFor(() => {
       expect(createProfileMock).toHaveBeenCalledWith({
         profileType: "creator",
-        displayName: "alex.coach",
+        displayName: "",
         nickname: "alex",
       });
     });

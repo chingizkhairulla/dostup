@@ -200,10 +200,10 @@ export function normalizeEmail(raw: string | undefined | null): string | null {
 }
 
 export function needsDisplayNamePrompt(
-  displayName: string | null | undefined,
+  _displayName: string | null | undefined,
   _email?: string | null | undefined,
 ): boolean {
-  return !(displayName ?? '').trim()
+  return false
 }
 
 export function isGoogleOAuthUser(user: {
@@ -604,7 +604,7 @@ export async function issueAppSession(
       accountType,
       profileType,
       profileId: args.profile.id,
-      displayName: args.profile.display_name || args.account?.display_name || creatorName,
+      displayName: args.profile.display_name ?? '',
       handle: args.profile.handle ?? null,
     },
   }
@@ -651,7 +651,7 @@ export async function activateSessionProfile(
       accountType,
       profileType,
       profileId: profile.id,
-      displayName: profile.display_name || account?.display_name || creatorName,
+      displayName: profile.display_name ?? '',
       handle: profile.handle ?? null,
     },
   }

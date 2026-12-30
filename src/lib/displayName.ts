@@ -7,10 +7,10 @@ export function looksLikeEmailLocal(displayName: string): boolean {
 }
 
 export function needsDisplayNamePrompt(
-  displayName: string | null | undefined,
+  _displayName: string | null | undefined,
   _email?: string | null | undefined,
 ): boolean {
-  return !(displayName ?? "").trim();
+  return false;
 }
 
 export function isDisplayNameValid(value: string): boolean {
