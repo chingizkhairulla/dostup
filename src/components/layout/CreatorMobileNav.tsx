@@ -5,6 +5,7 @@ import BuyerAccountSheet from "@/components/layout/BuyerAccountSheet";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCreatorMobileNavItems } from "@/lib/mobileNavPreferences";
 import { cn } from "@/lib/utils";
+import { useSellerText } from "@/hooks/useSellerText";
 
 interface Props {
   activeTab?: string;
@@ -19,6 +20,7 @@ interface Props {
  */
 const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
   const { t } = useLanguage();
+  const st = useSellerText();
   const { activeItems } = useCreatorMobileNavItems();
   const [sheetOpen, setSheetOpen] = useState(false);
   const settingsOpen = useAccountSettingsOpen();
@@ -43,7 +45,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
                   key={item.key}
                   type="button"
                   onClick={() => pick(item.key)}
-                  aria-label={t(item.labelKey)}
+                  aria-label={st(item.labelKey)}
                   className="flex items-center justify-center h-full"
                 >
                   <span

@@ -34,6 +34,7 @@ import {
 } from "@/hooks/useAnnouncements";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useSellerText } from "@/hooks/useSellerText";
 
 /** Tabs a personal chat shows under: the products it still has access to, else the product
  * whose storefront it was opened from, else "Inactive". */
@@ -55,6 +56,7 @@ interface Props {
  */
 const CreatorMessagesTab = ({ onMobileChatOpenChange }: Props) => {
   const { t } = useLanguage();
+  const st = useSellerText();
   const { data: products = [], isLoading: productsLoading } = useCreatorProducts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -128,7 +130,7 @@ const CreatorMessagesTab = ({ onMobileChatOpenChange }: Props) => {
         items: channels.map((c) => ({
           id: c.id,
           title: c.title,
-          subtitle: c.text || t("announcementsCreatorEmpty"),
+          subtitle: c.text || st("announcementsCreatorEmpty"),
           timestamp: c.at || undefined,
           icon: Package,
         })),
@@ -304,7 +306,7 @@ const CreatorMessagesTab = ({ onMobileChatOpenChange }: Props) => {
         ) : (
           <AnnouncementFeed
             announcements={announcements}
-            emptyText={t("announcementsCreatorEmpty")}
+            emptyText={st("announcementsCreatorEmpty")}
             renderActions={renderActions}
             highlightedId={editing?.id}
             className="min-h-full rounded-none bg-transparent p-3 sm:p-4"

@@ -19,6 +19,7 @@ import {
   ProfileAccountRows,
   useProfileAccountActions,
 } from "@/components/layout/ProfileAccountRows";
+import { useSellerText } from "@/hooks/useSellerText";
 
 type AppNavigationRailProps = {
   activeSection?: RailSectionKey;
@@ -28,6 +29,7 @@ type AppNavigationRailProps = {
 
 const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps) => {
   const { t } = useLanguage();
+  const st = useSellerText();
   const location = useLocation();
   const navigate = useNavigate();
   const { profileType } = useSimpleAuth();
@@ -90,7 +92,7 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
         <div className="flex flex-col gap-1 px-2">
           {isSellerProfile ? (
             SELLER_NAV_ITEMS.map((item) =>
-              sellerTabLink(item.key, t(item.labelKey), item.icon),
+              sellerTabLink(item.key, st(item.labelKey), item.icon),
             )
           ) : (
             BUYER_NAV_ITEMS.map((item) =>

@@ -13,6 +13,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import MediaViewer from "@/components/media/MediaViewer";
 import { cn } from "@/lib/utils";
+import { useSellerText } from "@/hooks/useSellerText";
 
 export type CreatorPendingPurchase = {
   id: string;
@@ -78,6 +79,7 @@ export default function CreatorPendingPayments({
   extraCount = 0,
 }: CreatorPendingPaymentsProps) {
   const { t, language } = useLanguage();
+  const st = useSellerText();
   const queryClient = useQueryClient();
   const { data: pendingPurchases = [], isLoading } = useCreatorPendingPurchases(creatorName);
   const [receiptView, setReceiptView] = useState<{ url: string; kind: "image" | "pdf"; name: string } | null>(null);
@@ -226,7 +228,7 @@ export default function CreatorPendingPayments({
                     </p>
                   </div>
                   <span className="text-xs text-primary inline-flex items-center gap-0.5 flex-shrink-0">
-                    {t("users")}
+                    {st("users")}
                     <ChevronRight className="w-4 h-4" />
                   </span>
                 </div>
