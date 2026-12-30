@@ -41,17 +41,20 @@ export interface StorefrontProduct {
   trial_mode?: TrialMode | null;
   trial_button_text?: string | null;
   trial_days?: number | null;
+  /** The seller's mode: «Курсы и коучинг» (course_creator) offers a consultation, others a lesson. */
+  seller_account_type?: string | null;
   has_free_trial?: boolean;
   seats_full?: boolean;
   sales_closed?: boolean;
   is_paused?: boolean;
 }
 
+/** A trial with permission in «Курсы и коучинг» is a consultation; for a teacher or a school, a lesson. */
+const isConsultationTrial = (p: StorefrontProduct) => p.seller_account_type === "course_creator";
+
 /** The trial button when the seller kept the default text: shown in the visitor's language. */
-const DEFAULT_TRIAL_KEY: Record<TrialMode, TranslationKey> = {
-  lesson: "trialDefaultLesson",
-  period: "trialDefaultPeriod",
-};
+const defaultTrialKey = (p: StorefrontProduct, mode: TrialMode): TranslationKey =>
+  mode === "period" ? "trialDefaultPeriod" : isConsultationTrial(p) ? "trialDefaultConsultation" : "trialDefaultLesson";
 
 export const productTrialMode = (p: StorefrontProduct): TrialMode | null =>
   p.trial_mode === "lesson" || p.trial_mode === "period" ? p.trial_mode : p.has_free_trial && p.trial_days ? "period" : null;
@@ -89,7 +92,7 @@ export function storefrontButton(
   t: (key: TranslationKey) => string,
 ): Kind {
   const mode = state?.trialMode ?? productTrialMode(product);
-  const trialText = mode ? product.trial_button_text?.trim() || t(DEFAULT_TRIAL_KEY[mode]) : "";
+  const trialText = mode ? product.trial_button_text?.trim() || t(defaultTrialKey(product, mode)) : "";
   if (product.sales_closed || product.is_paused || state?.salesClosed) return { type: "no_seats" };
   if (guest || !state) {
     if (!guest) return { type: "loading" };
@@ -246,6 +249,7 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className, 
           mode={mode}
           days={product.trial_days ?? 0}
           buttonText={product.trial_button_text}
+          consultation={isConsultationTrial(product)}
           onDone={() => {
             refresh();
             navigate("/dashboard");
@@ -271,6 +275,7 @@ const TrialStartDialog = ({
   mode,
   days,
   buttonText,
+  consultation: consultationSeller = false,
   onDone,
 }: {
   open: boolean;
@@ -279,6 +284,7 @@ const TrialStartDialog = ({
   mode: TrialMode;
   days: number;
   buttonText?: string | null;
+  consultation?: boolean;
   onDone: () => void;
 }) => {
   const { t, language } = useLanguage();
@@ -287,8 +293,8 @@ const TrialStartDialog = ({
   const { name: savedName, remember } = useBuyerName(open);
   const [name, setName] = useState<BuyerName>({ firstName: "", lastName: "" });
   const [busy, setBusy] = useState(false);
-  // The seller's own button text tells a consultation from a lesson.
-  const consultation = /консультац|кеңес/i.test(buttonText ?? "");
+  // «Курсы и коучинг» holds consultations; elsewhere the seller's own button text tells them apart.
+  const consultation = consultationSeller || /консультац|кеңес|consultation/i.test(buttonText ?? "");
   const info =
     mode === "lesson"
       ? t(consultation ? "trialClosesAfterConsultation" : "trialClosesAfterLesson")

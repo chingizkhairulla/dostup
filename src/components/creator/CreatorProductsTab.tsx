@@ -72,6 +72,8 @@ import { productPricePeriod } from "@/lib/productPricePeriod";
 import { marketplaceText } from "@/lib/marketplaceText";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useSellerText } from "@/hooks/useSellerText";
+import { useSellerMode } from "@/hooks/useSellerMode";
+import type { SellerMode } from "@/lib/sellerModeClient";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
@@ -182,8 +184,8 @@ interface FormData {
 export type ProductDraftFormData = FormData;
 
 /** The form's trial block from a saved product (an old trial in days reads as "Период времени"). */
-function trialFromProduct(product: Product): TrialValue {
-  const base = emptyTrial();
+function trialFromProduct(product: Product, sellerMode: SellerMode): TrialValue {
+  const base = emptyTrial(sellerMode);
   const mode: TrialMode = product.trial_mode === "lesson" ? "lesson" : "period";
   const enabled = Boolean(product.trial_mode || product.has_free_trial);
   return {
@@ -310,6 +312,7 @@ const ProductForm = ({
   const { language } = useLanguage();
   // «ученики» in a «Преподаватель» profile, «покупатели» in «Курсы и коучинг».
   const st = useSellerText();
+  const sellerMode = useSellerMode();
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [removeImageOpen, setRemoveImageOpen] = useState(false);
@@ -2250,6 +2253,7 @@ const ProductForm = ({
               </Button>
 
               <TrialSettings
+                sellerMode={sellerMode}
                 value={formData.trial}
                 onChange={(trial) => setFormData((prev) => ({ ...prev, trial }))}
               />
@@ -2316,6 +2320,7 @@ interface CreatorProductsTabProps {
 const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProps) => {
   const { t, language } = useLanguage();
   const st = useSellerText();
+  const sellerMode = useSellerMode();
   const isMobile = useIsMobile();
   const { data: products = [], isLoading } = useCreatorProducts(creatorName);
   const { data: taxonomyRaw = [] } = useCatalogTaxonomy();
@@ -2362,7 +2367,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     eventStartsAt: "",
     capacity: "",
     maxBuyers: "",
-    trial: emptyTrial(),
+    trial: emptyTrial(sellerMode),
     billingPeriod: "",
     title: "",
     headline: "",
@@ -2410,6 +2415,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
             creatorName,
           handle: sellerHandle,
           avatarUrl: activeProfile?.avatarUrl ?? null,
+          accountType: sellerMode === "courses" ? "course_creator" : sellerMode === "tutor" ? "tutor" : "online_school",
         },
         editingProduct,
         {
@@ -2418,7 +2424,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
           description: t("previewPlaceholderDescription"),
         },
       ),
-    [debouncedForm, taxonomyCategories, creatorName, sellerHandle, activeProfile?.avatarUrl, activeProfile?.displayName, editingProduct, t],
+    [debouncedForm, taxonomyCategories, creatorName, sellerHandle, activeProfile?.avatarUrl, activeProfile?.displayName, editingProduct, t, sellerMode],
   );
 
   const resetForm = () => {
@@ -2431,7 +2437,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       eventStartsAt: "",
       capacity: "",
       maxBuyers: "",
-      trial: emptyTrial(),
+      trial: emptyTrial(sellerMode),
       billingPeriod: "",
       title: "",
       headline: "",
@@ -2805,7 +2811,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       eventStartsAt: eventLocal,
       capacity: product.capacity != null ? String(product.capacity) : "",
       maxBuyers: product.max_buyers != null ? String(product.max_buyers) : "inf",
-      trial: trialFromProduct(product),
+      trial: trialFromProduct(product, sellerMode),
       billingPeriod: (product.billing_period as BillingPeriod) || "",
       title: product.title,
       headline: product.description ? product.headline || "" : "",

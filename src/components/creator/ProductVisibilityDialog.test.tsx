@@ -12,7 +12,7 @@ afterEach(() => localStorage.clear());
 const open = () =>
   render(
     <LanguageProvider>
-      <ProductVisibilityDialog product={{ id: "p1", is_active: true, is_published: false }} onOpenChange={vi.fn()} />
+      <ProductVisibilityDialog product={{ id: "p1", title: "Английский", is_active: true, is_published: false }} onOpenChange={vi.fn()} />
     </LanguageProvider>,
   );
 

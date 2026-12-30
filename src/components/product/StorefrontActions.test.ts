@@ -34,3 +34,23 @@ describe("storefront actions in the purchases table", () => {
     expect(storefrontButton(product, { ...state, application }, false, translate)).toEqual({ type: "no_seats" });
   });
 });
+
+// Ticket: in «Курсы и коучинг» the trial with permission is a consultation, in «Преподаватель» a lesson.
+describe("the default trial button text by the seller's mode", () => {
+  const lesson = { id: "p", trial_mode: "lesson" as const };
+  it("offers a consultation for «Курсы и коучинг»", () => {
+    expect(storefrontButton({ ...lesson, seller_account_type: "course_creator" }, undefined, true, translate)).toEqual({
+      type: "trial",
+      text: "trialDefaultConsultation",
+    });
+  });
+  it("offers a lesson for «Преподаватель» and for a seller of unknown mode", () => {
+    expect(storefrontButton({ ...lesson, seller_account_type: "tutor" }, undefined, true, translate)).toEqual({ type: "trial", text: "trialDefaultLesson" });
+    expect(storefrontButton(lesson, undefined, true, translate)).toEqual({ type: "trial", text: "trialDefaultLesson" });
+  });
+  it("keeps the seller's own text", () => {
+    expect(
+      storefrontButton({ ...lesson, seller_account_type: "course_creator", trial_button_text: "Попробовать" }, undefined, true, translate),
+    ).toEqual({ type: "trial", text: "Попробовать" });
+  });
+});
