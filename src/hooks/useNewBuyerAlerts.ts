@@ -32,5 +32,5 @@ export function useNewBuyerAlerts(pending: Pending[] | undefined, ready: boolean
         duration: 8000,
       });
     }
-  }, [pending, ready, t]);
+  }, [pending, ready, t, st]);
 }

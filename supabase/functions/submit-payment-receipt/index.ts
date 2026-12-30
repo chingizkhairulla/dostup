@@ -2,7 +2,7 @@ import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { latestSubmissionForPurchase, recordVerificationEvent } from '../_shared/purchase.ts'
 import { buyerProductState, paymentDecision, TRIAL_PRODUCT_COLUMNS } from '../_shared/trial.ts'
-import { newBuyerText, pushToSeller } from '../_shared/sellerPush.ts'
+import { newBuyerText, pushToSeller, isTutorAccount } from '../_shared/sellerPush.ts'
 import { serve } from '../_shared/serve.ts'
 
 const MAX_BYTES = 20 * 1024 * 1024
@@ -184,7 +184,11 @@ serve(async (req) => {
       if (reminderError) console.error('seller reminder was not scheduled', reminderError)
 
       const sellerAccountId = (product as { creator_account_id?: string | null }).creator_account_id
-      if (needsReview && sellerAccountId) await pushToSeller(sellerAccountId, newBuyerText(), purchase.id)
+      if (needsReview && sellerAccountId) {
+        const tutor = await isTutorAccount(supabase, sellerAccountId)
+        const productTitle = (product as { title?: string | null }).title
+        await pushToSeller(sellerAccountId, newBuyerText({ tutor, product: productTitle }), purchase.id)
+      }
     }
 
     const submission = await latestSubmissionForPurchase(supabase, purchase.id)

@@ -161,7 +161,7 @@ const CreatorMessagesTab = ({ onMobileChatOpenChange }: Props) => {
         emptyText: t("messagesNoDirect"),
       },
     ],
-    [channels, t, contacts, productTitles, directFilters],
+    [channels, t, st, contacts, productTitles, directFilters],
   );
 
   useEffect(() => {

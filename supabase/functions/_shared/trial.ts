@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getServiceKey } from './keys.ts'
+import type { LocalizedPush } from './pushText.ts'
 import { activeBuyerIds, seatsFull } from './productBuyers.ts'
 import { subscriptionGrantsAccess, trialOpen } from './subscription.ts'
 
@@ -185,7 +186,15 @@ export function trialDecision(s: BuyerProductState): { ok: true } | { ok: false;
 export async function notify(
   supabase: SupabaseClient,
   to: { buyerProfileId?: string; creatorAccountId?: string },
-  input: { productId?: string | null; kind: string; title: string; body?: string; params?: Record<string, string | number> },
+  input: {
+    productId?: string | null
+    kind: string
+    title: string
+    body?: string
+    params?: Record<string, string | number>
+    /** The push in every language; without it the push is the Russian title and body. */
+    localized?: LocalizedPush
+  },
 ) {
   const { error } = await supabase.from('app_notifications').insert({
     buyer_profile_id: to.buyerProfileId ?? null,
@@ -213,6 +222,7 @@ export async function notify(
           : { creatorAccountId: to.creatorAccountId, targetRole: 'creator' }),
         title: input.title,
         body: input.body ?? '',
+        ...(input.localized ? { localized: input.localized } : {}),
         data: { type: input.kind, productId: input.productId ?? '' },
       }),
     })
