@@ -5,7 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { FunctionInvokeError, fetchBuyerReceiptBlob, invokeApi, invokeForm } from "@/lib/sessionApi";
 import { toast } from "sonner";
 import { RECEIPT_MAX_BYTES, shrinkReceiptImage } from "@/lib/receiptImage";
-import { supportedReceiptClipboardMime } from "@/lib/receiptClipboard";
+import { receiptFileFromClipboard, supportedReceiptClipboardMime, withReceiptType } from "@/lib/receiptClipboard";
 
 export type ReceiptSubmission = {
   id: string
@@ -19,6 +19,7 @@ export type ReceiptSubmission = {
 }
 
 const ACCEPT = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "application/pdf"])
+const PICKER_ACCEPT = "image/*,application/pdf,.pdf"
 
 const clipboardImageFromHtml = async (html: string): Promise<File | null> => {
   const source = new DOMParser().parseFromString(html, "text/html").querySelector("img")?.getAttribute("src");
@@ -47,13 +48,14 @@ type Props = {
 
 const ReceiptUploadCard = ({ purchaseId, sessionToken, submission, onSubmitted }: Props) => {
   const { t } = useLanguage();
-  const pasteTarget = useRef<HTMLTextAreaElement>(null);
+  const pasteTarget = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [pasteError, setPasteError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
 
   const upload = useCallback(async (picked: File) => {
-    const file = await shrinkReceiptImage(picked);
+    const file = await shrinkReceiptImage(await withReceiptType(picked));
     if (!ACCEPT.has(file.type)) {
       toast.error(t("receiptUnsupportedType"));
       return;
@@ -92,56 +94,42 @@ const ReceiptUploadCard = ({ purchaseId, sessionToken, submission, onSubmitted }
   const takeClipboardFile = useCallback(async () => {
     setPasteError(false);
     pasteTarget.current?.focus();
-    pasteTarget.current?.select();
-    if (navigator.clipboard?.read) {
-      try {
-        const items = await navigator.clipboard.read();
-        for (const item of items) {
-          const mime = supportedReceiptClipboardMime(item.types);
-          if (mime) {
-            const blob = await item.getType(mime);
-            await upload(new File([blob], mime === "application/pdf" ? "receipt.pdf" : "receipt-image", { type: mime }));
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const mime = supportedReceiptClipboardMime(item.types);
+        if (mime) {
+          const blob = await item.getType(mime);
+          await upload(new File([blob], mime === "application/pdf" ? "receipt.pdf" : "receipt-image", { type: mime }));
+          return;
+        }
+        if (item.types.includes("text/html")) {
+          const file = await clipboardImageFromHtml(await (await item.getType("text/html")).text());
+          if (file) {
+            await upload(file);
             return;
           }
-          if (item.types.includes("text/html")) {
-            const file = await clipboardImageFromHtml(await (await item.getType("text/html")).text());
-            if (file) {
-              await upload(file);
-              return;
-            }
-          }
         }
-        setPasteError(true);
-      } catch (error) {
-        console.debug("Clipboard read requires paste fallback", error);
-        setPasteError(false);
-        return;
       }
+    } catch (error) {
+      console.debug("Clipboard read failed", error);
     }
-    setPasteError(Boolean(navigator.clipboard?.read));
+    setPasteError(true);
   }, [upload]);
 
   useEffect(() => {
     const onPaste = async (event: ClipboardEvent) => {
-      const clipboard = event.clipboardData;
-      const items = [...(clipboard?.items ?? [])];
-      const file = [...(clipboard?.files ?? [])].find((entry) => ACCEPT.has(entry.type) || entry.type.startsWith("image/"))
-        ?? items.find((entry) => ACCEPT.has(entry.type) || entry.type.startsWith("image/"))?.getAsFile();
-      if (!file) {
-        const html = clipboard?.getData("text/html") ?? "";
-        if (html.includes("data:image/")) event.preventDefault();
-        const pastedImage = await clipboardImageFromHtml(html);
-        if (pastedImage) {
-          setPasteError(false);
-          void upload(pastedImage);
-          return;
-        }
-        if (event.target === pasteTarget.current) setPasteError(true);
-        return;
+      const inPasteTarget = event.target instanceof Node && Boolean(pasteTarget.current?.contains(event.target));
+      const file = receiptFileFromClipboard(event.clipboardData);
+      const html = event.clipboardData?.getData("text/html") ?? "";
+      if (file || inPasteTarget || html.includes("data:image/")) event.preventDefault();
+      const receipt = file ?? await clipboardImageFromHtml(html);
+      if (receipt) {
+        setPasteError(false);
+        void upload(receipt);
+      } else if (inPasteTarget) {
+        setPasteError(true);
       }
-      event.preventDefault();
-      setPasteError(false);
-      void upload(file);
     };
     window.addEventListener("paste", onPaste, true);
     return () => window.removeEventListener("paste", onPaste, true);
@@ -181,11 +169,18 @@ const ReceiptUploadCard = ({ purchaseId, sessionToken, submission, onSubmitted }
     <div className="space-y-3 text-left">
       <p className="text-left text-sm font-medium text-foreground">{t("receiptPasteLabel")}</p>
       {!showCard && (
-        <textarea
+        <div
           ref={pasteTarget}
+          role="textbox"
+          tabIndex={0}
+          contentEditable
+          suppressContentEditableWarning
+          inputMode="none"
+          onBeforeInput={(event) => event.preventDefault()}
+          onDrop={(event) => event.preventDefault()}
           aria-label={t("receiptPasteFallback")}
-          placeholder={t("receiptPasteFallback")}
-          className="h-14 w-full resize-none rounded-xl border border-dashed border-border bg-muted/20 px-3 py-3 text-center text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          data-placeholder={t("receiptPasteFallback")}
+          className="flex h-14 w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-border bg-muted/20 px-3 text-center text-sm text-foreground before:text-muted-foreground empty:before:content-[attr(data-placeholder)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       )}
       {showCard ? (
@@ -209,7 +204,22 @@ const ReceiptUploadCard = ({ purchaseId, sessionToken, submission, onSubmitted }
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {t("receiptPaste")}
           </Button>
-          {pasteError && <p className="text-sm text-muted-foreground">{t("receiptNotCopied")}</p>}
+          {pasteError && <p role="alert" className="text-center text-sm text-muted-foreground">{t("receiptNotCopied")}</p>}
+          <input
+            ref={fileInput}
+            type="file"
+            accept={PICKER_ACCEPT}
+            aria-label={t("receiptChooseFile")}
+            className="hidden"
+            onChange={(event) => {
+              const picked = event.target.files?.[0];
+              event.target.value = "";
+              if (picked) void upload(picked);
+            }}
+          />
+          <Button type="button" variant="outline" className="h-12 w-full rounded-2xl" disabled={busy} onClick={() => fileInput.current?.click()}>
+            {t("receiptChooseFile")}
+          </Button>
         </div>
       )}
     </div>

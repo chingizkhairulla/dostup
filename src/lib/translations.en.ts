@@ -534,7 +534,7 @@ export const englishTranslations = {
   receiptWaitBody: "The seller will check your payment and open access. You'll get an “Access opened!” notification.",
   receiptPasteLabel: "Copy your receipt after paying",
   receiptPaste: "Paste",
-  receiptNotCopied: "You have not copied a receipt",
+  receiptNotCopied: "Could not paste the receipt. Save it to your files or take a screenshot, then choose it with the button below",
   receiptPasteFallback: "Paste the copied receipt here",
   receiptAttached: "Payment receipt",
   receiptDownloadError: "Could not open the receipt",
