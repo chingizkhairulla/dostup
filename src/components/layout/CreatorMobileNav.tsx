@@ -30,7 +30,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
 
   return (
     <>
-      <nav className="fixed bottom-0 left-0 right-0 z-40 transform-gpu bg-background/80 backdrop-blur-lg border-t border-border safe-area-inset">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 isolate transform-gpu bg-background/80 backdrop-blur-lg border-t border-border safe-area-inset">
         <div className="max-w-2xl mx-auto">
           <div
             className="w-full h-16 bg-transparent rounded-none grid gap-0"
@@ -48,7 +48,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
                 >
                   <span
                     className={cn(
-                      "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition duration-200 motion-safe:active:scale-90",
+                      "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-[color,background-color,transform] duration-200 motion-safe:active:scale-90",
                       !settingsOpen && activeTab === item.key
                         ? "bg-primary/15 text-primary"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -67,7 +67,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
             >
               <span
                 className={cn(
-                  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition duration-200 motion-safe:active:scale-90",
+                  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-[color,background-color,transform] duration-200 motion-safe:active:scale-90",
                   !settingsOpen && activeTab === "users"
                     ? "bg-primary/15 text-primary ring-2 ring-primary/40"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",

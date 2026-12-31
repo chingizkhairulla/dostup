@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { format, isSameYear, isToday, isYesterday } from "date-fns";
 import { enUS, kk, ru } from "date-fns/locale";
@@ -73,6 +74,7 @@ interface Props {
   /** "embedded" drops the card chrome and title bar so the chat fills a messenger pane. */
   variant?: "card" | "embedded";
   canAttach?: boolean;
+  emptyIcon?: LucideIcon | null;
   uploadFile?: (file: File, kind: ChatAttachmentKind, signal: AbortSignal) => Promise<ChatAttachment>;
   /** Resolves once the message is stored; throws to keep the draft. */
   send: (text: string, attachments: ChatAttachment[]) => Promise<void>;
@@ -107,6 +109,7 @@ const ChatThread = ({
   title,
   variant = "card",
   canAttach = false,
+  emptyIcon = MessageCircle,
   uploadFile,
   send,
   onEdit,
@@ -322,7 +325,7 @@ const ChatThread = ({
           {loading ? (
             <div className="flex justify-center pt-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
           ) : messages.length === 0 ? (
-            <EmptyState icon={MessageCircle} title={t("chatEmpty")} />
+            <EmptyState icon={emptyIcon} title={t("chatEmpty")} />
           ) : (
             days.map((day) => (
               // Like the channels: each day is a block, and its date sticks on top while it is on screen.

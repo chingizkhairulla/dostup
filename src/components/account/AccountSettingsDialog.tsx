@@ -97,7 +97,12 @@ export const AccountSettingsDialog = ({
     >
       {/* Blurred Backdrop — same frosted glass as registration and mode selection */}
       <div
-        className={cn("login-modal-backdrop absolute inset-0", instant && "[animation:none]")}
+        className={cn(
+          "login-modal-backdrop absolute inset-0",
+          hasMobileNav && "hidden sm:block",
+          instant && "login-modal-backdrop-instant",
+        )}
+        style={instant ? { animation: "none" } : undefined}
         onClick={() => onOpenChange(false)}
         aria-hidden="true"
       />
