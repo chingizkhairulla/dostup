@@ -34,8 +34,25 @@ Deno.serve(async (req) => {
       .lte('seller_notified_at', new Date(Date.now() - REMINDER_DELAYS[0]).toISOString())
     if (error) return json({ error: error.message }, 500)
 
+    const candidates = (data ?? []) as unknown as Purchase[]
+    const buyerProfileIds = [...new Set(
+      candidates.map((purchase) => purchase.buyer_profile_id).filter((id): id is string => Boolean(id)),
+    )]
+    const existingProfiles = new Set<string>()
+    if (buyerProfileIds.length) {
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id')
+        .in('id', buyerProfileIds)
+      for (const profile of (profiles ?? []) as { id: string }[]) {
+        existingProfiles.add(profile.id)
+      }
+    }
+
     const bySeller = new Map<string, Purchase[]>()
-    for (const purchase of (data ?? []) as unknown as Purchase[]) {
+    for (const purchase of candidates) {
+      if (!purchase.buyer_profile_id && !purchase.simple_user_id) continue
+      if (purchase.buyer_profile_id && !existingProfiles.has(purchase.buyer_profile_id)) continue
       const seller = purchase.product?.creator_account_id
       const due = remindersDue(purchase.seller_notified_at)
       if (!seller || due <= purchase.seller_reminders_sent) continue

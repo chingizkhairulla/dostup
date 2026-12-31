@@ -28,7 +28,7 @@ vi.mock("@/hooks/useProducts", () => ({
   useDeleteProduct: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
-const lessons = TAXONOMY_DEFINITIONS.find((d) => d.slug === "online-lessons")!;
+const lessons = TAXONOMY_DEFINITIONS.find((d) => d.slug === "lessons" || d.slug === "online-lessons")!;
 const CATEGORY_ID = "cat-lessons";
 const SUBCATEGORY_ID = "sub-individual";
 
@@ -181,9 +181,23 @@ async function pickCover(name = "cover.png") {
 }
 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(document.getElementById("title") as HTMLElement, "SAT Preparation");
-  // The category is filled in by the form itself shortly after a title appears.
-  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  await user.type(
+    document.getElementById("title") as HTMLElement,
+    "SAT Preparation"
+  );
+
+  await user.click(
+    screen.getByRole("button", { name: /^Классификация/ })
+  );
+
+  await user.click(
+    screen.getByRole("button", { name: /Онлайн/ })
+  );
+
+  await user.click(
+    screen.getByRole("button", { name: /Определить через ИИ/ })
+  );
+  
   await user.click(screen.getByRole("button", { name: /^Доступ/ }));
   await user.click(screen.getByRole("button", { name: "Без ограничений" }));
   await user.click(screen.getByRole("button", { name: "Ссылка" }));
@@ -663,16 +677,26 @@ describe("active outlines in the editor", () => {
     }
   });
 
-  it("use the brand orange, not a separate hex, when hovering the category", async () => {
+  it("shows the category only after selecting a product format", async () => {
     renderTab();
     await openEditor(user);
-    await typeTitle("SAT Preparation");
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-    await user.click(screen.getByRole("button", { name: /^Классификация/ }));
 
-    const category = document.getElementById("field-category")!;
-    expect(tokens(category)).toContain("hover:border-primary");
-    expect(category.className).not.toMatch(/#FF6B00/i);
+    await user.click(
+      screen.getByRole("button", { name: /^Классификация/ })
+    );
+
+    expect(document.getElementById("field-category"))
+      .not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Онлайн/ })
+    );
+
+    expect(document.getElementById("field-category"))
+      .toBeInTheDocument();
+
+    expect(document.getElementById("field-subcategory"))
+      .not.toBeInTheDocument();
   });
 });
 

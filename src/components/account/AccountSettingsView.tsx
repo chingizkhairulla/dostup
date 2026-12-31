@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   User,
   Globe,
@@ -31,6 +32,8 @@ import TimezoneSelector from "@/components/account/TimezoneSelector";
 import NotificationPreferences from "@/components/NotificationPreferences";
 import BioSettingsCard from "@/components/account/BioSettingsCard";
 import BuyerNameSettings from "@/components/account/BuyerNameSettings";
+import DeleteProfileDialog from "@/components/account/DeleteProfileDialog";
+import { localizeServerMessage } from "@/lib/serverMessages";
 import { invokeApi } from "@/lib/sessionApi";
 import { profileHomePath, type AppProfile, type SessionPayload } from "@/lib/creatorAuth";
 import { format, parseISO } from "date-fns";
@@ -72,7 +75,8 @@ export const AccountSettingsView = ({
 }: AccountSettingsViewProps) => {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
-  const { logout, profileType, profiles, switchProfile, setProfileName, applySession, removeProfile } = useSimpleAuth();
+  const queryClient = useQueryClient();
+  const { logout, profileType, profiles, switchProfile, setProfileName, applySession, removeProfile, nickname } = useSimpleAuth();
   const isAppInstalled = usePWADetection();
   const [activeSection, setActiveSection] = useState<SettingsSectionKey>(initialSection || "profile");
   const [searchQuery, setSearchQuery] = useState("");
@@ -102,10 +106,11 @@ export const AccountSettingsView = ({
   const isSeller = profileType === "creator" || profileType === "school" || role === "creator" || role === "school";
   // A buyer has a first and last name; a seller has a title ("Название") that buyers see instead.
   const isBuyerProfile = !isSeller && role !== "teacher";
-  // Only a seller profile can be deleted: the buyer profile stays with the account for good.
-  const canManageProfileDeletion = isSeller && role !== "teacher" && profiles.length > 0;
-  const canDeleteProfile = canManageProfileDeletion && profiles.length > 1;
-  const lastProfileText = { en: "You need at least one profile on this account.", kk: "Бұл аккаунттың жалғыз профилі — оны жоюға болмайды.", ru: "Это единственный профиль аккаунта — его нельзя удалить." }[language];
+  const canManageProfileDeletion = role !== "teacher" && (isSeller ? profiles.length > 0 : Boolean(activeProfileId));
+  const canDeleteProfile = isSeller
+    ? canManageProfileDeletion && profiles.length > 1
+    : canManageProfileDeletion;
+  const lastProfileText = { en: "You need at least one profile on this account.", kk: "Бұл аккаунттың жалғыз профилі - оны жоюға болмайды.", ru: "Это единственный профиль аккаунта - его нельзя удалить." }[language];
   const deleteWarningText = isSeller
     ? t("deleteProfileWarning")
     : { en: "Deleting this buyer profile removes access to its purchases, subscriptions, and reviews.", kk: "Сатып алушы профилі онда сатып алынған өнімдерге қолжетімділікпен, жазылымдармен және пікірлермен бірге жойылады.", ru: "Профиль покупателя будет удалён вместе с доступом к купленным в нём продуктам, подписками и отзывами." }[language];
@@ -194,17 +199,16 @@ export const AccountSettingsView = ({
     }
   };
 
-  const handleDeleteProfile = async () => {
+  const handleDeleteProfile = async (): Promise<boolean> => {
     const failText = { en: "Could not delete the profile", kk: "Профильді жою мүмкін болмады", ru: "Не удалось удалить профиль" }[language];
     setDeletingProfile(true);
     try {
       const token = localStorage.getItem("creator_token") || "";
-      // Always the profile these settings belong to (the active one), never "first of this type".
       const currentProfileId = localStorage.getItem("profile_id") || "";
 
       if (!token || !currentProfileId || !canDeleteProfile) {
         toast.error(failText);
-        return;
+        return false;
       }
 
       const res = await invokeApi<{
@@ -220,21 +224,40 @@ export const AccountSettingsView = ({
 
       if (!res.ok) {
         toast.error(failText);
-        return;
+        return false;
       }
 
-      removeProfile(res.deletedProfileId || currentProfileId, res.session ?? null, res.profiles);
+      const deletedId = res.deletedProfileId || currentProfileId;
+      try {
+        localStorage.removeItem(`profile_bio_${deletedId}`);
+        localStorage.removeItem(`profile_buyer_name_${deletedId}`);
+      } catch {
+      }
+      queryClient.clear();
 
-      toast.success({ en: "Profile deleted", kk: "Профиль жойылды", ru: "Профиль удалён" }[language]);
-      setShowDeleteProfileConfirm(false);
-      onClose?.();
-      navigate(res.session ? profileHomePath(res.session.profileType, res.session.accountType) : "/");
+      if (res.session) {
+        removeProfile(deletedId, res.session, res.profiles);
+        toast.success({ en: "Profile deleted", kk: "Профиль жойылды", ru: "Профиль удалён" }[language]);
+        setShowDeleteProfileConfirm(false);
+        onClose?.();
+        navigate(profileHomePath(res.session.profileType, res.session.accountType));
+      } else {
+        setShowDeleteProfileConfirm(false);
+        onClose?.();
+        await logout();
+        toast.success({ en: "Profile deleted", kk: "Профиль жойылды", ru: "Профиль удалён" }[language]);
+        navigate("/", { replace: true });
+      }
+      return true;
     } catch (err) {
       console.error("Delete profile error:", err);
       const message = err instanceof Error && err.message === "last_profile"
         ? lastProfileText
-        : failText;
+        : err instanceof Error
+          ? localizeServerMessage(err.message, t)
+          : failText;
       toast.error(message);
+      return false;
     } finally {
       setDeletingProfile(false);
     }
@@ -281,7 +304,7 @@ export const AccountSettingsView = ({
               {/* Profile Information & Avatar */}
               <Card>
                 <CardContent className="space-y-5 pt-6">
-                  <AvatarSettings displayName={nameInput || displayName} />
+                  <AvatarSettings displayName={nameInput || displayName || nickname || ""} />
 
                   <NicknameSettings />
 
@@ -586,82 +609,53 @@ export const AccountSettingsView = ({
         </main>
       </div>
 
-      {/* Logout Confirmation Modal Portal (High z-index) */}
       {showLogoutConfirm &&
         typeof document !== "undefined" &&
         createPortal(
           <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 motion-safe:animate-fade-in">
             <div
-              className="login-modal-backdrop absolute inset-0"
+              className="absolute inset-0 bg-black/50"
               onClick={() => setShowLogoutConfirm(false)}
               aria-hidden="true"
             />
-            <div className="relative z-10 w-full max-w-sm bg-background border border-border rounded-2xl p-6 shadow-2xl space-y-4">
-              <div>
-                <h3 className="text-lg font-semibold text-foreground">
-                  {t("confirmLogout")}
-                </h3>
-              </div>
-              <div>
-                <Button
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("confirmLogout")}
+              className="relative z-10 w-full max-w-[340px] space-y-5 rounded-2xl border border-[#E3E5E8] bg-white p-6 shadow-xl"
+            >
+              <h3 className="text-center text-lg font-semibold tracking-tight text-[#1F2328]">
+                {t("confirmLogout")}
+              </h3>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
                   type="button"
-                  variant="destructive"
+                  onClick={() => setShowLogoutConfirm(false)}
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E3E5E8] bg-white px-4 text-sm font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#1F2328] focus-ring"
+                >
+                  {t("no")}
+                </button>
+                <button
+                  type="button"
                   onClick={handleLogout}
-                  className="w-full rounded-xl"
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-destructive px-4 text-sm font-medium text-white transition-colors hover:bg-destructive/90 focus-ring"
                 >
                   {t("yes")}
-                </Button>
+                </button>
               </div>
             </div>
           </div>,
           document.body,
         )}
 
-      {/* Delete Seller Profile Confirmation Modal Portal (High z-index) */}
-      {showDeleteProfileConfirm &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 motion-safe:animate-fade-in">
-            <div
-              className="login-modal-backdrop absolute inset-0"
-              onClick={() => !deletingProfile && setShowDeleteProfileConfirm(false)}
-              aria-hidden="true"
-            />
-            <div className="relative z-10 w-full max-w-md bg-background border border-border rounded-2xl p-6 shadow-2xl space-y-4">
-              <div className="space-y-2">
-                <h3 className="text-lg font-semibold text-destructive flex items-center gap-2">
-                  <Trash2 className="w-5 h-5" />
-                  {t("deleteProfileConfirmTitle")}
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  {isSeller ? t("deleteProfileConfirmDesc") : deleteWarningText}
-                </p>
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowDeleteProfileConfirm(false)}
-                  disabled={deletingProfile}
-                  className="rounded-xl"
-                >
-                  {t("cancel")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={handleDeleteProfile}
-                  disabled={deletingProfile}
-                  className="rounded-xl"
-                >
-                  {deletingProfile ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  {t("delete")}
-                </Button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      <DeleteProfileDialog
+        open={showDeleteProfileConfirm}
+        profileId={activeProfileId}
+        profileType={isBuyerProfile ? "buyer" : "seller"}
+        deleting={deletingProfile}
+        onClose={() => setShowDeleteProfileConfirm(false)}
+        onConfirmDelete={handleDeleteProfile}
+      />
     </div>
   );
 };

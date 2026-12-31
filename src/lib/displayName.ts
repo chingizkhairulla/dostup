@@ -7,14 +7,10 @@ export function looksLikeEmailLocal(displayName: string): boolean {
 }
 
 export function needsDisplayNamePrompt(
-  displayName: string | null | undefined,
-  email: string | null | undefined,
+  _displayName: string | null | undefined,
+  _email?: string | null | undefined,
 ): boolean {
-  const name = (displayName ?? "").trim();
-  if (!name) return true;
-  const local = (email ?? "").split("@")[0]?.trim().toLowerCase();
-  if (local && name.toLowerCase() === local) return true;
-  return looksLikeEmailLocal(name);
+  return false;
 }
 
 export function isDisplayNameValid(value: string): boolean {

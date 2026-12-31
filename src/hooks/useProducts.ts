@@ -46,12 +46,15 @@ export interface Product {
   preview_placeholders?: Array<"title" | "headline" | "description">;
   seller_type?: string | null;
   category_id?: string;
-  subcategory_id?: string;
+  subcategory_id?: string | null;
+  subcategory_slug?: string | null;
   lesson_format?: string | null;
+  product_format?: "online" | "offline";
   event_starts_at?: string | null;
   capacity?: number | null;
   billing_period?: string | null;
   category_slug?: string | null;
+  topic?: string | null;
   payment_type?: string | null;
   recurring_interval?: string | null;
   has_free_trial?: boolean;
@@ -195,8 +198,9 @@ interface CreateProductInput {
   kaspi_phone?: string | null;
   access_duration_days?: number | null;
   category_id: string;
-  subcategory_id: string;
+  subcategory_id?: string | null;
   lesson_format?: string | null;
+  product_format?: "online" | "offline";
   event_starts_at?: string | null;
   capacity?: number | null;
   billing_period?: string | null;

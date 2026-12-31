@@ -18,7 +18,10 @@ export interface AppNotification {
   created_at: string;
 }
 
-type Texts = { title: TranslationKey; body?: TranslationKey | "product" };
+type Texts = {
+  title: TranslationKey;
+  body?: TranslationKey | "product" | ((params: Record<string, string | number>) => TranslationKey | "");
+};
 
 /** How each kind of notification reads; unknown kinds fall back to the stored Russian text. */
 const TEXTS: Record<string, Texts> = {
@@ -30,6 +33,10 @@ const TEXTS: Record<string, Texts> = {
   seats_free: { title: "notif_seats_title", body: "notif_seats_free_body" },
   trial_ended: { title: "notif_trial_ended_title", body: "product" },
   trial_ending: { title: "notif_trial_ending_title", body: "product" },
+  buyer_deleted: {
+    title: "notif_buyer_deleted_title",
+    body: (params) => (params.lessonsCancelled ? "notif_buyer_deleted_lessons_body" : ""),
+  },
 };
 
 function localized(
@@ -39,8 +46,15 @@ function localized(
   const texts = TEXTS[item.kind];
   const params = item.params ?? {};
   if (!texts || !Object.keys(params).length) return { title: item.title, body: item.body };
+  const bodyKey = typeof texts.body === "function" ? texts.body(params) : texts.body;
   const body =
-    texts.body === "product" ? String(params.product ?? item.body ?? "") : texts.body ? t(texts.body, params) : item.body;
+    bodyKey === "product"
+      ? String(params.product ?? item.body ?? "")
+      : bodyKey
+        ? t(bodyKey, params)
+        : typeof texts.body === "function"
+          ? ""
+          : item.body;
   return { title: t(texts.title, params), body };
 }
 

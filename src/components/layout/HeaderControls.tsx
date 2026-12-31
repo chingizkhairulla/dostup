@@ -220,12 +220,12 @@ function accountHrefForProfileType(profileType: string | null | undefined) {
 }
 
 export function ActiveProfileAvatar({ className }: { className?: string }) {
-  const { profiles, user } = useSimpleAuth();
+  const { profiles, user, nickname } = useSimpleAuth();
   const activeProfileId = typeof window !== "undefined" ? localStorage.getItem("profile_id") || "" : "";
   const storedName = typeof window !== "undefined" ? localStorage.getItem("profile_display_name") || localStorage.getItem("creator_name") || "" : "";
   const activeProfile =
     profiles.find((profile) => profile.id === activeProfileId) ?? profilesInSidebarOrder(profiles)[0];
-  const displayName = (activeProfile ? profileDisplayLabel(activeProfile) : "") || user?.name || storedName || "П";
+  const displayName = (activeProfile ? profileDisplayLabel(activeProfile, nickname) : "") || user?.name || nickname || storedName || "П";
   const avatarUrl = activeProfile?.avatarUrl || null;
 
   return (
@@ -304,7 +304,11 @@ export function HeaderAccountControl({
   const currentUserId = typeof window !== "undefined" ? localStorage.getItem("simple_user_id") || "" : "";
   const creatorName = typeof window !== "undefined" ? localStorage.getItem("creator_name") : null;
   const activeProfile = profiles.find((p) => p.id === activeProfileId);
-  const shownName = activeProfile?.displayName?.trim() || user?.name || creatorName || "—";
+  const isSellerProfile = profileType === "creator" || profileType === "school";
+  const storedDisplayName = typeof window !== "undefined" ? localStorage.getItem("profile_display_name")?.trim() || "" : "";
+  const shownName = isSellerProfile
+    ? activeProfile?.displayName?.trim() || storedDisplayName || ""
+    : activeProfile?.displayName?.trim() || user?.name || "";
   const effectiveUserId = user?.id || currentUserId || creatorName || "";
   const createdAt = user?.created_at || (typeof window !== "undefined" ? localStorage.getItem("creator_created_at") : null);
 

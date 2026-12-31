@@ -39,7 +39,16 @@ export interface BuyerPurchase extends AccessSource {
   product_id: string;
   assigned_teacher_id: string | null;
   can_choose_teacher: boolean | null;
-  simple_user: { id: string; name: string; phone: string; nickname?: string | null };
+  buyer_deleted?: boolean;
+  buyer_deleted_at?: string | null;
+  simple_user: {
+    id: string;
+    name: string;
+    first_name?: string | null;
+    last_name?: string | null;
+    phone: string;
+    nickname?: string | null;
+  };
   product: { title: string; billing_period?: string | null };
   receipts: BuyerReceipt[];
 }
@@ -93,6 +102,8 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
   if (!purchase) return null;
 
+  const isDeletedBuyer = Boolean(purchase.buyer_deleted || purchase.buyer_deleted_at);
+  const visibleReceipts = isDeletedBuyer ? purchase.receipts.slice(0, 1) : purchase.receipts;
   const end = accessEnd(purchase);
   const { urgency } = accessUrgency(purchase);
   const fmt = (d: Date) => format(d, "d MMMM yyyy", { locale });
@@ -100,7 +111,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
   const isForever = urgency === "forever" || !end;
   const isClosed = purchase.status === "revoked" || urgency === "closed";
   const isExpired = urgency === "expired" || purchase.status === "expired";
-  const accessLabel = isForever || isClosed || isExpired ? t("buyerAccessLabel") : t("buyerAccessDuration");
+  const accessLabel = isDeletedBuyer || isForever || isClosed || isExpired ? t("buyerAccessLabel") : t("buyerAccessDuration");
 
   const setAccess = async (mode: "revoke" | "forever") => {
     setSaving(true);
@@ -148,7 +159,12 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
         >
           <DialogHeader className="text-left">
             <DialogTitle className="flex items-center gap-3 pr-6 md:pr-0">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+              <span
+                className={cn(
+                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold",
+                  isDeletedBuyer ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
+                )}
+              >
                 {buyerInitial(purchase.simple_user.name, purchase.simple_user.nickname)}
               </span>
               <BuyerName name={purchase.simple_user.name} nickname={purchase.simple_user.nickname} />
@@ -164,7 +180,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
               icon={Wallet}
               label={t("buyerPaid")}
               aside={
-                purchase.receipts.length === 0 ? (
+                visibleReceipts.length === 0 ? (
                   <span className="text-xs text-muted-foreground">{t("buyerNoReceipts")}</span>
                 ) : (
                   <button
@@ -175,7 +191,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
                   >
                     <Receipt className="h-4 w-4 text-muted-foreground" />
                     {t("buyerReceipts")}
-                    <span className="text-muted-foreground">{purchase.receipts.length}</span>
+                    <span className="text-muted-foreground">{visibleReceipts.length}</span>
                     <ChevronDown
                       className={cn("h-4 w-4 text-muted-foreground transition-transform", receiptsOpen && "rotate-180")}
                     />
@@ -184,9 +200,9 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
               }
               below={
                 receiptsOpen &&
-                purchase.receipts.length > 0 && (
+                visibleReceipts.length > 0 && (
                   <ul className="space-y-1.5">
-                    {purchase.receipts.map((receipt) => (
+                    {visibleReceipts.map((receipt) => (
                       <li key={receipt.id}>
                         <button
                           type="button"
@@ -222,13 +238,19 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
 
             {/* Row "Доступ:" / "Доступ на:" */}
             <Row icon={Timer} label={accessLabel}>
-              <span className={cn("font-semibold", (isClosed || urgency === "expired") ? "text-destructive" : "text-foreground")}>
-                {getGrantedAccessPeriod(purchase, language, { includeExpiredPeriod: true })}
-              </span>
+              {isDeletedBuyer ? (
+                <span className="font-medium text-muted-foreground">
+                  {t("buyerProfileDeleted")}
+                </span>
+              ) : (
+                <span className={cn("font-semibold", (isClosed || urgency === "expired") ? "text-destructive" : "text-foreground")}>
+                  {getGrantedAccessPeriod(purchase, language, { includeExpiredPeriod: true })}
+                </span>
+              )}
             </Row>
 
             {/* Row "Следующая оплата" — only for non-forever and non-closed */}
-            {!isForever && !isClosed && (
+            {!isDeletedBuyer && !isForever && !isClosed && (
               <Row
                 icon={CalendarClock}
                 label={t("buyerNextPayment")}
@@ -239,24 +261,26 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
             )}
           </dl>
 
-          {urgency === "closed" || urgency === "expired" ? (
-            <Button className="h-10 w-full" disabled={saving} onClick={() => void setAccess("forever")}>
-              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("buyerOpenAccess")}
-            </Button>
-          ) : (
-            <Button
-              variant="destructive"
-              className="h-10 w-full"
-              disabled={saving}
-              onClick={() => setConfirmRevoke(true)}
-            >
-              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("revokeAccess")}
-            </Button>
+          {!isDeletedBuyer && (
+            urgency === "closed" || urgency === "expired" ? (
+              <Button className="h-10 w-full" disabled={saving} onClick={() => void setAccess("forever")}>
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t("buyerOpenAccess")}
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                className="h-10 w-full"
+                disabled={saving}
+                onClick={() => setConfirmRevoke(true)}
+              >
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t("revokeAccess")}
+              </Button>
+            )
           )}
 
-          {teachers.length > 0 && (
+          {!isDeletedBuyer && teachers.length > 0 && (
             <div className="space-y-2">
               <p className="flex items-center gap-2 text-sm font-medium">
                 <Users className="h-4 w-4 text-muted-foreground" />

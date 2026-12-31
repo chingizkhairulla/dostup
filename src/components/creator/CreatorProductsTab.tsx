@@ -11,7 +11,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge, categoryLabel, subcategoryLabel, type BillingPeriod, type CatalogCategory, type LessonFormat } from "@/lib/catalog";
 import { useCatalogTaxonomy } from "@/hooks/useCatalogTaxonomy";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PlayCircle, DollarSign, Sparkles, ArrowRight } from "lucide-react";
+import { Plus, Minus, Package, Loader2, Edit, Trash2, ChevronDown, ChevronRight, ChevronLeft, ChevronUp, Globe, PlayCircle, DollarSign, Sparkles } from "lucide-react";
 import { predictProductCategory, isTopicMatch, isExactTopicMatch, type CategoryPrediction } from "@/lib/aiCategory";
 import { getPresetTopics, getPresetTopicsForCategory, TAXONOMY_DEFINITIONS } from "@/lib/taxonomyData";
 import { validateNewTopic, parseTopicsList, serializeTopicsList } from "@/utils/normalizeTopic";
@@ -71,6 +71,8 @@ import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { productPricePeriod } from "@/lib/productPricePeriod";
 import { marketplaceText } from "@/lib/marketplaceText";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
+import ProductSuggestionDialog, { type ProductSuggestion } from "./ProductSuggestionDialog";
+import ProductClassificationSelect from "./ProductClassificationSelect";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
@@ -116,6 +118,7 @@ interface Product {
   subcategory_id?: string | null;
   event_starts_at?: string | null;
   lesson_format?: LessonFormat | string | null;
+  product_format?: "online" | "offline" | null;
   capacity?: number | string | null;
   topic?: string | null;
   slug?: string | null;
@@ -137,6 +140,7 @@ interface FormData {
   subcategoryId: string;
   topic: string;
   lessonFormat: LessonFormat | "";
+  productFormat?: "online" | "offline";
   eventStartsAt: string;
   capacity: string;
   /** "Максимальное число покупателей": digits, "inf" for no limit, "" while not chosen. */
@@ -233,6 +237,14 @@ function stripHtml(html: string): string {
   if (!html) return "";
   return html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").trim();
 }
+
+const OFFLINE_CATEGORY_SLUGS = new Set([
+  "lessons",
+  "consultations",
+  "memberships",
+  "communities",
+  "events",
+]);
 
 const ReqStar = () => (
   <span className="text-[#FF6B00] font-bold ml-1 text-sm select-none" aria-hidden="true">
@@ -436,17 +448,125 @@ const ProductForm = ({
     }
   }, [formData.faq?.length, activeFaqIndex]);
   const [aiLoading, setAiLoading] = useState(false);
+
+  const availableCategories = useMemo(() => {
+  if (formData.productFormat !== "offline") {
+    return taxonomyCategories;
+  }
+
+  return taxonomyCategories.filter((category) =>
+    OFFLINE_CATEGORY_SLUGS.has(category.slug)
+  );
+}, [taxonomyCategories, formData.productFormat]);
+
   const isUserSelectedCategory = useRef(false);
   const [searchTopic, setSearchTopic] = useState("");
-  const [newTopicName, setNewTopicName] = useState("");
-  const [isAddingTopic, setIsAddingTopic] = useState(false);
+  const [suggestionOpen, setSuggestionOpen] = useState(false);
   const [customTopics, setCustomTopics] = useState<string[]>([]);
+
+  const handleSuggestionSubmit = async (
+    suggestion: ProductSuggestion
+  ): Promise<boolean> => {
+    if (suggestion.type !== "topic") {
+      toast.info("Отправка этого типа предложения пока недоступна");
+      return false;
+    }
+
+    const currentCategory = availableCategories.find(
+      (category) => category.id === suggestion.categoryId
+    );
+
+    if (!currentCategory) {
+      toast.error("Выберите категорию");
+      return false;
+    }
+
+    const currentSubcategory = currentCategory.subcategories.find(
+      (subcategory) => subcategory.id === suggestion.subcategoryId
+    );
+
+    const presetList = getPresetTopics(
+      currentCategory.slug,
+      currentSubcategory?.slug
+    );
+
+    const existingTopics = Array.from(
+      new Set([
+        ...presetList,
+        ...(suggestion.categoryId === formData.categoryId
+          ? customTopics
+          : []),
+      ])
+    );
+
+    const check = validateNewTopic(
+      suggestion.name,
+      existingTopics
+    );
+
+    if (!check.isValid) {
+      toast.error(check.error || "Недопустимое название");
+      return false;
+    }
+
+    if (!check.normalized || check.normalized.split(/\s+/).length > 2) {
+      toast.error("Название темы должно содержать 1–2 слова");
+      return false;
+    }
+
+    try {
+      const { error } = await supabase
+        .from("topics" as any)
+        .insert({
+          category_id: suggestion.categoryId,
+          subcategory_id: suggestion.subcategoryId || null,
+          name: check.formatted,
+          normalized_name: check.normalized,
+          status: "pending",
+          created_by:
+            localStorage.getItem("profile_display_name") ||
+            creatorCreds().creatorName ||
+            null,
+        });
+
+      if (error) {
+        if (
+          error.code === "23505" ||
+          error.message?.includes("duplicate")
+        ) {
+          toast.info("Такая тема уже существует или предложена");
+        } else {
+          toast.error("Не удалось отправить тему");
+        }
+
+        return false;
+      }
+
+      toast.success("Отправлено на проверку");
+
+      void invokeApi("support-api", {
+        action: "notify_new_topic",
+        ...creatorCreds(),
+        topic_name: check.formatted,
+      }).catch((error) => {
+        console.warn("Failed to notify moderator:", error);
+      });
+
+      return true;
+    } catch (error) {
+      console.warn("Failed to suggest topic:", error);
+      toast.error("Ошибка при отправке темы");
+      return false;
+    }
+  };
+
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [isImageDragging, setIsImageDragging] = useState(false);
   const [isVideoDragging, setIsVideoDragging] = useState(false);
 
   // Функция вызова ИИ для определения категории, подкатегории и темы
   const triggerAiCategory = async (isManual = false) => {
+    if (!formData.productFormat) return;
     const titleTrimmed = formData.title?.trim() || "";
     const descText = stripHtml(formData.description || "");
     const hasFaqContent = formData.faq?.some(
@@ -468,7 +588,7 @@ const ProductForm = ({
         title: formData.title,
         description: formData.description,
         faq: formData.faq,
-        categories: taxonomyCategories,
+        categories: availableCategories,
       });
 
       if (pred && pred.categoryId) {
@@ -526,7 +646,7 @@ const ProductForm = ({
     }
 
     // 2. В режиме редактирования не перезаписываем категорию автоматически при обычном вводе
-    if (isEdit) return;
+    if (isEdit || !formData.productFormat) return;
 
     // 3. Если пользователь уже вручную выбрал категорию и она заполнена — не перезаписываем автоматически
     if (isUserSelectedCategory.current && formData.categoryId) return;
@@ -541,7 +661,7 @@ const ProductForm = ({
           title: formData.title,
           description: formData.description,
           faq: formData.faq,
-          categories: taxonomyCategories,
+          categories: availableCategories,
         });
 
         if (pred && pred.categoryId && !isUserSelectedCategory.current) {
@@ -566,7 +686,14 @@ const ProductForm = ({
     }, 800);
 
     return () => clearTimeout(timer);
-  }, [formData.title, formData.description, formData.faq, isEdit, taxonomyCategories]);
+  }, [
+    formData.title,
+    formData.description,
+    formData.faq,
+    isEdit,
+    availableCategories,
+    formData.productFormat,
+  ]);
 
   // Обработчик раскрытия аккордеона категории (при открытии определяет категорию, если ещё не выбрана)
   const handleCategoryOpenChange = (open: boolean) => {
@@ -1134,10 +1261,12 @@ const ProductForm = ({
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    const selectedCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
+    const hasSubcategories = (selectedCat?.subcategories?.length ?? 0) > 0;
     const detailsIssue = !formData.title?.trim() ? "title" : null;
     const categoryIssue = !formData.categoryId
       ? "field-category"
-      : !formData.subcategoryId
+      : hasSubcategories && !formData.subcategoryId
         ? "field-subcategory"
         : null;
     const paymentIssue = findPaymentIssue();
@@ -1612,6 +1741,56 @@ const ProductForm = ({
 
         <div className="space-y-4">
           <div className="space-y-2">
+          <Label className="flex items-center text-sm sm:text-base font-semibold text-foreground">
+            {t("productFormFormat")} <ReqStar />
+          </Label>
+
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { value: "online", emoji: "🌐", labelKey: "catalogFormatOnline" },
+                { value: "offline", emoji: "📍", labelKey: "catalogFormatOffline" },
+              ] as const
+            ).map((option) => {
+              const selected = formData.productFormat === option.value;
+
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    if (selected) return;
+
+                    isUserSelectedCategory.current = true;
+                    setSearchTopic("");
+
+                    setFormData((prev) => ({
+                      ...prev,
+                      productFormat: option.value,
+                      categoryId: "",
+                      subcategoryId: "",
+                      topic: "",
+                    }));
+                  }}
+                  className={cn(
+                    "inline-flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-colors focus-ring",
+                    selected
+                      ? "border-[#FF6B00]/30 bg-[#FFF0E6] text-[#FF6B00]"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <span aria-hidden>{option.emoji}</span>
+                  <span>{t(option.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {formData.productFormat && (
+          <>
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label className="flex items-center text-sm sm:text-base font-semibold text-foreground">
                 {t("productFormCategory")} <ReqStar />
@@ -1633,107 +1812,140 @@ const ProductForm = ({
                 <span>{language === "ru" ? "Определить через ИИ" : language === "kk" ? "ЖИ арқылы анықтау" : "Detect with AI"}</span>
               </Button>
             </div>
-            <Select
-              value={formData.categoryId || undefined}
+            <ProductClassificationSelect
+              id="field-category"
+              value={formData.categoryId}
+              placeholder={t("selectCategory")}
+              options={availableCategories.map((category) => ({
+                id: category.id,
+                emoji: category.emoji,
+                label: categoryLabel(category, language),
+              }))}
               onValueChange={(value) => {
                 isUserSelectedCategory.current = true;
+
                 setFormData((prev) => ({
                   ...prev,
                   categoryId: value,
                   subcategoryId: "",
                   topic: "",
                 }));
+
                 setTimeout(() => {
                   const el = document.getElementById("field-category");
+
                   if (el) {
                     el.classList.remove(MISSING_FIELD_CLASS);
                     el.blur();
                   }
+
                   if (document.activeElement instanceof HTMLElement) {
                     document.activeElement.blur();
                   }
                 }, 50);
               }}
-            >
-              <SelectTrigger
-                id="field-category"
-                className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
-              >
-                <SelectValue placeholder={t("selectCategory")} />
-              </SelectTrigger>
-              <SelectContent>
-                {taxonomyCategories.map((category) => (
-                  <SelectItem key={category.id} value={category.id} className="text-base py-2.5">
-                    {categoryLabel(category, language)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            />
           </div>
 
-          {formData.categoryId && (
-            <div className="space-y-2">
-              <Label className="flex items-center text-sm sm:text-base font-semibold text-foreground">
-                {t("productFormSubcategory")} <ReqStar />
-              </Label>
-              <Select
-                value={formData.subcategoryId || undefined}
-                onValueChange={(value) => {
-                  isUserSelectedCategory.current = true;
-                  const cat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-                  const sub = cat?.subcategories?.find((s) => s.id === value);
-                  const topics = cat ? getPresetTopics(cat.slug, sub?.slug) : [];
-                  setFormData((prev) => {
-                    const prevTopics = parseTopicsList(prev.topic);
-                    const remaining = prevTopics.filter((item) =>
-                      topics.some((t) => isExactTopicMatch(item, t))
-                    );
-                    return {
-                      ...prev,
-                      subcategoryId: value,
-                      topic: serializeTopicsList(remaining),
-                    };
-                  });
-                  setTimeout(() => {
-                    const el = document.getElementById("field-subcategory");
-                    if (el) {
-                      el.classList.remove(MISSING_FIELD_CLASS);
-                      el.blur();
-                    }
-                    if (document.activeElement instanceof HTMLElement) {
-                      document.activeElement.blur();
-                    }
-                  }, 50);
-                }}
-              >
-                <SelectTrigger
+          {(() => {
+            const selectedCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
+            const subcategories = selectedCat?.subcategories ?? [];
+            if (!formData.categoryId || subcategories.length === 0) return null;
+            return (
+              <div className="space-y-2">
+                <Label className="flex items-center text-sm sm:text-base font-semibold text-foreground">
+                  {t("productFormSubcategory")} <ReqStar />
+                </Label>
+                <ProductClassificationSelect
                   id="field-subcategory"
-                  className="h-12 bg-background cursor-pointer bg-clip-padding transition-colors border-border hover:border-primary hover:bg-primary/5 focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:outline-none focus:outline-none text-base"
-                >
-                  <SelectValue placeholder={t("selectSubcategory")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {(
-                    taxonomyCategories.find((category) => category.id === formData.categoryId)
-                      ?.subcategories ?? []
-                  ).map((subcategory) => (
-                    <SelectItem key={subcategory.id} value={subcategory.id} className="text-base py-2.5">
-                      {subcategoryLabel(subcategory, language)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
+                  value={formData.subcategoryId}
+                  placeholder={t("selectSubcategory")}
+                  options={subcategories.map((subcategory) => ({
+                    id: subcategory.id,
+                    emoji: subcategory.emoji,
+                    label: subcategoryLabel(subcategory, language),
+                  }))}
+                  onValueChange={(value) => {
+                    isUserSelectedCategory.current = true;
 
-          {/* Выбор и добавление Темы */}
-          {formData.categoryId && formData.subcategoryId && (() => {
+                    const sub = subcategories.find((s) => s.id === value);
+
+                    const topics = selectedCat
+                      ? getPresetTopics(selectedCat.slug, sub?.slug)
+                      : [];
+
+                    setFormData((prev) => {
+                      const prevTopics = parseTopicsList(prev.topic);
+
+                      const remaining = prevTopics.filter((item) =>
+                        topics.some((t) => isExactTopicMatch(item, t))
+                      );
+
+                      return {
+                        ...prev,
+                        subcategoryId: value,
+                        topic: serializeTopicsList(remaining),
+                      };
+                    });
+
+                    setTimeout(() => {
+                      const el = document.getElementById("field-subcategory");
+
+                      if (el) {
+                        el.classList.remove(MISSING_FIELD_CLASS);
+                        el.blur();
+                      }
+
+                      if (document.activeElement instanceof HTMLElement) {
+                        document.activeElement.blur();
+                      }
+                    }, 50);
+                  }}
+                />
+              </div>
+            );
+          })()}
+
+          {formData.categoryId && (() => {
+            const selectedCategory = taxonomyCategories.find(
+              (category) => category.id === formData.categoryId
+            );
+
+            if (!selectedCategory) return null;
+
+            const hasSubcategories = selectedCategory.subcategories.length > 0;
+
+            if (hasSubcategories && !formData.subcategoryId) return null;
+
             const selectedTopics = parseTopicsList(formData.topic);
+
+            const currentSub = selectedCategory.subcategories.find(
+              (subcategory) => subcategory.id === formData.subcategoryId
+            );
+
+            const presetList = getPresetTopics(
+              selectedCategory.slug,
+              currentSub?.slug
+            );
+
+            const allTopics = Array.from(
+              new Set([...presetList, ...customTopics])
+            );
+
+            const unselectedTopics = allTopics.filter(
+              (topicItem) =>
+                !selectedTopics.some((selected) =>
+                  isExactTopicMatch(selected, topicItem)
+                )
+            );
+
+            const allTopicsSelected =
+              allTopics.length > 0 && unselectedTopics.length === 0;
 
             return (
               <div className="space-y-3 pt-2 border-t border-border/60">
                 <div className="flex items-center justify-between">
-                  <Label className="text-sm sm:text-base font-semibold text-foreground">Тема продукта</Label>
+                  <Label className="text-sm sm:text-base font-semibold text-foreground">Тема</Label>
                 </div>
 
                 {/* Выбранные темы в виде плашек с крестиком (над поиском) */}
@@ -1766,6 +1978,9 @@ const ProductForm = ({
                   </div>
                 )}
 
+
+            {!allTopicsSelected && (
+              <>
                 {/* Поиск темы */}
                 <Input
                   placeholder="Например (Английский, ЕНТ, Бизнес)..."
@@ -1777,16 +1992,6 @@ const ProductForm = ({
                 {/* Список тем в виде бейджей */}
                 <div className="flex flex-wrap gap-1.5 max-h-[5.5rem] overflow-y-auto p-1 pr-1.5 border rounded-xl bg-background/50">
                   {(() => {
-                    const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-                    const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-                    const presetList = getPresetTopics(currentCat?.slug || "", currentSub?.slug);
-                    const allTopics = Array.from(new Set([...presetList, ...customTopics]));
-
-                    // Убираем уже выбранные темы из списка предложений
-                    const unselectedTopics = allTopics.filter(
-                      (topicItem) => !selectedTopics.some((sel) => isExactTopicMatch(sel, topicItem))
-                    );
-
                     const filtered = searchTopic.trim()
                       ? unselectedTopics.filter((t) =>
                           t.toLowerCase().includes(searchTopic.trim().toLowerCase())
@@ -1798,8 +2003,6 @@ const ProductForm = ({
                         <p className="text-xs sm:text-sm text-muted-foreground p-2">
                           {searchTopic.trim()
                             ? "Подходящая тема не найдена. Вы можете добавить её ниже."
-                            : unselectedTopics.length === 0 && allTopics.length > 0
-                            ? "Все темы из списка уже выбраны."
                             : "Темы не найдены. Вы можете добавить свою тему ниже."}
                         </p>
                       );
@@ -1824,130 +2027,40 @@ const ProductForm = ({
                     ));
                   })()}
                 </div>
+              </>
+            )}
+              {/* Предложить тему, подкатегорию или категорию */}
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full min-h-11 h-auto py-2 border-dashed border-border hover:border-primary/60 hover:bg-primary/5 text-foreground hover:text-foreground flex items-center justify-center gap-2 text-sm sm:text-base font-medium rounded-xl transition-colors whitespace-normal"
+                onClick={() => setSuggestionOpen(true)}
+              >
+                <Plus className="w-4 h-4 shrink-0" />
 
-                {/* Предложить новую тему */}
-                {!isAddingTopic ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full h-11 border-dashed border-border hover:border-primary/60 hover:bg-primary/5 text-foreground hover:text-foreground flex items-center justify-center gap-2 text-sm sm:text-base font-medium rounded-xl transition-all"
-                    onClick={() => setIsAddingTopic(true)}
-                  >
-                    <Plus className="w-4 h-4" />
-                    Предложить новую
-                  </Button>
-                ) : (
-                  <div className="relative p-3.5 border border-dashed border-primary/40 rounded-2xl bg-card bg-clip-padding space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <Label className="text-sm sm:text-base font-semibold text-foreground">
-                          Предложить новую тему
-                        </Label>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsAddingTopic(false);
-                          setNewTopicName("");
-                        }}
-                        className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                        title="Закрыть"
-                        aria-label="Закрыть"
-                      >
-                        <XIcon className="w-4 h-4" />
-                      </button>
-                    </div>
+                <span>
+                  Предложить:
+                  <span className="text-muted-foreground font-normal">
+                    {" "}тему, подкатегорию, категорию
+                  </span>
+                </span>
+              </Button>
 
-                    {(() => {
-                      const handleTopicSubmit = async () => {
-                        if (!formData.categoryId) {
-                          toast.error("Сначала выберите категорию");
-                          return;
-                        }
-                        const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
-                        const currentSub = currentCat?.subcategories?.find((s) => s.id === formData.subcategoryId);
-                        const presetList = getPresetTopics(currentCat?.slug || "", currentSub?.slug);
-                        const allTopics = Array.from(new Set([...presetList, ...customTopics]));
-                        const check = validateNewTopic(newTopicName, allTopics);
-                        if (!check.isValid) {
-                          toast.error(check.error || "Недопустимое название");
-                          return;
-                        }
-                        try {
-                          const { error } = await supabase
-                            .from("topics" as any)
-                            .upsert(
-                              {
-                                category_id: formData.categoryId,
-                                subcategory_id: formData.subcategoryId || null,
-                                name: check.formatted,
-                                normalized_name: check.normalized,
-                                status: "pending",
-                                created_by:
-                                  (typeof window !== "undefined" && localStorage.getItem("profile_display_name")) ||
-                                  creatorCreds().creatorName ||
-                                  null,
-                              },
-                              { onConflict: "category_id,normalized_name" }
-                            );
-                          if (error) {
-                            if (error.message?.includes("duplicate") || error.code === "23505") {
-                              toast.info("Эта тема уже была предложена и находится на проверке");
-                            } else {
-                              console.warn("Failed to suggest topic:", error);
-                              toast.error("Не удалось отправить тему");
-                            }
-                            return;
-                          }
-                          setNewTopicName("");
-                          setIsAddingTopic(false);
-                          toast.success("Тема отправлена на модерацию");
-
-                          // Отправка push-уведомления модераторам
-                          invokeApi("support-api", {
-                            action: "notify_new_topic",
-                            ...creatorCreds(),
-                            topic_name: check.formatted,
-                          }).catch((e) => console.warn("Failed to notify moderator:", e));
-                        } catch (err) {
-                          console.warn("Failed to suggest topic:", err);
-                          toast.error("Ошибка при отправке темы");
-                        }
-                      };
-
-                      return (
-                        <div className="flex gap-2 items-center">
-                          <Input
-                            placeholder="Например (🇩🇪 Немецкий язык, 🍳 Кулинария)..."
-                            value={newTopicName}
-                            onChange={(e) => setNewTopicName(e.target.value)}
-                            className="h-11 text-base bg-background flex-1 rounded-xl"
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                void handleTopicSubmit();
-                              }
-                            }}
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="h-11 w-11 shrink-0 rounded-xl bg-background hover:bg-muted text-foreground border-border hover:text-foreground flex items-center justify-center transition-all cursor-pointer"
-                            onClick={handleTopicSubmit}
-                            title="Отправить тему"
-                            aria-label="Отправить тему"
-                          >
-                            <ArrowRight className="w-5 h-5" />
-                          </Button>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
+              {suggestionOpen && (
+                <ProductSuggestionDialog
+                  open={suggestionOpen}
+                  onOpenChange={setSuggestionOpen}
+                  categories={availableCategories}
+                  categoryId={formData.categoryId}
+                  subcategoryId={formData.subcategoryId}
+                  onSubmit={handleSuggestionSubmit}
+                />
+              )}
               </div>
             );
           })()}
+          </>
+        )}
         </div>
     </FormSection>
 
@@ -2315,21 +2428,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
   const isMobile = useIsMobile();
   const { data: products = [], isLoading } = useCreatorProducts(creatorName);
   const { data: taxonomyRaw = [] } = useCatalogTaxonomy();
-  const taxonomyCategories = useMemo(() => {
-    const allowedSlugs = ["online-lessons", "materials", "subscriptions", "events"];
-    return taxonomyRaw
-      .filter((c) => allowedSlugs.includes(c.slug))
-      .map((c) => {
-        const def = TAXONOMY_DEFINITIONS.find((d) => d.slug === c.slug);
-        const allowedSubcatSlugs = def?.subcategories.map((s) => s.slug) || [];
-        return {
-          ...c,
-          subcategories: (c.subcategories || []).filter((s) =>
-            allowedSubcatSlugs.includes(s.slug)
-          ),
-        };
-      });
-  }, [taxonomyRaw]);
+  const taxonomyCategories = useMemo(() => taxonomyRaw, [taxonomyRaw]);
   const sellerHandle = typeof window !== "undefined" ? localStorage.getItem("profile_handle") : null;
   const { profiles } = useSimpleAuth();
   const activeProfile = profiles.find(
@@ -2355,6 +2454,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     subcategoryId: "",
     topic: "",
     lessonFormat: "",
+    productFormat: undefined,
     eventStartsAt: "",
     capacity: "",
     maxBuyers: "",
@@ -2424,6 +2524,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       subcategoryId: "",
       topic: "",
       lessonFormat: "",
+      productFormat: undefined,
       eventStartsAt: "",
       capacity: "",
       maxBuyers: "",
@@ -2798,6 +2899,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       subcategoryId: product.subcategory_id || "",
       topic: (product as any).topic || "",
       lessonFormat: (product.lesson_format as LessonFormat) || "",
+      productFormat: product.product_format === "offline" ? "offline" : "online",
       eventStartsAt: eventLocal,
       capacity: product.capacity != null ? String(product.capacity) : "",
       maxBuyers: product.max_buyers != null ? String(product.max_buyers) : "inf",
