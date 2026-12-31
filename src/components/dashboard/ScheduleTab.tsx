@@ -188,6 +188,17 @@ const ScheduleTab = () => {
     }
   }
   const visibleTeacherId = teacherId && teachers.has(teacherId) ? teacherId : null;
+  // On a trial only one time: once it is booked, the other slots of that product cannot be taken
+  // (the server refuses them too). Another time only after cancelling this one.
+  const onTrial = new Set(purchases
+    .filter((p) => p.is_trial && (!p.trial_ends_at || Date.parse(p.trial_ends_at) > now * 60000)
+      && !purchases.some((other) => other.product_id === p.product_id && !other.is_trial))
+    .map((p) => p.product_id));
+  const trialBooked = new Set(slots.flatMap((slot) => {
+    const productId = scheduleById.get(slot.schedule_id)?.product_id;
+    return productId && onTrial.has(productId) && slot.booking_id
+      && slotInterval(slot.date, slot.start_time, slot.end_time).end > now ? [productId] : [];
+  }));
   const entries = slots.flatMap((slot) => {
     const schedule = scheduleById.get(slot.schedule_id);
     if (!schedule) return [];
@@ -206,8 +217,9 @@ const ScheduleTab = () => {
     const isMine = !!slot.booking_id;
     const past = interval.end <= now;
     const conflicting = !isMine && ownIntervals.some((other) => overlaps(interval, other));
+    const trialTaken = !isMine && trialBooked.has(schedule.product_id);
     return [{ slot, formatted, interval, capacity, booked, isMine, past, conflicting,
-      available: !isMine && !conflicting && interval.start > now && slot.is_available === true && booked < capacity,
+      available: !isMine && !conflicting && !trialTaken && interval.start > now && slot.is_available === true && booked < capacity,
       isGroup: schedule.event_type === "group" || capacity > 1,
       title: allProducts ? productName : schedule.seller_name || t("author"),
       tone: lessonTone(booked, capacity),

@@ -9,7 +9,7 @@ import {
 } from '../_shared/session.ts'
 import { canManageSchedule, manageableScheduleIds } from '../_shared/scheduleAccess.ts'
 import { buyerUsableScheduleIds } from '../_shared/subscription.ts'
-import { answerTrialLessonCheck, pendingTrialLessonChecks, trialBookingCheck } from '../_shared/trial.ts'
+import { answerTrialLessonCheck, keepOneTrialBooking, pendingTrialLessonChecks, trialBookingCheck } from '../_shared/trial.ts'
 import {
   DEFAULT_WORK_END,
   DEFAULT_WORK_START,
@@ -320,10 +320,11 @@ serve(async (req) => {
       if (error) return json({ error: error.message }, 500)
       if (!booked?.booking) return json({ error: 'Slot not available', code: booked?.code }, 409)
       const data = booked.booking as { id: string }
-      // The one trial booking moved to another time: the earlier booking goes once the new one is in.
-      const replaced = trialCheck.replaceBookingIds?.filter((id) => id !== data.id) ?? []
-      if (replaced.length) await supabase.from('simple_bookings').delete().in('id', replaced)
-      return json({ booking: data, moved: replaced.length > 0 })
+      if (trialCheck.trial) {
+        const kept = await keepOneTrialBooking(supabase, caller.userId, productId, data.id)
+        if (!kept.ok) return json({ error: kept.error, code: kept.code, productId }, 409)
+      }
+      return json({ booking: data })
     }
 
     // "Пробный урок прошёл?": the seller's open questions and their answers.

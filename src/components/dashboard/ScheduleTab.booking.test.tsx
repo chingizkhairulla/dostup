@@ -9,7 +9,7 @@ const fixtures = vi.hoisted(() => ({
   purchases: [
     { product_id: "p1", product: { id: "p1", title: "Математика" } },
     { product_id: "p2", product: { id: "p2", title: "Английский" } },
-  ],
+  ] as Array<{ product_id: string; product: { id: string; title: string }; is_trial?: boolean; trial_ends_at?: string | null }>,
   schedules: [
     { id: "schedule-1", product_id: "p1", seller_name: "Анна К.", event_type: "individual" },
     { id: "schedule-2", product_id: "p2", seller_name: "Ольга С.", event_type: "individual" },
@@ -141,4 +141,32 @@ it("shows the booking on the tap itself and takes it back when the server refuse
 
   refuse(new Error("taken"));
   expect(await screen.findByText(/индивидуально · 0\/1/)).toBeVisible();
+});
+
+it("on a trial the other times cannot be taken once one is booked", async () => {
+  const purchases = fixtures.purchases;
+  fixtures.purchases = [{ product_id: "p1", is_trial: true, trial_ends_at: null, product: { id: "p1", title: "Математика" } }];
+  const interval = { date: "2026-12-11", end_time: "12:00", is_available: true };
+  fixtures.slots = [
+    { ...interval, id: "slot-1", schedule_id: "schedule-1", start_time: "11:00", booking_id: "booking-1", booked_count: 1 },
+    { ...interval, id: "slot-3", schedule_id: "schedule-1", start_time: "14:00", end_time: "15:00", booked_count: 0 },
+  ];
+  try {
+    renderTab();
+    expect(await screen.findByRole("button", { name: /Детали урока/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Записаться/ })).not.toBeInTheDocument();
+    expect(fixtures.book).not.toHaveBeenCalled();
+  } finally {
+    fixtures.purchases = purchases;
+  }
+});
+
+it("without a trial the other times stay open", async () => {
+  const interval = { date: "2026-12-11", end_time: "12:00", is_available: true };
+  fixtures.slots = [
+    { ...interval, id: "slot-1", schedule_id: "schedule-1", start_time: "11:00", booking_id: "booking-1", booked_count: 1 },
+    { ...interval, id: "slot-3", schedule_id: "schedule-1", start_time: "14:00", end_time: "15:00", booked_count: 0 },
+  ];
+  renderTab();
+  expect(await screen.findByRole("button", { name: /Записаться/ })).toBeVisible();
 });

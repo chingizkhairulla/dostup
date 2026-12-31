@@ -507,7 +507,7 @@ export async function trialBookingCheck(
   buyerId: string,
   productId: string,
   slot: { date: string; start_time: string },
-): Promise<{ ok: true; replaceBookingIds?: string[] } | { ok: false; code: string; error: string }> {
+): Promise<{ ok: true; trial?: boolean } | { ok: false; code: string; error: string }> {
   const { data: product } = await supabase.from('products').select(TRIAL_PRODUCT_COLUMNS).eq('id', productId).maybeSingle()
   if (!product) return { ok: true }
   const state = await buyerProductState(supabase, product, buyerId)
@@ -523,32 +523,58 @@ export async function trialBookingCheck(
     }
   }
 
+  // One trial is one time: while a trial booking stands (and the seller has not answered
+  // "Пробный урок прошёл?" with "не прошёл"), no other slot can be taken. Another time only after
+  // the buyer cancels it.
+  if ((await openTrialBookings(supabase, buyerId, productId)).length) {
+    return { ok: false, code: 'trial_one_slot', error: TRIAL_ONE_SLOT_ERROR }
+  }
+  return { ok: true, trial: true }
+}
+
+const TRIAL_ONE_SLOT_ERROR = 'На пробном можно записаться только на один слот'
+
+/** The buyer's confirmed bookings on the product's schedules not yet answered by the seller, oldest first. */
+async function openTrialBookings(supabase: SupabaseClient, buyerId: string, productId: string) {
   const { data: schedules } = await supabase.from('schedules').select('id').eq('product_id', productId)
   const scheduleIds = ((schedules ?? []) as { id: string }[]).map((s) => s.id)
-  if (!scheduleIds.length) return { ok: true }
+  if (!scheduleIds.length) return []
   const { data: bookings } = await supabase
     .from('simple_bookings')
-    .select('id, time_slot_id, time_slots (date, start_time)')
+    .select('id, time_slot_id, created_at')
     .eq('buyer_profile_id', buyerId)
     .in('schedule_id', scheduleIds)
     .eq('status', 'confirmed')
-  type Booked = { id: string; time_slot_id: string; time_slots: { date: string; start_time: string } | null }
-  const booked = (bookings ?? []) as unknown as Booked[]
-  if (!booked.length) return { ok: true }
+  type Booked = { id: string; time_slot_id: string; created_at?: string | null }
+  const booked = (bookings ?? []) as Booked[]
+  if (!booked.length) return []
   const { data: answered } = await supabase
     .from('trial_lesson_checks')
     .select('time_slot_id')
     .eq('buyer_profile_id', buyerId)
     .in('time_slot_id', booked.map((b) => b.time_slot_id))
   const done = new Set(((answered ?? []) as { time_slot_id: string }[]).map((a) => a.time_slot_id))
-  const open = booked.filter((b) => !done.has(b.time_slot_id))
-  if (!open.length) return { ok: true }
-  // Still one slot, but a booking that has not started yet can be moved: picking another slot
-  // replaces it (the buyer chose the wrong time by mistake).
-  const now = new Date()
-  const movable = open.every((b) => b.time_slots && slotMoment(b.time_slots.date, b.time_slots.start_time) > now)
-  if (movable) return { ok: true, replaceBookingIds: open.map((b) => b.id) }
-  return { ok: false, code: 'trial_one_slot', error: 'На пробном можно записаться только на один слот' }
+  return booked
+    .filter((b) => !done.has(b.time_slot_id))
+    .sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')) || a.id.localeCompare(b.id))
+}
+
+/**
+ * After a trial booking is added: two taps at the same moment could both pass the check above.
+ * The oldest booking stays, every later one is taken back. Returns false when `bookingId` was
+ * taken back. Every request keeps the same booking, so exactly one stays.
+ */
+export async function keepOneTrialBooking(
+  supabase: SupabaseClient,
+  buyerId: string,
+  productId: string,
+  bookingId: string,
+): Promise<{ ok: true } | { ok: false; code: string; error: string }> {
+  const open = await openTrialBookings(supabase, buyerId, productId)
+  if (open.length <= 1) return { ok: true }
+  const extra = open.slice(1).map((b) => b.id)
+  await supabase.from('simple_bookings').delete().in('id', extra)
+  return extra.includes(bookingId) ? { ok: false, code: 'trial_one_slot', error: TRIAL_ONE_SLOT_ERROR } : { ok: true }
 }
 
 /**

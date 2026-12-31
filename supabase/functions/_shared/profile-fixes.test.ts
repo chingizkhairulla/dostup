@@ -75,7 +75,7 @@ for (const mode of ['lesson', 'period']) {
     }]
     return db
   }
-  Deno.test(`${mode} trial: another time replaces the first one, a second booking is not added`, async () => {
+  Deno.test(`${mode} trial: only one time, another one only after cancelling`, async () => {
     const { trialBookingCheck } = await import('./trial.ts')
     const { serviceClient } = await import('./session.ts')
     const check = async (db: ReturnType<typeof onTrial>) => {
@@ -88,12 +88,37 @@ for (const mode of ['lesson', 'period']) {
         return Promise.resolve()
       })
       await run(db, 'ann', {})
-      return result as { ok: boolean; code?: string; replaceBookingIds?: string[] }
+      return result as { ok: boolean; code?: string }
     }
     const db = onTrial()
-    expectEqual(await check(db), { ok: true, replaceBookingIds: ['first'] }, 'moved')
+    expectEqual((await check(db)).code, 'trial_one_slot', 'a future booking is not moved')
     db.simple_bookings[0].time_slots = { date: '2020-05-01', start_time: '10:00:00' }
     expectEqual((await check(db)).code, 'trial_one_slot', 'after the first one took place')
+    db.simple_bookings = []
+    expectEqual(await check(db), { ok: true, trial: true }, 'after cancelling')
+  })
+
+  Deno.test(`${mode} trial: two bookings at the same moment leave one`, async () => {
+    const { keepOneTrialBooking } = await import('./trial.ts')
+    const { serviceClient } = await import('./session.ts')
+    const db = onTrial()
+    db.simple_bookings[0].created_at = '2098-01-01T00:00:00.000Z'
+    db.simple_bookings.push({
+      id: 'second', time_slot_id: 'slot-a2', schedule_id: 'schedule-a', buyer_profile_id: 'ann', status: 'confirmed',
+      created_at: '2098-01-01T00:00:00.001Z',
+    })
+    const results: unknown[] = []
+    const run = await loadFunction(() => {
+      Deno.serve(async () => {
+        results.push(await keepOneTrialBooking(serviceClient(), 'ann', 'a', 'second'))
+        results.push(await keepOneTrialBooking(serviceClient(), 'ann', 'a', 'first'))
+        return Response.json({})
+      })
+      return Promise.resolve()
+    })
+    await run(db, 'ann', {})
+    expectEqual(db.simple_bookings.map((b) => b.id), ['first'], 'the first one stays')
+    expectEqual(results.map((r) => (r as { ok: boolean }).ok), [false, true], 'the later one is refused')
   })
 }
 
