@@ -12,6 +12,8 @@ import PushPermissionCard from "@/components/notifications/PushPermissionCard";
 import NotificationsDialog from "@/components/dashboard/NotificationsDialog";
 import CreatorMaterialsTab from "@/components/creator/CreatorMaterialsTab";
 import { useCreatorPendingPurchases } from "@/components/creator/CreatorPendingPayments";
+import { useCreatorUnifiedNotifications } from "@/hooks/useUnifiedNotifications";
+import { defaultCompareDate, isNotificationNew, type UnifiedNotification } from "@/lib/notifications";
 import { useLanguage } from "@/contexts/LanguageContext";
 import AppHeader from "@/components/layout/AppHeader";
 import AppShell from "@/components/layout/BuyerAppShell";
@@ -24,14 +26,11 @@ import DisplayNameSetupDialog from "@/components/account/DisplayNameSetupDialog"
 import { creatorTabFromPath, SELLER_NAV_ITEMS } from "@/lib/navigation";
 
 import { useCreatorProducts } from "@/hooks/useProducts";
-import { useCreatorSimpleBookings } from "@/hooks/useSimplePurchases";
 import { useRealtimeBookingNotifications } from "@/hooks/useRealtimeBookings";
 import { useNewBuyerAlerts } from "@/hooks/useNewBuyerAlerts";
 import { useFCMRegistration } from "@/hooks/useFCMRegistration";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { setAppBadge, clearAppBadge } from "@/lib/appBadge";
 import { useAppResume } from "@/hooks/useAppResume";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
@@ -52,6 +51,7 @@ const CreatorDashboard = () => {
   const [needsDisplayName, setNeedsDisplayName] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [lastViewedAt, setLastViewedAt] = useState<Date | null>(null);
+  const [seenSnapshot, setSeenSnapshot] = useState<Date | null>(null);
   const { t } = useLanguage();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -73,15 +73,24 @@ const CreatorDashboard = () => {
     setSearchParams({ tab: value });
   }, [setSearchParams]);
 
-  // Opening the notifications overlay marks everything in it as seen.
+  // Opening the notifications overlay snapshots the previous view time so items
+  // counted on the badge stay highlighted while the user reads them, then turn gray next time.
   const openNotifications = useCallback(() => {
+    const stored = lastViewedKey ? localStorage.getItem(lastViewedKey) : null;
+    const prev = stored ? new Date(stored) : lastViewedAt;
+    setSeenSnapshot(defaultCompareDate(prev));
     setNotificationsOpen(true);
     if (!lastViewedKey) return;
     const now = new Date();
     localStorage.setItem(lastViewedKey, now.toISOString());
     setLastViewedAt(now);
     clearAppBadge();
-  }, [lastViewedKey]);
+  }, [lastViewedAt, lastViewedKey]);
+
+  const handleSelectNotification = useCallback((item: UnifiedNotification) => {
+    setNotificationsOpen(false);
+    navigate(item.url || "/creator?tab=schedule");
+  }, [navigate]);
 
   // A push or an old link may still point at ?tab=notifications — show it as the overlay.
   const rawTab = searchParams.get("tab");
@@ -91,73 +100,17 @@ const CreatorDashboard = () => {
     setSearchParams({ tab: "products" }, { replace: true });
   }, [rawTab, openNotifications, setSearchParams]);
   
-  // Получаем продукты и бронирования для подсчёта уведомлений
+  // Получаем продукты и единый список уведомлений (бейдж и окно используют один и тот же массив).
   const { data: products } = useCreatorProducts();
   const productIds = useMemo(() => products?.map(p => p.id) || [], [products]);
-  const { data: bookings } = useCreatorSimpleBookings(productIds);
-  
   const { data: pendingPurchases = [], isFetched: pendingFetched } = useCreatorPendingPurchases(creatorName);
+  const { notifications: unifiedNotifications, isLoading: notificationsLoading } = useCreatorUnifiedNotifications(creatorName, productIds);
 
-  // Получаем отменённые записи для подсчёта
-  const { data: cancellations } = useQuery({
-    queryKey: ["creator-cancellations-count", productIds],
-    queryFn: async () => {
-      if (!productIds.length) return [];
-      const data = await invokeApi<{ cancellations: { id: string; cancelled_at: string; cancelled_by: string }[] }>("manage-bookings", {
-        action: "list_cancellations",
-        ...creatorCreds(),
-        productIds,
-      });
-      return (data.cancellations ?? []).filter((c) => c.cancelled_by === "student");
-    },
-    enabled: productIds.length > 0,
-  });
-
-  // Получаем запросы на перенос для подсчёта бейджа
-  const { data: rescheduleRequests } = useQuery({
-    queryKey: ["creator-reschedule-requests-count", productIds],
-    queryFn: async () => {
-      if (!productIds.length) return [];
-      const data = await invokeApi<{ requests: { id: string; created_at: string }[] }>("manage-bookings", {
-        action: "list_reschedule_requests",
-        ...creatorCreds(),
-        productIds,
-        status: "pending",
-        requestedBy: "student",
-      });
-      return data.requests ?? [];
-    },
-    enabled: productIds.length > 0,
-  });
-  
-  // Подсчёт новых записей, покупок и отменённых записей после последнего просмотра
-  const newNotificationsCount = useMemo(() => {
-    // If never viewed, count all pending purchases and bookings from last 24 hours
-    const compareDate = lastViewedAt || new Date(Date.now() - 24 * 60 * 60 * 1000);
-    
-    const newBookingsCount = bookings?.filter(b => {
-      const createdAt = new Date(b.created_at);
-      return createdAt > compareDate;
-    }).length || 0;
-    
-    // A buyer counts as new once the receipt is attached, not when the order was opened.
-    const newPurchasesCount = pendingPurchases?.filter(p => {
-      const createdAt = new Date(p.latest_submission?.created_at || p.created_at);
-      return createdAt > compareDate;
-    }).length || 0;
-
-    const newCancellationsCount = cancellations?.filter(c => {
-      const cancelledAt = new Date((c as any).cancelled_at);
-      return cancelledAt > compareDate;
-    }).length || 0;
-
-    const newRescheduleCount = rescheduleRequests?.filter(r => {
-      const createdAt = new Date(r.created_at);
-      return createdAt > compareDate;
-    }).length || 0;
-    
-    return newBookingsCount + newPurchasesCount + newCancellationsCount + newRescheduleCount;
-  }, [bookings, pendingPurchases, cancellations, rescheduleRequests, lastViewedAt]);
+  const badgeCompareDate = useMemo(() => defaultCompareDate(lastViewedAt), [lastViewedAt]);
+  const newNotificationsCount = useMemo(
+    () => unifiedNotifications.filter((item) => isNotificationNew(item.createdAt, badgeCompareDate)).length,
+    [unifiedNotifications, badgeCompareDate],
+  );
 
   // Set initial app badge based on notification count
   useEffect(() => {
@@ -331,12 +284,10 @@ const CreatorDashboard = () => {
       >
         <PushPermissionCard userId={creatorName || undefined} role="creator" />
         <CreatorNotificationsTab
-          creatorName={creatorName}
-          lastViewedAt={lastViewedAt}
-          onOpenUsers={() => {
-            setNotificationsOpen(false);
-            handleTabChange("users");
-          }}
+          notifications={unifiedNotifications}
+          isLoading={notificationsLoading}
+          compareDate={seenSnapshot ?? badgeCompareDate}
+          onSelect={handleSelectNotification}
         />
       </NotificationsDialog>
 

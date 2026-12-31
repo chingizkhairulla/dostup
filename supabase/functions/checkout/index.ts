@@ -29,6 +29,7 @@ import {
 } from '../_shared/subscription.ts'
 import { escapeIlike } from '../_shared/profiles.ts'
 import { namesFromBody, saveBuyerName } from '../_shared/buyerName.ts'
+import { resolveProfileDisplayName, sendNotification } from '../_shared/notifications.ts'
 import { serve } from '../_shared/serve.ts'
 
 serve(async (req) => {
@@ -378,6 +379,14 @@ serve(async (req) => {
       if (data.status === 'completed') {
         await onPurchaseCompleted(supabase, data)
         await afterPaidPurchase(supabase, data)
+        await sendNotification(supabase, { buyerProfileId: user.userId }, {
+          kind: 'access_opened',
+          productId,
+          params: { product: product.title ?? '', purchaseId: data.id },
+          url: '/dashboard',
+          eventKey: `access_opened:${data.id}`,
+          data: { purchaseId: String(data.id) },
+        })
       }
       return json({ purchase: data })
     }
@@ -431,7 +440,7 @@ serve(async (req) => {
     if (action === 'list_notifications') {
       const { data, error } = await supabase
         .from('app_notifications')
-        .select('id, product_id, kind, title, body, params, created_at')
+        .select('id, product_id, kind, title, body, params, url, created_at')
         .eq('buyer_profile_id', user.userId)
         .order('created_at', { ascending: false })
         .limit(100)
@@ -494,14 +503,13 @@ serve(async (req) => {
         .eq('is_trial', true)
         .or(`trial_ends_at.is.null,trial_ends_at.gt."${leftAt}"`)
       const { data: product } = await supabase.from('products').select('id, title, creator_account_id').eq('id', productId).maybeSingle()
-      const { data: me } = await supabase.from('profiles').select('display_name').eq('id', user.userId).maybeSingle()
+      const person = await resolveProfileDisplayName(supabase, user.userId)
       if (product?.creator_account_id) {
         await notify(supabase, { creatorAccountId: product.creator_account_id }, {
           productId,
           kind: 'waitlist_left',
-          title: `${me?.display_name || 'Покупатель'} вышел из листа ожидания`,
-          body: product.title ?? '',
-          params: { name: me?.display_name || 'Покупатель', product: product.title ?? '' },
+          url: '/creator?tab=users&products=all',
+          params: { name: person.name, nickname: person.nickname, product: product.title ?? '' },
         })
       }
       return json({ ok: true })

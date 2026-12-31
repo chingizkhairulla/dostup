@@ -4,6 +4,7 @@ import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subsc
 import { appBaseUrl, sendTransactionalEmail } from '../_shared/transactional-email.ts'
 import { processTrialsAndWaitlists, releaseSeats } from '../_shared/trial.ts'
 import { isInternalRequest } from '../_shared/internal.ts'
+import { sendNotification } from '../_shared/notifications.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,20 +37,18 @@ async function buyerEmail(
 async function sendRenewalPush(
   supabase: ReturnType<typeof serviceClient>,
   profileId: string,
-  title: string,
-  body: string,
+  productTitle: string,
   productId: string,
+  subId: string,
 ): Promise<void> {
-  const { error } = await supabase.functions.invoke('send-push-notification', {
-    body: {
-      userId: profileId,
-      title,
-      body,
-      data: { type: 'subscription_renewal', productId },
-      targetRole: 'student',
-    },
+  await sendNotification(supabase, { buyerProfileId: profileId }, {
+    kind: 'payment_soon',
+    productId,
+    params: { product: productTitle },
+    url: '/dashboard',
+    eventKey: `payment_soon:${subId}:${new Date().toISOString().slice(0, 10)}`,
+    data: { productId },
   })
-  if (error) console.error('renewal push failed', error)
 }
 
 Deno.serve(async (req) => {
@@ -95,10 +94,8 @@ Deno.serve(async (req) => {
 
       const paymentUrl = `${baseUrl}/checkout/${encodeURIComponent(product.slug || product.id)}`
       const endLabel = formatDateRu(sub.current_period_end)
-      const title = 'Скоро продление подписки'
-      const body = `${product.title}: оплатите следующий период до ${endLabel}`
-
-      await sendRenewalPush(supabase, sub.buyer_profile_id, title, body, sub.product_id)
+      const title = 'Скоро оплата'
+      await sendRenewalPush(supabase, sub.buyer_profile_id, product.title, sub.product_id, sub.id)
 
       const email = await buyerEmail(supabase, sub.buyer_profile_id)
       if (email) {

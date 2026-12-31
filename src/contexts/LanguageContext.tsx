@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { Language, resolveLanguage, translate, TranslationKey } from "@/lib/translations";
+import { syncAccountLanguage } from "@/lib/firebase";
 
 interface LanguageContextType {
   language: Language;
@@ -29,6 +30,7 @@ export const LanguageProvider = ({ children }: LanguageProviderProps) => {
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
     localStorage.setItem("language", lang);
+    void syncAccountLanguage(lang);
   };
 
   const t = (key: TranslationKey, params?: Record<string, string | number>): string => {

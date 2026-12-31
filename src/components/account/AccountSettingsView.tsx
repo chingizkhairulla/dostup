@@ -241,9 +241,7 @@ export const AccountSettingsView = ({
   };
 
   const handleLogout = async () => {
-    if (userId) {
-      await unregisterPushToken(userId).catch(console.error);
-    }
+    await unregisterPushToken().catch(console.error);
     await logout();
     navigate("/");
   };

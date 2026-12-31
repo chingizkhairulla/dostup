@@ -20,6 +20,7 @@ import {
   type StoredAppSession,
 } from "@/lib/creatorAuth";
 import { ensureUserTimezoneDetected } from "@/lib/timezones";
+import { unregisterPushToken } from "@/lib/firebase";
 
 export type AuthStatus = "loading" | "authenticated" | "guest";
 
@@ -561,6 +562,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
 
   const logout = async () => {
     loggingOutRef.current = true;
+    await unregisterPushToken().catch(() => false);
     const ended = endServerSession();
     clearAppSession();
     setNicknameState(undefined);

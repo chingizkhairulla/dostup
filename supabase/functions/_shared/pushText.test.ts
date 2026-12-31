@@ -7,12 +7,12 @@ Deno.test('unknown languages fall back to Russian', () => {
 })
 
 Deno.test('seller texts exist in every language', () => {
-  for (const text of [newBuyerText(), waitingBuyersText(1), waitingBuyersText(3)]) {
+  for (const text of [newBuyerText('Айжан', 'Python'), waitingBuyersText(1, 'Айжан', 'Python')]) {
     expectEqual(parseLocalizedPush(text), text, text.ru.title)
   }
 })
 
 Deno.test('a text without one of the languages is not used', () => {
-  const { ru, kk } = newBuyerText()
+  const { ru, kk } = newBuyerText('Айжан', 'Python')
   expectEqual(parseLocalizedPush({ ru, kk }), null, 'without English')
 })

@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { ATTACHMENT_LABEL, sanitizeChatAttachments, withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
 import { findSupportThread, openSupportThread, resolveSupportUser } from '../_shared/supportThread.ts'
+import { sendNotification, type NotificationKind } from '../_shared/notifications.ts'
 import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
@@ -13,28 +14,25 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 }
 
-async function notifyModerators(title: string, bodyText: string, data?: Record<string, string>) {
-  try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const serviceRoleKey = getServiceKey()
-    if (!supabaseUrl || !serviceRoleKey) return
-    await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceRoleKey}`,
-        apikey: serviceRoleKey,
-      },
-      body: JSON.stringify({
-        targetRole: 'moderator',
-        title,
-        body: bodyText,
-        data: data || {},
-      }),
-    })
-  } catch (err) {
-    console.error('Error sending moderator push notification:', err)
-  }
+async function notifyModerators(
+  supabase: ReturnType<typeof createClient>,
+  title: string,
+  bodyText: string,
+  data?: Record<string, string>,
+) {
+  const kind: NotificationKind = data?.type === 'moderator_topic'
+    ? 'moderator_topic'
+    : data?.type === 'moderator_support'
+      ? 'moderator_support'
+      : 'moderator_report'
+  await sendNotification(supabase, { moderator: true }, {
+    kind,
+    customTitle: title,
+    customBody: bodyText,
+    url: data?.url,
+    channels: ['push'],
+    data: data || {},
+  })
 }
 
 serve(async (req) => {
@@ -92,6 +90,7 @@ serve(async (req) => {
 
       if (error) return json({ error: error.message }, 500)
       await notifyModerators(
+        supabase,
         isSellerReport ? 'Новая жалоба на продавца' : 'Новая жалоба на продукт',
         `«${title}» · ${reason}`,
         { type: 'moderator_report', reportId: report.id, ...(isSellerReport ? { sellerHandle: seller_handle } : { productId: product_id }) },
@@ -106,6 +105,7 @@ serve(async (req) => {
       const topic = typeof body.topic_name === 'string' ? body.topic_name.trim().slice(0, 100) : ''
       if (!topic) return json({ error: 'topic_name required' }, 400)
       await notifyModerators(
+        supabase,
         'Предложена новая тема',
         `Тема: «${topic}» от ${author.displayName}`,
         { type: 'moderator_topic', title: topic }
@@ -159,6 +159,7 @@ serve(async (req) => {
       }).eq('id', thread.id)
 
       await notifyModerators(
+        supabase,
         `Новое сообщение: ${user.displayName}`,
         preview.slice(0, 120),
         {

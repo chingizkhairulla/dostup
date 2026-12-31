@@ -1,5 +1,4 @@
-import { usePriceNotifications } from "@/hooks/usePriceNotifications";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import AuthSplash from "@/components/auth/AuthSplash";
@@ -19,9 +18,9 @@ import MaterialsTab from "@/components/dashboard/MaterialsTab";
 import ScheduleTab from "@/components/dashboard/ScheduleTab";
 import MaterialsProtectionNotice from "@/components/materials/MaterialsProtectionNotice";
 import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
-import { useSimplePurchases, useSimpleSubscriptions } from "@/hooks/useSimplePurchases";
-import { buildPaymentReminders } from "@/lib/paymentReminders";
 import { useRealtimeStudentNotifications } from "@/hooks/useRealtimeStudentNotifications";
+import { useBuyerUnifiedNotifications } from "@/hooks/useUnifiedNotifications";
+import { defaultCompareDate, isNotificationNew, type UnifiedNotification } from "@/lib/notifications";
 import { useFCMRegistration } from "@/hooks/useFCMRegistration";
 import { setAppBadge, clearAppBadge } from "@/lib/appBadge";
 import { useAppResume } from "@/hooks/useAppResume";
@@ -31,6 +30,7 @@ import { cn } from "@/lib/utils";
 
 const Dashboard = () => {
   const [lastViewedAt, setLastViewedAt] = useState<Date | null>(null);
+  const [seenSnapshot, setSeenSnapshot] = useState<Date | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const { user, status, profileType, isLoggingOut } = useSimpleAuth();
@@ -46,15 +46,6 @@ const Dashboard = () => {
       : routeSection;
   useAppResume();
 
-  useEffect(() => {
-    if (routeSection === "notifications") {
-      setNotificationsOpen(true);
-      navigate(lastSectionPath.current, { replace: true });
-    } else if (!isAccountView) {
-      lastSectionPath.current = location.pathname;
-    }
-  }, [routeSection, isAccountView, location.pathname, navigate]);
-
   const lastViewedKey = user?.id ? `student_notifications_last_viewed_${user.id}` : null;
 
   useEffect(() => {
@@ -62,6 +53,32 @@ const Dashboard = () => {
     const saved = localStorage.getItem(lastViewedKey);
     if (saved) setLastViewedAt(new Date(saved));
   }, [lastViewedKey]);
+
+  const openNotifications = useCallback(() => {
+    const stored = lastViewedKey ? localStorage.getItem(lastViewedKey) : null;
+    const prev = stored ? new Date(stored) : lastViewedAt;
+    setSeenSnapshot(defaultCompareDate(prev));
+    setNotificationsOpen(true);
+    if (!lastViewedKey) return;
+    const now = new Date();
+    localStorage.setItem(lastViewedKey, now.toISOString());
+    setLastViewedAt(now);
+    clearAppBadge();
+  }, [lastViewedAt, lastViewedKey]);
+
+  const handleSelectNotification = useCallback((item: UnifiedNotification) => {
+    setNotificationsOpen(false);
+    navigate(item.url || "/dashboard");
+  }, [navigate]);
+
+  useEffect(() => {
+    if (routeSection === "notifications") {
+      openNotifications();
+      navigate(lastSectionPath.current, { replace: true });
+    } else if (!isAccountView) {
+      lastSectionPath.current = location.pathname;
+    }
+  }, [routeSection, isAccountView, location.pathname, navigate, openNotifications]);
 
   const { data: purchasedProductIds = [] } = useQuery({
     queryKey: ["student-purchased-product-ids", user?.id],
@@ -77,121 +94,13 @@ const Dashboard = () => {
     enabled: !!user?.id,
   });
 
-  const { data: cancellations = [] } = useQuery({
-    queryKey: ["student-cancellations-count", user?.id],
-    queryFn: async () => {
-      if (!user?.id) return [];
-      const data = await invokeApi<{ cancellations: { id: string; cancelled_at: string; cancelled_by: string }[] }>("manage-bookings", {
-        action: "list_cancellations",
-        ...studentCreds(),
-      });
-      return (data.cancellations ?? [])
-        .filter((c) => c.cancelled_by === "creator" || c.cancelled_by === "teacher")
-        .sort((a, b) => new Date(b.cancelled_at).getTime() - new Date(a.cancelled_at).getTime())
-        .slice(0, 50);
-    },
-    enabled: !!user?.id,
-  });
+  const { notifications: unifiedNotifications, isLoading: notificationsLoading } = useBuyerUnifiedNotifications(user?.id, purchasedProductIds);
 
-  const { data: confirmedPurchases = [] } = useQuery({
-    queryKey: ["student-confirmed-purchases-count", user?.id],
-    queryFn: async () => {
-      if (!user?.id) return [];
-      const data = await invokeApi<{ purchases: { id: string; created_at?: string; confirmed_at?: string | null }[] }>("checkout", {
-        action: "list_my_purchases",
-        ...studentCreds(),
-        status: "completed",
-      });
-      return (data.purchases ?? [])
-        .map((p) => ({ id: p.id, confirmed_at: p.confirmed_at || p.created_at || null }))
-        .filter((p): p is { id: string; confirmed_at: string } => !!p.confirmed_at)
-        .sort((a, b) => new Date(b.confirmed_at).getTime() - new Date(a.confirmed_at).getTime())
-        .slice(0, 50);
-    },
-    enabled: !!user?.id,
-  });
-
-  const { data: materialUnlocks = [] } = useQuery({
-    queryKey: ["student-material-unlocks-count", purchasedProductIds],
-    queryFn: async () => {
-      if (purchasedProductIds.length === 0) return [];
-      const data = await invokeApi<{ unlocks: { id: string; unlocked_at: string; product_id?: string | null }[] }>("manage-materials", {
-        action: "list_unlocks",
-        ...studentCreds(),
-      });
-      return (data.unlocks ?? [])
-        .filter((u) => !u.product_id || purchasedProductIds.includes(u.product_id))
-        .sort((a, b) => new Date(b.unlocked_at).getTime() - new Date(a.unlocked_at).getTime())
-        .slice(0, 50);
-    },
-    enabled: purchasedProductIds.length > 0,
-  });
-
-  const { data: rejectedReschedules = [] } = useQuery({
-    queryKey: ["student-rejected-reschedules-count", user?.id],
-    queryFn: async () => {
-      if (!user?.id) return [];
-      const data = await invokeApi<{ requests: { id: string; responded_at: string | null }[] }>("manage-bookings", {
-        action: "list_reschedule_requests",
-        ...studentCreds(),
-        status: "rejected",
-      });
-      return (data.requests ?? [])
-        .sort((a, b) => new Date(b.responded_at || 0).getTime() - new Date(a.responded_at || 0).getTime())
-        .slice(0, 50);
-    },
-    enabled: !!user?.id,
-  });
-
-  const { data: incomingReschedules = [] } = useQuery({
-    queryKey: ["student-incoming-reschedules-count", user?.id],
-    queryFn: async () => {
-      if (!user?.id) return [];
-      const data = await invokeApi<{ requests: { id: string; created_at: string; requested_by?: string }[] }>("manage-bookings", {
-        action: "list_reschedule_requests",
-        ...studentCreds(),
-        status: "pending",
-      });
-      return (data.requests ?? [])
-        .filter((r) => r.requested_by !== "student")
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-        .slice(0, 50);
-    },
-    enabled: !!user?.id,
-  });
-
-  const { data: priceNotifications } = usePriceNotifications(user?.id);
-  const { data: subscriptions = [] } = useSimpleSubscriptions();
-  const { data: myPurchases = [] } = useSimplePurchases();
-  const { data: pendingProductIds = [] } = useQuery({
-    queryKey: ["student-pending-product-ids", user?.id],
-    queryFn: async () => {
-      if (!user?.id) return [] as string[];
-      const data = await invokeApi<{ purchases: { product_id: string }[] }>("checkout", {
-        action: "list_my_purchases",
-        ...studentCreds(),
-        status: "pending",
-      });
-      return [...new Set((data.purchases ?? []).map((p) => p.product_id))];
-    },
-    enabled: !!user?.id,
-  });
-  const paymentReminders = useMemo(
-    () => buildPaymentReminders(subscriptions, myPurchases, pendingProductIds),
-    [subscriptions, myPurchases, pendingProductIds],
+  const badgeCompareDate = useMemo(() => defaultCompareDate(lastViewedAt), [lastViewedAt]);
+  const newNotificationsCount = useMemo(
+    () => unifiedNotifications.filter((item) => isNotificationNew(item.createdAt, badgeCompareDate)).length,
+    [unifiedNotifications, badgeCompareDate],
   );
-
-  const newNotificationsCount = useMemo(() => {
-    const compareDate = lastViewedAt || new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const newCancellations = cancellations.filter((c) => new Date(c.cancelled_at) > compareDate).length;
-    const newPurchases = confirmedPurchases.filter((p) => p.confirmed_at && new Date(p.confirmed_at) > compareDate).length;
-    const newUnlocks = materialUnlocks.filter((u) => new Date(u.unlocked_at) > compareDate).length;
-    const newRejections = rejectedReschedules.filter((r) => r.responded_at && new Date(r.responded_at) > compareDate).length;
-    const newIncoming = incomingReschedules.filter((r) => r.created_at && new Date(r.created_at) > compareDate).length;
-    const newPrices = priceNotifications?.filter((n) => new Date(n.created_at) > compareDate).length ?? 0;
-    const newPaymentReminders = paymentReminders.filter((r) => new Date(r.triggerDate) > compareDate).length;
-    return newCancellations + newPurchases + newUnlocks + newRejections + newIncoming + newPrices + newPaymentReminders;
-  }, [cancellations, confirmedPurchases, materialUnlocks, rejectedReschedules, incomingReschedules, priceNotifications, paymentReminders, lastViewedAt]);
 
   useRealtimeStudentNotifications(user?.id, !!user, newNotificationsCount, purchasedProductIds);
 
@@ -206,14 +115,6 @@ const Dashboard = () => {
       setAppBadge(newNotificationsCount);
     }
   }, [newNotificationsCount, notificationsOpen]);
-
-  useEffect(() => {
-    if (!notificationsOpen || !lastViewedKey) return;
-    const now = new Date();
-    localStorage.setItem(lastViewedKey, now.toISOString());
-    setLastViewedAt(now);
-    clearAppBadge();
-  }, [notificationsOpen, lastViewedKey]);
 
   useEffect(() => {
     if (status === "loading") return;
@@ -267,7 +168,7 @@ const Dashboard = () => {
           <HeaderNotificationsButton
             active={notificationsOpen}
             count={newNotificationsCount}
-            onClick={() => setNotificationsOpen(true)}
+            onClick={openNotifications}
           />
           <HeaderAccountControl mobileNav />
         </AppHeader>
@@ -297,12 +198,10 @@ const Dashboard = () => {
       >
         <PushPermissionCard userId={user.id || undefined} role="student" />
         <NotificationsTab
-          lastViewedAt={lastViewedAt}
-          purchasedProductIds={purchasedProductIds}
-          onOpenPurchases={() => {
-            setNotificationsOpen(false);
-            navigate("/dashboard");
-          }}
+          notifications={unifiedNotifications}
+          isLoading={notificationsLoading}
+          compareDate={seenSnapshot ?? badgeCompareDate}
+          onSelect={handleSelectNotification}
         />
       </NotificationsDialog>
 

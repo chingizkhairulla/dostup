@@ -1,8 +1,25 @@
 import { getServiceKey } from '../_shared/keys.ts'
 import { isAllowedLink } from '../_shared/links.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { sendNotification } from '../_shared/notifications.ts'
+import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { resolveCreator } from '../_shared/session.ts'
 import { serve } from '../_shared/serve.ts'
+
+function htmlPreview(html: string, max = 120): string {
+  const plain = html
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/p>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain
+}
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -56,6 +73,31 @@ serve(async (req) => {
         .select()
         .single()
       if (error) return json({ error: error.message }, 500)
+
+      // Notify every buyer with active access to this product.
+      try {
+        const [{ data: product }, buyerIds] = await Promise.all([
+          supabase.from('products').select('title').eq('id', productId).maybeSingle(),
+          activeBuyerIds(supabase, productId, { includeTrials: true }),
+        ])
+        const preview = htmlPreview(contentHtml)
+        const productTitle = (product?.title as string | undefined) ?? ''
+        await Promise.all(
+          buyerIds.map((buyerProfileId) =>
+            sendNotification(supabase, { buyerProfileId }, {
+              kind: 'channel_message',
+              productId,
+              params: { product: productTitle, preview },
+              url: '/dashboard/announcements',
+              eventKey: `channel_message:${data.id}:${buyerProfileId}`,
+              data: { productId, announcementId: String(data.id) },
+            })
+          ),
+        )
+      } catch (notifyErr) {
+        console.error('announcement notification failed', notifyErr)
+      }
+
       return json({ announcement: data })
     }
 

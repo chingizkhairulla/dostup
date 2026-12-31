@@ -1,6 +1,7 @@
 import { serve } from '../_shared/serve.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
+import { sendNotification } from '../_shared/notifications.ts'
 import { getServiceKey } from '../_shared/keys.ts'
 import { endSellerSessions } from '../_shared/profiles.ts'
 
@@ -200,6 +201,38 @@ serve(async (req) => {
         last_message_preview: text.trim().slice(0, 200),
         unread_for_user: (thread.unread_for_user ?? 0) + 1,
       }).eq('id', thread_id)
+
+      // Notify the user about the support reply via the unified notification function.
+      const cleanPreview = text.trim().slice(0, 120)
+      const baseInput = {
+        kind: 'new_message' as const,
+        params: { isSupport: true, preview: cleanPreview, threadId: String(thread_id) },
+        eventKey: `support_reply:${thread_id}:${Date.now()}`,
+        data: { threadId: String(thread_id) },
+      }
+      if (thread.user_type === 'creator') {
+        const { data: acc } = await supabase
+          .from('creator_accounts')
+          .select('id')
+          .eq('login', thread.user_ref)
+          .maybeSingle()
+        if (acc?.id) {
+          await sendNotification(supabase, { creatorAccountId: acc.id }, {
+            ...baseInput,
+            url: '/creator?chat=support',
+          })
+        }
+      } else if (thread.user_type === 'teacher') {
+        await sendNotification(supabase, { teacherUserId: thread.user_ref }, {
+          ...baseInput,
+          url: '/teacher?tab=support',
+        })
+      } else if (thread.user_ref) {
+        await sendNotification(supabase, { buyerProfileId: thread.user_ref }, {
+          ...baseInput,
+          url: '/dashboard?chat=support',
+        })
+      }
       return json({ success: true })
     }
 
