@@ -9,9 +9,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { format, parseISO } from "date-fns";
-import { ru } from "date-fns/locale";
+import { enUS, kk, ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { useEffect } from "react";
+import { reasonText, studentName } from "@/lib/cancellationReasons";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
 import { StudentMovedLessons } from "@/components/schedule/LessonMovedNotice";
 
@@ -43,6 +44,7 @@ interface TeacherNotificationsTabProps {
 
 const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: TeacherNotificationsTabProps) => {
   const { language } = useLanguage();
+  const locale = { en: enUS, kk, ru }[language];
   const queryClient = useQueryClient();
   const [rejectingRequestId, setRejectingRequestId] = useState<string | null>(null);
 
@@ -171,10 +173,10 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teacher-reschedule-requests"] });
-      toast.success(language === "ru" ? "Перенос подтверждён" : "Ауыстыру расталды");
+      toast.success({ ru: "Перенос подтверждён", kk: "Ауыстыру расталды", en: "Reschedule approved" }[language]);
     },
     onError: () => {
-      toast.error(language === "ru" ? "Ошибка при подтверждении" : "Растау қатесі");
+      toast.error({ ru: "Ошибка при подтверждении", kk: "Растау қатесі", en: "Could not approve" }[language]);
     },
   });
 
@@ -191,10 +193,10 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teacher-reschedule-requests"] });
       setRejectingRequestId(null);
-      toast.success(language === "ru" ? "Запрос отклонён" : "Сұраныс қабылданбады");
+      toast.success({ ru: "Запрос отклонён", kk: "Сұраныс қабылданбады", en: "Request declined" }[language]);
     },
     onError: () => {
-      toast.error(language === "ru" ? "Ошибка" : "Қате");
+      toast.error({ ru: "Ошибка", kk: "Қате", en: "Error" }[language]);
     },
   });
 
@@ -265,7 +267,7 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
           <CardHeader className="pb-2 px-3 pt-3">
             <CardTitle className="text-base flex items-center gap-2 text-primary">
               <Timer className="w-4 h-4" />
-              {language === "ru" ? "Запросы на перенос" : "Ауыстыру сұраныстары"} ({rescheduleRequests.length})
+              {{ ru: "Запросы на перенос", kk: "Ауыстыру сұраныстары", en: "Reschedule requests" }[language]} ({rescheduleRequests.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
@@ -281,15 +283,15 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-medium text-foreground truncate">{request.user_name}</span>
-                            {isNew && <Badge variant="default" className="text-[10px] px-1.5 py-0">{language === "ru" ? "Новое" : "Жаңа"}</Badge>}
+                            <span className="text-sm font-medium text-foreground truncate">{studentName(request.user_name, language)}</span>
+                            {isNew && <Badge variant="default" className="text-[10px] px-1.5 py-0">{{ ru: "Новое", kk: "Жаңа", en: "New" }[language]}</Badge>}
                           </div>
                         </div>
                       </div>
                     </div>
                     <div className="pl-8 space-y-2">
                       <p className="text-xs text-muted-foreground">
-                        {language === "ru" ? "просит перенести" : "ауыстыруды сұрайды"}: <span className="font-medium text-foreground">{request.product_title}</span>
+                        {{ ru: "просит перенести", kk: "ауыстыруды сұрайды", en: "asks to move" }[language]}: <span className="font-medium text-foreground">{request.product_title}</span>
                       </p>
                       <div className="flex items-center gap-2 text-xs">
                         <span className="font-medium text-orange-500">{request.old_time?.slice(0, 5)}</span>
@@ -301,7 +303,7 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                           {request.reasons && request.reasons.length > 0 && (
                             <div className="flex flex-wrap gap-1">
                               {request.reasons.map((reason, idx) => (
-                                <Badge key={idx} variant="outline" className="text-xs px-1.5 py-0">{reason}</Badge>
+                                <Badge key={idx} variant="outline" className="text-xs px-1.5 py-0">{reasonText(reason, language)}</Badge>
                               ))}
                             </div>
                           )}
@@ -310,10 +312,10 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                       )}
                       <div className="flex items-center gap-2 mt-2">
                         <Button size="sm" onClick={() => approveReschedule.mutate(request)} disabled={approveReschedule.isPending || rejectReschedule.isPending} className="h-7 text-xs px-2">
-                          {approveReschedule.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><Check className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Подтвердить" : "Растау"}</>}
+                          {approveReschedule.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><Check className="w-3.5 h-3.5 mr-1" />{{ ru: "Подтвердить", kk: "Растау", en: "Approve" }[language]}</>}
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => setRejectingRequestId(request.id)} disabled={approveReschedule.isPending || rejectReschedule.isPending} className="h-7 text-xs px-2 text-destructive border-destructive/30">
-                          {rejectReschedule.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><X className="w-3.5 h-3.5 mr-1" />{language === "ru" ? "Отклонить" : "Қабылдамау"}</>}
+                          {rejectReschedule.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><X className="w-3.5 h-3.5 mr-1" />{{ ru: "Отклонить", kk: "Қабылдамау", en: "Decline" }[language]}</>}
                         </Button>
                       </div>
                     </div>
@@ -328,8 +330,8 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
       {allNotifications.length === 0 && rescheduleRequests.length === 0 ? (
         <div className="text-center py-12">
           <Bell className="w-12 h-12 text-muted-foreground/50 mx-auto mb-3" />
-          <p className="text-muted-foreground">{language === "ru" ? "Уведомлений пока нет" : "Хабарландырулар әзірше жоқ"}</p>
-          <p className="text-sm text-muted-foreground mt-1">{language === "ru" ? "Здесь будут появляться записи и отмены" : "Мұнда жазбалар мен бас тартулар пайда болады"}</p>
+          <p className="text-muted-foreground">{{ ru: "Уведомлений пока нет", kk: "Хабарландырулар әзірше жоқ", en: "No notifications yet" }[language]}</p>
+          <p className="text-sm text-muted-foreground mt-1">{{ ru: "Здесь будут появляться записи и отмены", kk: "Мұнда жазбалар мен бас тартулар пайда болады", en: "Bookings and cancellations will appear here" }[language]}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -348,13 +350,13 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-medium truncate">{booking.user?.name || "—"}</p>
-                        {isNew && <Badge variant="default" className="text-xs px-2 py-0.5">{language === "ru" ? "Новое" : "Жаңа"}</Badge>}
+                        {isNew && <Badge variant="default" className="text-xs px-2 py-0.5">{{ ru: "Новое", kk: "Жаңа", en: "New" }[language]}</Badge>}
                       </div>
                       <p className="text-sm text-muted-foreground mt-1 line-clamp-1">
-                        {language === "ru" ? "записался на" : "жазылды"} {booking.schedule?.product?.title || booking.schedule?.title}
+                        {{ ru: "записался на", kk: "жазылды", en: "booked" }[language]} {booking.schedule?.product?.title || booking.schedule?.title}
                       </p>
                       <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{booking.time_slot?.date && format(parseISO(booking.time_slot.date), "d MMM", { locale: ru })}</span>
+                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{booking.time_slot?.date && format(parseISO(booking.time_slot.date), "d MMM", { locale })}</span>
                         <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{booking.time_slot?.start_time?.slice(0, 5)}</span>
                       </div>
                     </div>
@@ -373,18 +375,18 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium truncate">{cancellation.user_name}</p>
-                        {isNew && <Badge variant="destructive" className="text-xs px-2 py-0.5">{language === "ru" ? "Новое" : "Жаңа"}</Badge>}
+                        <p className="text-sm font-medium truncate">{studentName(cancellation.user_name, language)}</p>
+                        {isNew && <Badge variant="destructive" className="text-xs px-2 py-0.5">{{ ru: "Новое", kk: "Жаңа", en: "New" }[language]}</Badge>}
                       </div>
                       <p className="text-sm text-muted-foreground mt-1 line-clamp-1">
-                        {language === "ru" ? "отменил запись на" : "жазбасын бас тартты"} {cancellation.product_title}
+                        {{ ru: "отменил запись на", kk: "жазбасын бас тартты", en: "cancelled the booking for" }[language]} {cancellation.product_title}
                       </p>
                       {((cancellation.cancellation_reasons?.length > 0) || cancellation.cancellation_comment) && (
                         <div className="mt-2 p-2 bg-destructive/5 rounded">
                           {cancellation.cancellation_reasons?.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
                               {cancellation.cancellation_reasons.map((reason: string, idx: number) => (
-                                <Badge key={idx} variant="outline" className="text-xs px-1.5 py-0.5 border-destructive/30 text-destructive">{reason}</Badge>
+                                <Badge key={idx} variant="outline" className="text-xs px-1.5 py-0.5 border-destructive/30 text-destructive">{reasonText(reason, language)}</Badge>
                               ))}
                             </div>
                           )}
@@ -392,7 +394,7 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                         </div>
                       )}
                       <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{cancellation.slot_date && format(parseISO(cancellation.slot_date), "d MMM", { locale: ru })}</span>
+                        <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{cancellation.slot_date && format(parseISO(cancellation.slot_date), "d MMM", { locale })}</span>
                         <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{cancellation.slot_time?.slice(0, 5)}</span>
                       </div>
                     </div>
@@ -414,10 +416,10 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-medium">
                           {isApproved
-                            ? (language === "ru" ? "Перенос подтверждён" : "Ауыстыру расталды")
-                            : (language === "ru" ? "Перенос отклонён" : "Ауыстыру қабылданбады")}
+                            ? ({ ru: "Перенос подтверждён", kk: "Ауыстыру расталды", en: "Reschedule approved" }[language])
+                            : ({ ru: "Перенос отклонён", kk: "Ауыстыру қабылданбады", en: "Reschedule declined" }[language])}
                         </p>
-                        {isNew && <Badge variant={isApproved ? "default" : "destructive"} className="text-xs px-2 py-0.5">{language === "ru" ? "Новое" : "Жаңа"}</Badge>}
+                        {isNew && <Badge variant={isApproved ? "default" : "destructive"} className="text-xs px-2 py-0.5">{{ ru: "Новое", kk: "Жаңа", en: "New" }[language]}</Badge>}
                       </div>
                       <p className="text-sm text-muted-foreground mt-1">{response.product_title}</p>
                       <div className="flex items-center gap-2 text-xs mt-1">
@@ -427,11 +429,11 @@ const TeacherNotificationsTab = ({ teacherName, productIds, lastViewedAt }: Teac
                       </div>
                       {response.response_comment && (
                         <div className="mt-2 p-2 bg-muted/50 rounded">
-                          <p className="text-xs text-muted-foreground italic">"{response.response_comment}"</p>
+                          <p className="text-xs text-muted-foreground italic">"{reasonText(response.response_comment, language)}"</p>
                         </div>
                       )}
                       <p className="text-xs text-muted-foreground mt-1.5">
-                        {response.user_name} {isApproved ? (language === "ru" ? "подтвердил" : "растады") : (language === "ru" ? "отклонил" : "қабылдамады")}
+                        {studentName(response.user_name, language)} {isApproved ? ({ ru: "подтвердил", kk: "растады", en: "approved" }[language]) : ({ ru: "отклонил", kk: "қабылдамады", en: "declined" }[language])}
                       </p>
                     </div>
                   </div>

@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getServiceKey } from "../_shared/keys.ts";
+import { lessonMovedText } from "../_shared/notificationTexts.ts";
+import { toLanguage, type LocalizedPush } from "../_shared/pushText.ts";
 import { json } from "../_shared/http.ts";
 import { isInternalRequest } from "../_shared/internal.ts";
 
@@ -102,8 +104,7 @@ async function sendFCMToUser(
   supabase: any,
   userId: string,
   userRole: string,
-  title: string,
-  body: string,
+  localized: LocalizedPush,
   data?: Record<string, string>
 ): Promise<number> {
   const projectId = Deno.env.get("FCM_PROJECT_ID");
@@ -114,7 +115,7 @@ async function sendFCMToUser(
 
   const { data: tokens, error } = await supabase
     .from("push_tokens")
-    .select("id, fcm_token")
+    .select("id, fcm_token, language")
     .eq("user_id", userId)
     .eq("user_role", userRole);
 
@@ -131,7 +132,7 @@ async function sendFCMToUser(
       const message = {
         message: {
           token: tokenRecord.fcm_token,
-          data: { title, body, ...(data || {}) },
+          data: { ...localized[toLanguage(tokenRecord.language)], ...(data || {}) },
           webpush: {
             fcm_options: { link: "/dashboard" }
           }
@@ -175,16 +176,6 @@ async function sendFCMToUser(
   return successCount;
 }
 
-const MONTHS = ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."];
-const WEEKDAYS = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-
-// "2026-12-11" → "11 дек., Пт"
-function formatDay(date: string): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return date;
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${WEEKDAYS[d.getUTCDay()]}`;
-}
-
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -218,8 +209,6 @@ serve(async (req) => {
     const supabaseServiceKey = getServiceKey();
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const movedTo = `Урок перенесён на ${formatDay(record.new_date)}, ${String(record.new_time || "").slice(0, 5)}`;
-
     // A student moved their own lesson: tell the teacher. A seller's push tokens are not tied
     // to an account, so the seller sees it in the app's notifications only.
     if (record.rescheduled_by === "student") {
@@ -238,7 +227,7 @@ serve(async (req) => {
           { headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
-      const sentToTeacher = await sendFCMToUser(supabase, teacherId, "teacher", record.product_title || "Урок перенесён", movedTo, {
+      const sentToTeacher = await sendFCMToUser(supabase, teacherId, "teacher", lessonMovedText(record, false), {
         type: "reschedule",
         rescheduleId: record.id,
       });
@@ -257,20 +246,6 @@ serve(async (req) => {
       );
     }
 
-    let reasonText = "";
-    if (record.comment) {
-      reasonText = record.comment;
-    } else if (record.reasons?.length > 0) {
-      reasonText = record.reasons.join(", ");
-    }
-
-    const title = record.product_title || "Урок перенесён";
-    let body = movedTo;
-
-    if (reasonText) {
-      body += `. Причина: ${reasonText}`;
-    }
-
     const notificationData = {
       type: "reschedule",
       rescheduleId: record.id
@@ -280,8 +255,7 @@ serve(async (req) => {
       supabase,
       studentUserId,
       "student",
-      title,
-      body,
+      lessonMovedText(record, true),
       notificationData
     );
 
