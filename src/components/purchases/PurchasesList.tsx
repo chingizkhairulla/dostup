@@ -8,7 +8,8 @@ import ReviewProductDialog from "@/components/reviews/ReviewProductDialog";
 import { Stars } from "@/components/reviews/ReviewItem";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useProductReviews } from "@/hooks/useProductReviews";
-import { formatPriceTenge, productHref, type CatalogProduct } from "@/lib/catalog";
+import { productHref, type CatalogProduct } from "@/lib/catalog";
+import { priceOrFree } from "@/lib/marketplaceText";
 import type { AccessTerm, PurchaseRowData } from "@/lib/purchasePayment";
 import type { TranslationKey } from "@/lib/translations";
 import { cn } from "@/lib/utils";
@@ -114,7 +115,7 @@ const PurchaseRow = ({ data, product }: { data: PurchaseRowData; product: Catalo
       <div className="mt-3 grid grid-cols-2 lg:grid-cols-[1fr_1.5fr_1.1fr_1.2fr_1.2fr] xl:mt-0 xl:contents">
         <Cell label={t("purchasesColPrice")} className="border-b border-r pb-3">
           <p className="whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
-            {formatPriceTenge(data.amount || product.price)}
+            {priceOrFree(data.amount || product.price, language)}
           </p>
         </Cell>
         <Cell label={t("purchasesColAccess")} className="border-b pb-3">

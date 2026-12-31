@@ -721,8 +721,6 @@ export const englishTranslations = {
   subscriptionFirstCharge: "First payment",
   // Профили: пробный доступ, заявки, лист ожидания, удаление продукта
   productNoSeats: "No seats left",
-  storefrontChat: "Chat",
-  storefrontChatError: "Couldn't open the chat",
   trialDefaultLesson: "Book a trial lesson",
   trialDefaultPeriod: "Get trial access",
   storefrontApply: "Apply",

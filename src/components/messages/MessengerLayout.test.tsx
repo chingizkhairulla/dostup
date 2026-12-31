@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MessagesSquare } from "lucide-react";
 import { describe, expect, it } from "vitest";
 import { LanguageProvider } from "@/contexts/LanguageContext";
@@ -45,5 +45,34 @@ describe("the open chat in the list", () => {
 
     const phoneOnly = (el: Element) => tokens(el).filter((t) => !t.startsWith("md:")).sort();
     expect(phoneOnly(rowOf("Айгерим"))).toEqual(phoneOnly(rowOf("Болат")));
+  });
+});
+
+// A buyer's auto message landed in "Личные чаты" while the page opens on channels: nothing showed it.
+describe("unread messages", () => {
+  it("are counted on the category chip even when another category is open", () => {
+    const direct = { ...categories[0], key: "direct", label: "Личные чаты", items: [{ id: "c", title: "Продавец", unread: 2 }, { id: "d", title: "Школа", unread: 1 }] };
+    render(
+      <LanguageProvider>
+        <MessengerLayout categories={[categories[0], direct]} selectedId={null} onSelect={() => {}} />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("tab", { name: /Личные чаты/ })).toHaveTextContent("3");
+    expect(screen.getByRole("tab", { name: "Личные" })).toBeInTheDocument();
+  });
+
+  it("stay in view when the default chat is chosen after the person opened the category", () => {
+    const direct = { ...categories[0], key: "direct", label: "Личные чаты", items: [{ id: "c", title: "Продавец", unread: 1 }] };
+    const view = (selectedId: string | null) => (
+      <LanguageProvider>
+        <MessengerLayout categories={[categories[0], direct]} selectedId={selectedId} onSelect={() => {}} />
+      </LanguageProvider>
+    );
+    const { rerender } = render(view(null));
+    fireEvent.click(screen.getByRole("tab", { name: /Личные чаты/ }));
+    rerender(view("a"));
+
+    expect(screen.getByText("Продавец")).toBeInTheDocument();
   });
 });
