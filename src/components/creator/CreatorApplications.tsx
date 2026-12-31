@@ -303,6 +303,7 @@ const WaitlistCardDialog = ({ application, onClose }: { application: Application
     try {
       await decide(application.id, decision);
       await queryClient.invalidateQueries({ queryKey: ["creator-applications"] });
+      await queryClient.invalidateQueries({ queryKey: ["creator-pending-purchases"] });
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? localizeServerMessage(e.message, t) : t("saveFailed"));
@@ -354,6 +355,16 @@ const WaitlistCardDialog = ({ application, onClose }: { application: Application
               {application ? ` · ${appliedLabel(application, language)}` : ""}
             </DialogDescription>
             <div className="flex flex-wrap justify-end gap-2">
+              {application && application.status !== "allowed" && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => setConfirmRemove(true)}
+                  className="flex h-10 items-center justify-center rounded-xl px-4 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-60"
+                >
+                  {t("waitlistRemove")}
+                </button>
+              )}
               {application?.status === "payment_issue" ? (
                 <button
                   type="button"
@@ -382,23 +393,14 @@ const WaitlistCardDialog = ({ application, onClose }: { application: Application
                   {busy === "close_payment" ? <Loader2 className="h-4 w-4 animate-spin" /> : t("waitlistClosePayment")}
                 </button>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRemove(true)}
-                    className="flex h-10 items-center justify-center rounded-xl px-4 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
-                  >
-                    {t("waitlistRemove")}
-                  </button>
-                  <button type="button" className={plain} disabled={busy !== null} onClick={() => void run("allow")}>
-                    {busy === "allow" ? <Loader2 className="h-4 w-4 animate-spin" /> : (
-                      <>
-                        <Check className="h-4 w-4" />
-                        {t("allowPayment")}
-                      </>
-                    )}
-                  </button>
-                </>
+                <button type="button" className={plain} disabled={busy !== null} onClick={() => void run("allow")}>
+                  {busy === "allow" ? <Loader2 className="h-4 w-4 animate-spin" /> : (
+                    <>
+                      <Check className="h-4 w-4" />
+                      {t("allowPayment")}
+                    </>
+                  )}
+                </button>
               )}
             </div>
           </>

@@ -52,7 +52,7 @@ serve(async (req) => {
       .maybeSingle()
 
     if (submission) {
-      await supabase
+      const { error: submissionError } = await supabase
         .from('payment_submissions')
         .update({
           verification_status: 'confirmed',
@@ -61,6 +61,7 @@ serve(async (req) => {
           rejection_reason: null,
         })
         .eq('id', submission.id)
+      if (submissionError) console.error('receipt status update failed', submissionError)
 
       await recordVerificationEvent(supabase, {
         submissionId: submission.id,

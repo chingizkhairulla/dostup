@@ -10,7 +10,7 @@ import {
   unauthorized,
   forbidden,
 } from '../_shared/session.ts'
-import { latestSubmissionsForPurchases } from '../_shared/purchase.ts'
+import { latestSubmissionsForPurchases, rejectPendingPurchase } from '../_shared/purchase.ts'
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
 import { activeBuyerIds } from '../_shared/productBuyers.ts'
 import { notify, releaseSeats, sendSellerMessage } from '../_shared/trial.ts'
@@ -242,7 +242,7 @@ serve(async (req) => {
       if (!app) return json({ error: 'Not found' }, 404)
       if (!(await creatorOwnsProduct(supabase, caller.accountId, app.product_id))) return forbidden()
       const { data: product } = await supabase.from('products').select('id, title').eq('id', app.product_id).maybeSingle()
-      if (app.status === 'payment_issue') return json({ error: 'Confirm the purchase from the payment issue card' }, 409)
+      if (app.status === 'payment_issue' && decision !== 'remove') return json({ error: 'Confirm the purchase from the payment issue card' }, 409)
       const title = product?.title ?? ''
       const now = new Date().toISOString()
 
@@ -281,6 +281,12 @@ serve(async (req) => {
           .update({ status: 'pending', decided_at: now, pay_until: null })
           .eq('id', app.id)
         return json({ ok: true, status: 'pending' })
+      }
+
+      if (app.status === 'payment_issue') {
+        const rejected = await rejectPendingPurchase(supabase, app.product_id, app.buyer_profile_id, `creator:${caller.login}`)
+        if (rejected.error) return json({ error: rejected.error }, 500)
+        if (!rejected.ok) return json({ error: 'Payment is already closed' }, 409)
       }
 
       // remove: gone from the waiting list for good; the trial (if still on) ends with it.

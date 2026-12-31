@@ -3,6 +3,7 @@ import { expectEqual, loadFunction, type Row, scheduleTables, type Tables } from
 const remind = await loadFunction(() => import('./index.ts'))
 const submitReceipt = await loadFunction(() => import('../submit-payment-receipt/index.ts'))
 const manageProducts = await loadFunction(() => import('../manage-products/index.ts'))
+const approvePurchase = await loadFunction(() => import('../approve-purchase/index.ts'))
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
 
@@ -86,4 +87,44 @@ Deno.test('a receipt notifies the seller once and starts the countdown', async (
   const notifiedAt = purchase.seller_notified_at
   await send('two')
   expectEqual([pushes(tables).length, purchase.seller_notified_at === notifiedAt], [1, true], 'second receipt')
+})
+
+const withPaymentIssue = (purchase: Row): Tables => ({
+  ...withPurchases(purchase),
+  payment_submissions: [{ id: 's', purchase_id: 'p', verification_status: 'manual_review', receipt_path: 'p/receipt.pdf' }],
+  product_applications: [{ id: 'app', product_id: 'a', buyer_profile_id: 'ann', status: 'payment_issue' }],
+})
+
+const decide = (tables: Tables, who: string, decision: string) =>
+  manageProducts(tables, who, { action: 'decide_application', applicationId: 'app', decision })
+
+const states = (tables: Tables) => [
+  tables.simple_purchases[0].status, tables.payment_submissions[0].verification_status, tables.product_applications[0].status,
+]
+
+Deno.test('a buyer with a payment problem can be removed and the receipt stays in history', async () => {
+  const tables = withPaymentIssue(waiting('p', 'ann', 'a', 2))
+  expectEqual((await decide(tables, 'seller-a', 'remove')).status, 200, 'status')
+  expectEqual(states(tables), ['rejected', 'rejected', 'removed'], 'after removal')
+  expectEqual(await run(tables), [], 'reminders')
+  expectEqual((await approvePurchase(tables, 'seller-a', { purchaseId: 'p' })).status, 409, 'late confirmation')
+})
+
+Deno.test('a payment confirmed a moment earlier is not rejected by the removal', async () => {
+  const tables = withPaymentIssue({ ...waiting('p', 'ann', 'a', 2), status: 'completed' })
+  expectEqual((await decide(tables, 'seller-a', 'remove')).status, 409, 'status')
+  expectEqual(states(tables), ['completed', 'manual_review', 'payment_issue'], 'nothing changed')
+})
+
+Deno.test('a payment problem allows only removal and only by its seller', async () => {
+  const tables = withPaymentIssue(waiting('p', 'ann', 'a', 2))
+  expectEqual((await decide(tables, 'seller-a', 'allow')).status, 409, 'allow')
+  expectEqual((await decide(tables, 'seller-b', 'remove')).status, 403, 'another seller')
+  expectEqual(states(tables), ['pending', 'manual_review', 'payment_issue'], 'nothing changed')
+})
+
+Deno.test('confirming a purchase confirms its receipt', async () => {
+  const tables = withPaymentIssue(waiting('p', 'ann', 'a', 2))
+  expectEqual((await approvePurchase(tables, 'seller-a', { purchaseId: 'p' })).status, 200, 'status')
+  expectEqual([tables.simple_purchases[0].status, tables.payment_submissions[0].verification_status], ['completed', 'confirmed'], 'answer')
 })

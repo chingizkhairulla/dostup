@@ -221,6 +221,11 @@ const ProductPurchasePage = () => {
           toast.success(t("accessGranted"));
           navigate("/dashboard");
         }
+        if (result.purchase?.status === "rejected") {
+          setPurchaseStatus("form");
+          toast.error(t("notif_waitlist_removed_title"));
+          navigate("/dashboard");
+        }
       } catch {
         /* retry */
       }

@@ -48,6 +48,50 @@ export async function completePurchase(
   return { ok: false, error: 'Purchase is not pending' }
 }
 
+export async function rejectPendingPurchase(
+  supabase: SupabaseClient,
+  productId: string,
+  buyerProfileId: string,
+  actor: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const { data: purchases, error } = await supabase
+    .from('simple_purchases')
+    .update({ status: 'rejected', seller_notified_at: null })
+    .eq('product_id', productId)
+    .eq('buyer_profile_id', buyerProfileId)
+    .eq('status', 'pending')
+    .select('id')
+  if (error) return { ok: false, error: error.message }
+
+  const purchaseIds = (purchases ?? []).map((purchase: { id: string }) => purchase.id)
+  if (!purchaseIds.length) return { ok: false }
+
+  const { data: submissions, error: submissionError } = await supabase
+    .from('payment_submissions')
+    .update({
+      verification_status: 'rejected',
+      rejection_reason: 'creator_rejected',
+      decided_at: new Date().toISOString(),
+      decided_by: actor,
+    })
+    .in('purchase_id', purchaseIds)
+    .in('verification_status', ['manual_review', 'pending'])
+    .select('id, purchase_id')
+  if (submissionError) console.error('receipt status update failed', submissionError)
+
+  for (const submission of (submissions ?? []) as { id: string; purchase_id: string }[]) {
+    await recordVerificationEvent(supabase, {
+      submissionId: submission.id,
+      purchaseId: submission.purchase_id,
+      actor,
+      decision: 'rejected',
+      checks: { source: 'creator_manual_review' },
+      notes: 'creator_rejected',
+    })
+  }
+  return { ok: true }
+}
+
 export async function recordVerificationEvent(
   supabase: SupabaseClient,
   input: {
