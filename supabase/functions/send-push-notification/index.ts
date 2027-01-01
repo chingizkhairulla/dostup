@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { accountLanguage as fetchAccountLanguage } from "../_shared/accountLanguage.ts";
 import { getServiceKey, isServiceRequest } from "../_shared/keys.ts";
 import { parseLocalizedPush, toLanguage } from "../_shared/pushText.ts";
 
@@ -320,15 +321,10 @@ serve(async (req) => {
       );
     }
 
-    // Resolve account-level language if passed or available in account_preferences.
+    // Resolve account-level language if passed or available in account_languages.
     let resolvedAccountLang = accountLanguage ? toLanguage(accountLanguage) : null;
     if (!resolvedAccountLang && authUserId) {
-      const { data: pref } = await supabase
-        .from("account_preferences")
-        .select("language")
-        .eq("auth_user_id", authUserId)
-        .maybeSingle();
-      if (pref?.language) resolvedAccountLang = toLanguage(pref.language);
+      resolvedAccountLang = await fetchAccountLanguage(supabase, authUserId);
     }
 
     const results = await Promise.all(

@@ -61,11 +61,7 @@ const PublicLocaleToggle = () => {
               key={code}
               lang={code}
               aria-current={isSelected ? "true" : undefined}
-              onSelect={() => {
-                if (!isSelected) {
-                  setLanguage(code);
-                }
-              }}
+              onSelect={() => setLanguage(code)}
               className={cn(
                 "min-h-11 cursor-pointer rounded-lg px-3 py-2",
                 "text-sm transition-colors md:min-h-9",

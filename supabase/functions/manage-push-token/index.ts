@@ -122,7 +122,7 @@ serve(async (req) => {
       if (owner.authUserId) {
         if (body.syncLanguage === true) {
           await supabase
-            .from('account_preferences')
+            .from('account_languages')
             .upsert({ auth_user_id: owner.authUserId, language, updated_at: new Date().toISOString() })
           await supabase
             .from('push_tokens')
@@ -130,13 +130,13 @@ serve(async (req) => {
             .eq('auth_user_id', owner.authUserId)
         } else {
           const { data: existing } = await supabase
-            .from('account_preferences')
+            .from('account_languages')
             .select('auth_user_id')
             .eq('auth_user_id', owner.authUserId)
             .maybeSingle()
           if (!existing) {
             await supabase
-              .from('account_preferences')
+              .from('account_languages')
               .insert({ auth_user_id: owner.authUserId, language, updated_at: new Date().toISOString() })
           }
         }
@@ -150,7 +150,7 @@ serve(async (req) => {
       if (!owner?.authUserId) return json({ ok: false, error: 'Unauthorized' }, 401)
       const language = toLanguage(body.language)
       await supabase
-        .from('account_preferences')
+        .from('account_languages')
         .upsert({ auth_user_id: owner.authUserId, language, updated_at: new Date().toISOString() })
       await supabase
         .from('push_tokens')

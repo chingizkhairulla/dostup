@@ -131,35 +131,6 @@ export const registerPushToken = async (
   }
 };
 
-/** Save the account-level language so pushes arrive in that language on every device. */
-export const syncAccountLanguage = async (language: string): Promise<void> => {
-  try {
-    const token = localStorage.getItem("creator_token") || localStorage.getItem("simple_session_token") || "";
-    const profileType = localStorage.getItem("profile_type");
-    const creatorName = localStorage.getItem("creator_name") || "";
-    if (!token) return;
-
-    const role: PushRole = profileType === "creator" || profileType === "school"
-      ? "creator"
-      : localStorage.getItem("teacher_data")
-        ? "teacher"
-        : "student";
-
-    await supabase.functions.invoke("manage-push-token", {
-      body: {
-        action: "set_language",
-        userRole: role,
-        creatorToken: role === "creator" ? token : undefined,
-        creatorName: role === "creator" ? creatorName : undefined,
-        sessionToken: role !== "creator" ? token : undefined,
-        language,
-      },
-    });
-  } catch {
-    // Best-effort sync; local language still changes immediately.
-  }
-};
-
 /** Stop pushes to this device only (on sign-out). Other people and devices are untouched. */
 export const unregisterPushToken = async (_userId?: string): Promise<boolean> => {
   const fcmToken = localStorage.getItem(STORED_TOKEN_KEY);

@@ -110,9 +110,9 @@ const MarketplacePage = () => {
   const railTitle = (to: string, label: string) => (
     <Link
       to={to}
-      className="inline-block origin-left whitespace-nowrap rounded-md transition-transform hover:scale-[1.03] focus-ring"
+      className="flex max-w-full origin-left items-center gap-1 rounded-md transition-transform hover:scale-[1.03] focus-ring"
     >
-      {label}
+      <span className="truncate">{label}</span>
     </Link>
   );
 
@@ -197,6 +197,7 @@ const MarketplacePage = () => {
                   <div>
                     <CatalogSectionHeader
                       title={railTitle("/new", `🆕 ${t("newProductsHeading")}`)}
+                      titleClassName="text-[clamp(18px,5.4vw,26px)]"
                     />
                     <CatalogGrid products={visibleNewProducts} />
                   </div>
@@ -206,6 +207,7 @@ const MarketplacePage = () => {
                   <div>
                     <CatalogSectionHeader
                       title={railTitle("/top-rated", `⭐ ${t("topRatedHeading")}`)}
+                      titleClassName="text-[clamp(18px,5.4vw,26px)]"
                     />
                     <CatalogGrid products={visibleTopRatedProducts} />
                   </div>
@@ -215,6 +217,7 @@ const MarketplacePage = () => {
                   <div>
                     <CatalogSectionHeader
                       title={railTitle("/all", t("allCatalogProducts"))}
+                      titleClassName="text-[clamp(18px,5.4vw,26px)]"
                     />
                     <CatalogGrid products={allProductsList} />
                   </div>

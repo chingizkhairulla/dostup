@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import MediaViewer from "@/components/media/MediaViewer";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatPriceTenge } from "@/lib/catalog";
+import { priceOrFree } from "@/lib/marketplaceText";
 import { fetchCreatorReceiptBlob } from "@/lib/sessionApi";
 import { cn } from "@/lib/utils";
 import { accessEnd, accessUrgency, getGrantedAccessPeriod, URGENCY_CLASSES, type AccessSource } from "./buyerAccess";
@@ -217,7 +218,7 @@ const BuyerDetailsDialog = ({ purchase, onOpenChange, onSetAccess, teachers, tea
                 )
               }
             >
-              <span className="font-semibold text-foreground">{formatPriceTenge(Number(purchase.amount))}</span>
+              <span className="font-semibold text-foreground">{priceOrFree(Number(purchase.amount), language)}</span>
             </Row>
 
             {/* Row "Доступ:" / "Доступ на:" */}

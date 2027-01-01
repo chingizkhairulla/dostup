@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { accountLanguage } from './accountLanguage.ts'
 import { getServiceKey } from './keys.ts'
-import { type Language, type LocalizedPush, toLanguage } from './pushText.ts'
+import { type Language, type LocalizedPush } from './pushText.ts'
 
 export type NotificationKind =
   | 'payment_allowed'
@@ -461,9 +462,9 @@ async function resolveRecipientInfo(
   let language: Language | null = null
 
   if (authUserId) {
-    const [{ data: allProfiles }, { data: prefs }] = await Promise.all([
+    const [{ data: allProfiles }, savedLanguage] = await Promise.all([
       supabase.from('profiles').select('id, display_name').eq('auth_user_id', authUserId),
-      supabase.from('account_preferences').select('language').eq('auth_user_id', authUserId).maybeSingle(),
+      accountLanguage(supabase, authUserId),
     ])
     const rows = (allProfiles ?? []) as { id: string; display_name: string | null }[]
     profileCount = rows.length || 1
@@ -476,8 +477,8 @@ async function resolveRecipientInfo(
     if (!profileName && profileCount >= 2) {
       profileName = await resolveNickname(supabase, authUserId)
     }
-    if (prefs?.language) {
-      language = toLanguage(prefs.language)
+    if (savedLanguage) {
+      language = savedLanguage
     }
   }
 

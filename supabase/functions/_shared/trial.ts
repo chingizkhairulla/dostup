@@ -2,6 +2,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { sendNotification, type NotificationKind } from './notifications.ts'
 import { activeBuyerIds, seatsFull } from './productBuyers.ts'
 import { subscriptionGrantsAccess, trialOpen } from './subscription.ts'
+import type { Language } from './pushText.ts'
 
 export type TrialMode = 'lesson' | 'period'
 export type ApplicationStatus = 'pending' | 'allowed' | 'closed' | 'removed' | 'left'
@@ -664,7 +665,8 @@ async function productTitles(supabase: SupabaseClient, ids: string[]): Promise<M
 }
 
 /** The automatic message from the seller once a trial opens, in the buyer's language. */
-export const TRIAL_OPEN_MESSAGE: Record<'ru' | 'kk', string> = {
+export const TRIAL_OPEN_MESSAGE: Record<Language, string> = {
   ru: 'Здравствуйте! Пробный доступ открыт. Если будут вопросы, пишите',
   kk: 'Сәлеметсіз бе! Сынақ қолжетімділігі ашылды. Сұрақтарыңыз болса, жазыңыз',
+  en: 'Hello! Your trial access is open. If you have any questions, just write',
 }

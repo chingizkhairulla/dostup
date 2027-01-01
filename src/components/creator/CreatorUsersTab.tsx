@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import EmptyState from "@/components/ui/empty-state";
 import { Check, ChevronDown, ChevronRight, Layers, Loader2, Search, UserX, Users, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { formatPriceTenge } from "@/lib/catalog";
+import { priceOrFree } from "@/lib/marketplaceText";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -304,7 +304,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
                     <span className="shrink-0">&nbsp;·&nbsp;</span>
                   </>
                 )}
-                <span className="shrink-0 text-success">{formatPriceTenge(Number(purchase.amount))}</span>
+                <span className="shrink-0 text-success">{priceOrFree(Number(purchase.amount), language)}</span>
               </p>
             </div>
             {/* Granted access period shown next to the arrow */}

@@ -123,10 +123,12 @@ describe("ProductPage in preview mode", () => {
     expect(screen.queryByText("Назад")).not.toBeInTheDocument();
   });
 
-  it("omits the seller identity from the preview", () => {
+  it("shows the seller above the cover, but not as a link", () => {
     renderPage(<ProductPage isPreview previewProduct={product} />);
 
-    expect(screen.queryByText("SAT Academy")).toBeNull();
+    const name = screen.getByText("SAT Academy");
+    const cover = screen.getByTestId("preview-cover-placeholder");
+    expect(name.compareDocumentPosition(cover) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("link", { name: /SAT Academy/ })).not.toBeInTheDocument();
   });
 
@@ -169,7 +171,8 @@ describe("ProductPage in normal mode", () => {
   it("renders the back control and the seller storefront link", () => {
     renderPage(<ProductPage />, "/p/sat-prep");
 
-    expect(screen.getByText("Назад")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Назад" })).toBeInTheDocument();
+    expect(screen.queryByText("Назад")).not.toBeInTheDocument();
     const sellerLink = screen.getAllByRole("link").find(
       (link) => link.getAttribute("href") === "/s/sat-academy",
     );
@@ -302,7 +305,6 @@ describe("an empty draft in the editor preview", () => {
   });
 });
 
-
 // ---- Round 3: customer feedback on the product page -----------------------------------
 describe("the purchase card", () => {
   const subscription = {
@@ -324,19 +326,24 @@ describe("the purchase card", () => {
     expect(card(container)).toHaveTextContent("Разово");
   });
 
-  it("omits desktop and mobile purchase controls from preview", () => {
+  it("shows one buy button in preview, which only explains itself", () => {
     for (const p of [product, subscription, timeLimited]) {
       const { container, unmount } = renderPage(<ProductPage isPreview previewProduct={p} />);
       expect(card(container)).toBeNull();
-      expect(screen.queryByRole("button", { name: "Купить" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Купить" }));
+      expect(screen.getByText(/В предпросмотре кнопка не работает/)).toBeInTheDocument();
+      expect(invokeApi).not.toHaveBeenCalled();
       unmount();
     }
   });
 
-  it("shows the free label without a zero price or purchase control in preview", () => {
-    renderPage(<ProductPage isPreview previewProduct={{ ...product, price: 0 }} />);
-    expect(screen.getByText("Бесплатно")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Бесплатно" })).toBeNull();
+  it("labels the preview button like the storefront: free and trial", () => {
+    const free = renderPage(<ProductPage isPreview previewProduct={{ ...product, price: 0 }} />);
+    expect(screen.getByRole("button", { name: "Бесплатно" })).toBeInTheDocument();
+    expect(screen.queryByText(/0\s₸/)).toBeNull();
+    free.unmount();
+    renderPage(<ProductPage isPreview previewProduct={{ ...product, has_free_trial: true, trial_mode: "period", trial_days: 7 } as unknown as Product} />);
+    expect(screen.getByRole("button", { name: "Получить пробный доступ" })).toBeInTheDocument();
   });
 
   // The card sat inside an aside exactly as tall as the card (items-start), so
@@ -368,6 +375,7 @@ describe("product actions", () => {
     expect(screen.getByRole("button", { name: "Поделиться" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Пожаловаться" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Другие действия" }));
+    expect(screen.getByRole("button", { name: "Написать" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Пожаловаться" }));
     expect(screen.getByRole("dialog", { name: "Пожаловаться" })).toBeInTheDocument();
   });

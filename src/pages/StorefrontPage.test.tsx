@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { SellerStorefront } from "@/lib/catalog";
 
 const storefront = vi.fn();
+const auth = { status: "guest" };
 
 vi.mock("@/hooks/useSellerStorefront", () => ({
   useSellerStorefront: () => storefront(),
@@ -12,7 +13,7 @@ vi.mock("@/hooks/useSellerStorefront", () => ({
 
 vi.mock("@/contexts/SimpleAuthContext", () => ({
   useSimpleAuth: () => ({
-    status: "guest",
+    status: auth.status,
     sessionToken: null,
     profileType: null,
     user: null,
@@ -41,15 +42,18 @@ function seller(overrides: Partial<SellerStorefront> = {}): SellerStorefront {
   };
 }
 
-function renderStorefront(data: SellerStorefront | null, isLoading = false) {
+const Where = () => <output data-testid="where">{useLocation().pathname + useLocation().search}</output>;
+
+function renderStorefront(data: SellerStorefront | null, isLoading = false, entry = "/s/sat-academy") {
   storefront.mockReturnValue({ data, isLoading });
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <LanguageProvider>
         <InstallPromptProvider>
-          <MemoryRouter initialEntries={["/s/sat-academy"]}>
+          <MemoryRouter initialEntries={[entry]}>
             <Routes>
-              <Route path="/s/:handle" element={<StorefrontPage />} />
+              <Route path="/s/:handle" element={<><StorefrontPage /><Where /></>} />
+              <Route path="/login" element={<Where />} />
             </Routes>
           </MemoryRouter>
         </InstallPromptProvider>
@@ -96,6 +100,20 @@ describe("seller storefront",()=>{
     expect(screen.getByRole("button", { name: "Пожаловаться" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Поделиться" }));
     expect(screen.getByRole("textbox",{name:"Ссылка"})).toHaveValue(window.location.origin+"/s/sat-academy");
+  });
+  it("brings a guest who pressed «Пожаловаться» back to the open report window",()=>{
+    renderStorefront(seller());
+    fireEvent.click(screen.getByRole("button", { name: "Другие действия" }));
+    fireEvent.click(screen.getByRole("button", { name: "Пожаловаться" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/login?next=" + encodeURIComponent("/s/sat-academy?report=1"));
+  });
+  it("opens the report window by itself after login",()=>{
+    auth.status = "authenticated";
+    try {
+      renderStorefront(seller(), false, "/s/sat-academy?report=1");
+      expect(screen.getByRole("dialog", { name: "Пожаловаться" })).toBeInTheDocument();
+      expect(screen.getByTestId("where")).toHaveTextContent(/^\/s\/sat-academy$/);
+    } finally { auth.status = "guest"; }
   });
   it("has a history-aware back button",()=>{
     renderStorefront(seller());

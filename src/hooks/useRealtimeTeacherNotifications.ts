@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { reasonText as localReason } from "@/lib/cancellationReasons";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { playBookingSound, playCancellationSound } from "@/hooks/useNotificationPermission";
 import { setAppBadge } from "@/lib/appBadge";
@@ -78,7 +79,7 @@ export const useRealtimeTeacherNotifications = (
 
       // Cache the booking info for potential DELETE events
       const info: DeletedBookingInfo = {
-        userName: booking.user?.name || (language === "ru" ? "Ученик" : "Оқушы"),
+        userName: booking.user?.name || ({ ru: "Ученик", kk: "Оқушы", en: "Student" }[language]),
         productTitle: booking.schedule?.product?.title || "",
         date: booking.time_slot?.date || "",
         time: booking.time_slot?.start_time || "",
@@ -110,7 +111,7 @@ export const useRealtimeTeacherNotifications = (
 
       bookings?.forEach((booking: any) => {
         const info: DeletedBookingInfo = {
-          userName: booking.user?.name || (language === "ru" ? "Ученик" : "Оқушы"),
+          userName: booking.user?.name || ({ ru: "Ученик", kk: "Оқушы", en: "Student" }[language]),
           productTitle: booking.schedule?.product?.title || "",
           date: booking.time_slot?.date || "",
           time: booking.time_slot?.start_time || "",
@@ -165,14 +166,16 @@ export const useRealtimeTeacherNotifications = (
           playBookingSound();
 
           // Show toast notification
-          const userName = bookingDetails.user?.name || (language === "ru" ? "Ученик" : "Оқушы");
+          const userName = bookingDetails.user?.name || ({ ru: "Ученик", kk: "Оқушы", en: "Student" }[language]);
           const productTitle = bookingDetails.schedule?.product?.title || "";
           const date = bookingDetails.time_slot?.date || "";
           const time = bookingDetails.time_slot?.start_time || "";
 
-          const title = language === "ru" ? "Новая запись!" : "Жаңа жазба!";
+          const title = { ru: "Новая запись!", kk: "Жаңа жазба!", en: "New booking!" }[language];
           const description = language === "ru"
             ? `${userName} записался на "${productTitle}" на ${date} в ${time}`
+            : language === "en"
+            ? `${userName} booked "${productTitle}" for ${date} at ${time}`
             : `${userName} "${productTitle}" сабағына ${date} күні ${time} уақытына жазылды`;
 
           toast.success(title, {
@@ -246,16 +249,18 @@ export const useRealtimeTeacherNotifications = (
           // Build description with reasons/comment
           let description = language === "ru"
             ? `${cachedInfo.userName} отменил запись на "${cachedInfo.productTitle}" на ${cachedInfo.date} в ${cachedInfo.time}`
+            : language === "en"
+            ? `${cachedInfo.userName} cancelled the booking for "${cachedInfo.productTitle}" on ${cachedInfo.date} at ${cachedInfo.time}`
             : `${cachedInfo.userName} "${cachedInfo.productTitle}" сабағына ${cachedInfo.date} күні ${cachedInfo.time} жазбасын жойды`;
 
           // Add reasons or comment to description
           if (comment) {
             description += `\n"${comment}"`;
           } else if (reasons.length > 0) {
-            description += `\n${reasons.join(", ")}`;
+            description += `\n${reasons.map((r: string) => localReason(r, language)).join(", ")}`;
           }
 
-          const title = language === "ru" ? "Запись отменена" : "Жазба жойылды";
+          const title = { ru: "Запись отменена", kk: "Жазба жойылды", en: "Booking cancelled" }[language];
 
           toast.warning(title, {
             description,

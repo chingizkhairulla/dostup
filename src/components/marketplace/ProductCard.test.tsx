@@ -36,6 +36,14 @@ function renderCard(product: CatalogProduct) {
   );
 }
 
+describe("free product", () => {
+  it("says «Бесплатно» instead of 0 ₸", () => {
+    renderCard(makeProduct({ price: 0 }));
+    expect(screen.getByText("Бесплатно")).toBeInTheDocument();
+    expect(screen.queryByText(/^0\s₸$/)).toBeNull();
+  });
+});
+
 describe("ProductCard", () => {
   it("links the card to the product", () => {
     const { container } = renderCard(makeProduct());

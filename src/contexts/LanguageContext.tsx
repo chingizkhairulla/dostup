@@ -1,10 +1,15 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useCallback, useState, useEffect, ReactNode } from "react";
 import { Language, resolveLanguage, translate, TranslationKey } from "@/lib/translations";
-import { syncAccountLanguage } from "@/lib/firebase";
+import { LANGUAGE_CHOICE_KEY } from "@/lib/accountLanguage";
 
 interface LanguageContextType {
   language: Language;
+  /** The person picked a language: it is also saved to their account (AccountLanguageSync). */
   setLanguage: (lang: Language) => void;
+  /** Shows a language without counting it as the person's choice. */
+  adoptLanguage: (lang: Language) => void;
+  /** Grows with every choice, so the choice can be sent to the account. */
+  choices: number;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }
 
@@ -27,11 +32,18 @@ export const LanguageProvider = ({ children }: LanguageProviderProps) => {
     return resolveLanguage(localStorage.getItem("language"));
   });
 
-  const setLanguage = (lang: Language) => {
+  const [choices, setChoices] = useState(0);
+
+  const adoptLanguage = useCallback((lang: Language) => {
     setLanguageState(lang);
     localStorage.setItem("language", lang);
-    void syncAccountLanguage(lang);
-  };
+  }, []);
+
+  const setLanguage = useCallback((lang: Language) => {
+    adoptLanguage(lang);
+    localStorage.setItem(LANGUAGE_CHOICE_KEY, lang);
+    setChoices((count) => count + 1);
+  }, [adoptLanguage]);
 
   const t = (key: TranslationKey, params?: Record<string, string | number>): string => {
     let text: string = translate(language, key);
@@ -50,7 +62,7 @@ export const LanguageProvider = ({ children }: LanguageProviderProps) => {
   }, [language]);
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t }}>
+    <LanguageContext.Provider value={{ language, setLanguage, adoptLanguage, choices, t }}>
       {children}
     </LanguageContext.Provider>
   );

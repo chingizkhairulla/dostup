@@ -2,7 +2,7 @@ import type {
   ProductDraftFormData,
   ProductMediaItem,
 } from "@/components/creator/CreatorProductsTab";
-import type { CatalogCategory } from "@/lib/catalog";
+import { isBillingPeriod, type CatalogCategory } from "@/lib/catalog";
 import {
   accessDaysFor,
   billingPeriodFor,
@@ -34,6 +34,7 @@ export function buildTaxonomyPayload(form: ProductDraftFormData, categories: Cat
   const currentCategory = categories.find((c) => c.id === form.categoryId);
   const currentSubcategory = currentCategory?.subcategories.find((s) => s.id === form.subcategoryId);
   const isLessons = currentCategory?.slug === "online-lessons";
+  const billingPeriod = form.isPaid ? billingPeriodFor(optionsOf(form)[0]) : null;
 
   return {
     category_id: form.categoryId,
@@ -41,7 +42,9 @@ export function buildTaxonomyPayload(form: ProductDraftFormData, categories: Cat
     lesson_format: isLessons ? (currentSubcategory?.slug === "group" ? "group" : "individual") : null,
     event_starts_at: null,
     capacity: null,
-    billing_period: null,
+    // The catalog shows and filters subscriptions by this; other lengths live in the pricing options.
+    billing_period:
+      currentCategory?.slug === "subscriptions" && isBillingPeriod(billingPeriod) ? billingPeriod : null,
     topic: form.topic || null,
   };
 }
