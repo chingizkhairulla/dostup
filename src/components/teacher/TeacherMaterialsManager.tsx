@@ -1,3 +1,4 @@
+import { tri } from "@/lib/tri";
 import { useState, useRef, useMemo, useCallback } from "react";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
@@ -132,22 +133,22 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
     e.preventDefault();
     
     if (formData.itemType === "folder" && !formData.title) {
-      toast.error(language === "ru" ? "Введите название папки" : "Қалта атын енгізіңіз");
+      toast.error(tri(language, "Введите название папки", "Қалта атын енгізіңіз", "Enter a folder name"));
       return;
     }
     
     if (formData.itemType === "file" && formData.fileEntries.length === 0) {
-      toast.error(language === "ru" ? "Выберите файл(ы)" : "Файл(дар)ды таңдаңыз");
+      toast.error(tri(language, "Выберите файл(ы)", "Файл(дар)ды таңдаңыз", "Choose file(s)"));
       return;
     }
 
     if (formData.itemType === "link" && (!formData.title || !formData.linkUrl)) {
-      toast.error(language === "ru" ? "Введите название и URL ссылки" : "Атау мен URL енгізіңіз");
+      toast.error(tri(language, "Введите название и URL ссылки", "Атау мен URL енгізіңіз", "Enter a title and a link URL"));
       return;
     }
 
     if (formData.itemType === "text" && (!formData.title || !formData.content)) {
-      toast.error(language === "ru" ? "Введите название и текст" : "Атау мен мәтін енгізіңіз");
+      toast.error(tri(language, "Введите название и текст", "Атау мен мәтін енгізіңіз", "Enter a title and text"));
       return;
     }
 
@@ -166,7 +167,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
           order_index: materials.length,
           parent_id: currentFolderId,
         });
-        toast.success(language === "ru" ? "Ссылка добавлена!" : "Сілтеме қосылды!");
+        toast.success(tri(language, "Ссылка добавлена!", "Сілтеме қосылды!", "Link added!"));
       } else if (formData.itemType === "text") {
         await createMaterial.mutateAsync({
           product_id: productId,
@@ -178,7 +179,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
           order_index: materials.length,
           parent_id: currentFolderId,
         });
-        toast.success(language === "ru" ? "Текст добавлен!" : "Мәтін қосылды!");
+        toast.success(tri(language, "Текст добавлен!", "Мәтін қосылды!", "Text added!"));
       } else if (formData.itemType === "folder") {
         const folder = await createMaterial.mutateAsync({
           product_id: productId,
@@ -210,7 +211,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
           }
         }
 
-        toast.success(language === "ru" ? `Папка "${formData.title}" создана!` : `"${formData.title}" қалтасы жасалды!`);
+        toast.success(tri(language, `Папка "${formData.title}" создана!`, `"${formData.title}" қалтасы жасалды!`, `Folder "${formData.title}" created!`));
       } else {
         for (let i = 0; i < formData.fileEntries.length; i++) {
           const entry = formData.fileEntries[i];
@@ -228,16 +229,16 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
             allow_download: entry.permissions.allow_download,
           });
         }
-        toast.success(language === "ru" 
-          ? (formData.fileEntries.length > 1 ? "Файлы добавлены!" : "Файл добавлен!")
-          : (formData.fileEntries.length > 1 ? "Файлдар қосылды!" : "Файл қосылды!"));
+        toast.success(formData.fileEntries.length > 1
+          ? tri(language, "Файлы добавлены!", "Файлдар қосылды!", "Files added!")
+          : tri(language, "Файл добавлен!", "Файл қосылды!", "File added!"));
       }
 
       setIsAdding(false);
       resetForm();
     } catch (err) {
       console.error(err);
-      toast.error(language === "ru" ? "Ошибка при добавлении" : "Қосу кезінде қате");
+      toast.error(tri(language, "Ошибка при добавлении", "Қосу кезінде қате", "Could not add"));
     } finally {
       setIsUploading(false);
     }
@@ -279,12 +280,12 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
 
       await updateMaterial.mutateAsync(updateData);
 
-      toast.success(language === "ru" ? "Изменения сохранены!" : "Өзгерістер сақталды!");
+      toast.success(tri(language, "Изменения сохранены!", "Өзгерістер сақталды!", "Changes saved!"));
       setEditingId(null);
       resetForm();
     } catch (err) {
       console.error(err);
-      toast.error(language === "ru" ? "Ошибка при обновлении" : "Жаңарту кезінде қате");
+      toast.error(tri(language, "Ошибка при обновлении", "Жаңарту кезінде қате", "Could not save changes"));
     }
   };
 
@@ -297,11 +298,11 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
         teacherId: teacherId,
         file_url: deletingMaterial.file_url,
       });
-      toast.success(language === "ru" ? "Удалено!" : "Жойылды!");
+      toast.success(tri(language, "Удалено!", "Жойылды!", "Deleted!"));
       setDeletingMaterial(null);
     } catch (err) {
       console.error(err);
-      toast.error(language === "ru" ? "Ошибка при удалении" : "Жою кезінде қате");
+      toast.error(tri(language, "Ошибка при удалении", "Жою кезінде қате", "Could not delete"));
     }
   };
 
@@ -332,7 +333,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
 
   const handleOfficeView = useCallback(async (material: Material) => {
     if (!material.file_url) return;
-    const loadingToast = toast.loading(language === "ru" ? "Подготовка файла..." : "Файл дайындалуда...");
+    const loadingToast = toast.loading(tri(language, "Подготовка файла...", "Файл дайындалуда...", "Preparing the file..."));
     try {
       const token = await requestMaterialToken(material.file_url, 'teacher');
       const proxyUrl = buildProxyUrl(token);
@@ -341,7 +342,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
     } catch (err) {
       console.error('Error opening office doc:', err);
       const errMsg = err instanceof Error ? err.message : String(err);
-      toast.error(language === "ru" ? `Ошибка: ${errMsg}` : `Қате: ${errMsg}`);
+      toast.error(tri(language, `Ошибка: ${errMsg}`, `Қате: ${errMsg}`, `Error: ${errMsg}`));
     } finally {
       toast.dismiss(loadingToast);
     }
@@ -350,8 +351,8 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
   const getAccessLabel = (material: Material) => {
     const canDownload = material.allow_download !== false;
     return canDownload 
-      ? (language === "ru" ? "скачивание разрешено" : "жүктеуге рұқсат") 
-      : (language === "ru" ? "только просмотр" : "тек көру");
+      ? (tri(language, "скачивание разрешено", "жүктеуге рұқсат", "download allowed")) 
+      : (tri(language, "только просмотр", "тек көру", "view only"));
   };
 
   if (isLoading) {
@@ -390,7 +391,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
           disabled={isAdding || !!editingId}
         >
           <Plus className="w-4 h-4 mr-1" />
-          {language === "ru" ? "Добавить" : "Қосу"}
+          {tri(language, "Добавить", "Қосу", "Add")}
         </Button>
       </div>
 
@@ -400,7 +401,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
           <CardContent className="p-4">
             <form onSubmit={handleAdd} className="space-y-4">
               <div className="space-y-3">
-                <Label>{language === "ru" ? "Что добавить?" : "Нені қосу керек?"}</Label>
+                <Label>{tri(language, "Что добавить?", "Нені қосу керек?", "What to add?")}</Label>
                 <RadioGroup
                   value={formData.itemType}
                   onValueChange={(value: ItemType) => setFormData(prev => ({ ...prev, itemType: value, files: [], fileEntries: [] }))}
@@ -410,28 +411,28 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                     <RadioGroupItem value="file" id="teacher-type-file" />
                     <Label htmlFor="teacher-type-file" className="cursor-pointer flex items-center gap-2">
                       <FileText className="w-4 h-4" />
-                      {language === "ru" ? "Файл" : "Файл"}
+                      {tri(language, "Файл", "Файл", "File")}
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="folder" id="teacher-type-folder" />
                     <Label htmlFor="teacher-type-folder" className="cursor-pointer flex items-center gap-2">
                       <Folder className="w-4 h-4" />
-                      {language === "ru" ? "Папка" : "Қалта"}
+                      {tri(language, "Папка", "Қалта", "Folder")}
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="link" id="teacher-type-link" />
                     <Label htmlFor="teacher-type-link" className="cursor-pointer flex items-center gap-2">
                       <LinkIcon className="w-4 h-4" />
-                      {language === "ru" ? "Ссылка" : "Сілтеме"}
+                      {tri(language, "Ссылка", "Сілтеме", "Link")}
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="text" id="teacher-type-text" />
                     <Label htmlFor="teacher-type-text" className="cursor-pointer flex items-center gap-2">
                       <Type className="w-4 h-4" />
-                      {language === "ru" ? "Текст" : "Мәтін"}
+                      {tri(language, "Текст", "Мәтін", "Text")}
                     </Label>
                   </div>
                 </RadioGroup>
@@ -439,9 +440,9 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
 
               {formData.itemType === "folder" && (
                 <div className="space-y-2">
-                  <Label>{language === "ru" ? "Название папки *" : "Қалта атауы *"}</Label>
+                  <Label>{tri(language, "Название папки *", "Қалта атауы *", "Folder name *")}</Label>
                   <Input
-                    placeholder={language === "ru" ? "Введите название" : "Атауын енгізіңіз"}
+                    placeholder={tri(language, "Введите название", "Атауын енгізіңіз", "Enter a title")}
                     value={formData.title}
                     onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
                     required
@@ -452,16 +453,16 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
               {formData.itemType === "link" && (
                 <>
                   <div className="space-y-2">
-                    <Label>{language === "ru" ? "Название *" : "Атауы *"}</Label>
+                    <Label>{tri(language, "Название *", "Атауы *", "Title *")}</Label>
                     <Input
-                      placeholder={language === "ru" ? "Введите название ссылки" : "Сілтеме атауын енгізіңіз"}
+                      placeholder={tri(language, "Введите название ссылки", "Сілтеме атауын енгізіңіз", "Enter a link title")}
                       value={formData.title}
                       onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
                       required
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>{language === "ru" ? "URL ссылки *" : "URL сілтемесі *"}</Label>
+                    <Label>{tri(language, "URL ссылки *", "URL сілтемесі *", "Link URL *")}</Label>
                     <Input
                       placeholder="https://..."
                       value={formData.linkUrl}
@@ -475,18 +476,18 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
               {formData.itemType === "text" && (
                 <>
                   <div className="space-y-2">
-                    <Label>{language === "ru" ? "Название *" : "Атауы *"}</Label>
+                    <Label>{tri(language, "Название *", "Атауы *", "Title *")}</Label>
                     <Input
-                      placeholder={language === "ru" ? "Введите название" : "Атауын енгізіңіз"}
+                      placeholder={tri(language, "Введите название", "Атауын енгізіңіз", "Enter a title")}
                       value={formData.title}
                       onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
                       required
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>{language === "ru" ? "Текст *" : "Мәтін *"}</Label>
+                    <Label>{tri(language, "Текст *", "Мәтін *", "Text *")}</Label>
                     <Textarea
-                      placeholder={language === "ru" ? "Введите текст..." : "Мәтін енгізіңіз..."}
+                      placeholder={tri(language, "Введите текст...", "Мәтін енгізіңіз...", "Enter text...")}
                       value={formData.content}
                       onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
                       rows={4}
@@ -499,8 +500,8 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
               {(formData.itemType === "file" || formData.itemType === "folder") && <div className="space-y-2">
                 <Label>
                   {formData.itemType === "folder" 
-                    ? (language === "ru" ? "Файлы в папку (опционально)" : "Қалтаға файлдар (міндетті емес)")
-                    : (language === "ru" ? "Выберите файл(ы) *" : "Файл(дар)ды таңдаңыз *")}
+                    ? (tri(language, "Файлы в папку (опционально)", "Қалтаға файлдар (міндетті емес)", "Files for the folder (optional)"))
+                    : (tri(language, "Выберите файл(ы) *", "Файл(дар)ды таңдаңыз *", "Choose file(s) *"))}
                 </Label>
                 {formData.fileEntries.length > 0 && (
                   <div className="space-y-2 mb-3">
@@ -551,7 +552,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                               }}
                             />
                             <Download className="w-3 h-3" />
-                            {language === "ru" ? "Скачивание" : "Жүктеу"}
+                            {tri(language, "Скачивание", "Жүктеу", "Downloading")}
                           </label>
                         </div>
                       </div>
@@ -624,8 +625,8 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                   <Upload className="w-8 h-8 mx-auto text-muted-foreground mb-2 pointer-events-none" />
                   <p className="text-sm text-muted-foreground pointer-events-none">
                     {formData.fileEntries.length > 0
-                      ? (language === "ru" ? "Добавить ещё — нажмите, перетащите или вставьте (Ctrl+V)" : "Тағы қосу — басыңыз, сүйреп әкеліңіз немесе қойыңыз (Ctrl+V)")
-                      : (language === "ru" ? "Нажмите, перетащите или вставьте (Ctrl+V) файл(ы)" : "Файлды басып таңдаңыз, сүйреңіз немесе қойыңыз (Ctrl+V)")}
+                      ? (tri(language, "Добавить ещё — нажмите, перетащите или вставьте (Ctrl+V)", "Тағы қосу — басыңыз, сүйреп әкеліңіз немесе қойыңыз (Ctrl+V)", "Add more — click, drag or paste (Ctrl+V)"))
+                      : (tri(language, "Нажмите, перетащите или вставьте (Ctrl+V) файл(ы)", "Файлды басып таңдаңыз, сүйреңіз немесе қойыңыз (Ctrl+V)", "Click, drag or paste (Ctrl+V) files"))}
                   </p>
                 </div>
               </div>}
@@ -635,14 +636,14 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                   {isUploading ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      {uploadProgress > 0 ? `${uploadProgress}%` : (language === "ru" ? "Загрузка..." : "Жүктелуде...")}
+                      {uploadProgress > 0 ? `${uploadProgress}%` : (tri(language, "Загрузка...", "Жүктелуде...", "Uploading..."))}
                     </>
                   ) : (
-                    language === "ru" ? "Сохранить" : "Сақтау"
+                    tri(language, "Сохранить", "Сақтау", "Save")
                   )}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => { setIsAdding(false); resetForm(); }}>
-                  {language === "ru" ? "Отмена" : "Болдырмау"}
+                  {tri(language, "Отмена", "Болдырмау", "Cancel")}
                 </Button>
               </div>
               {isUploading && uploadProgress > 0 && (
@@ -659,17 +660,15 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
       {materials.length === 0 && !isAdding ? (
         <div className="text-center py-8 text-muted-foreground">
           {searchQuery.trim() ? (
-            <p className="text-sm">{language === "ru" ? "Ничего не найдено" : "Ештеңе табылмады"}</p>
+            <p className="text-sm">{tri(language, "Ничего не найдено", "Ештеңе табылмады", "No results")}</p>
           ) : (
             <>
               <FolderOpen className="w-10 h-10 mx-auto mb-2 opacity-50" />
               <p className="text-sm">
-                {language === "ru" ? "Нет материалов" : "Материалдар жоқ"}
+                {tri(language, "Нет материалов", "Материалдар жоқ", "No materials")}
               </p>
               <p className="text-xs mt-1">
-                {language === "ru" 
-                  ? "Добавьте файлы или папки для ваших учеников"
-                  : "Оқушыларыңыз үшін файлдар немесе қалталар қосыңыз"}
+                {tri(language, "Добавьте файлы или папки для ваших учеников", "Оқушыларыңыз үшін файлдар немесе қалталар қосыңыз", "Add files or folders for your students")}
               </p>
             </>
           )}
@@ -694,13 +693,13 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                             onCheckedChange={(checked) => setFormData(prev => ({ ...prev, allow_download: !!checked }))}
                           />
                           <Download className="w-3 h-3" />
-                          {language === "ru" ? "Скачивание" : "Жүктеу"}
+                          {tri(language, "Скачивание", "Жүктеу", "Downloading")}
                         </label>
                       </div>
                     )}
                     {formData.itemType === "link" && (
                       <div className="space-y-2">
-                        <Label>{language === "ru" ? "URL ссылки *" : "URL сілтемесі *"}</Label>
+                        <Label>{tri(language, "URL ссылки *", "URL сілтемесі *", "Link URL *")}</Label>
                         <Input
                           placeholder="https://..."
                           value={formData.linkUrl}
@@ -711,9 +710,9 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                     )}
                     {formData.itemType === "text" && (
                       <div className="space-y-2">
-                        <Label>{language === "ru" ? "Текст *" : "Мәтін *"}</Label>
+                        <Label>{tri(language, "Текст *", "Мәтін *", "Text *")}</Label>
                         <Textarea
-                          placeholder={language === "ru" ? "Введите текст..." : "Мәтін енгізіңіз..."}
+                          placeholder={tri(language, "Введите текст...", "Мәтін енгізіңіз...", "Enter text...")}
                           value={formData.content}
                           onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
                           rows={4}
@@ -722,9 +721,9 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                       </div>
                     )}
                     <div className="flex gap-2">
-                      <Button type="submit" size="sm">{language === "ru" ? "Сохранить" : "Сақтау"}</Button>
+                      <Button type="submit" size="sm">{tri(language, "Сохранить", "Сақтау", "Save")}</Button>
                       <Button type="button" variant="outline" size="sm" onClick={() => { setEditingId(null); resetForm(); }}>
-                        {language === "ru" ? "Отмена" : "Болдырмау"}
+                        {tri(language, "Отмена", "Болдырмау", "Cancel")}
                       </Button>
                     </div>
                   </form>
@@ -743,10 +742,10 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                           <p className="text-xs text-muted-foreground">{getAccessLabel(material)}</p>
                         )}
                         {material.type === "link" && (
-                          <p className="text-xs text-muted-foreground">{language === "ru" ? "Ссылка" : "Сілтеме"}</p>
+                          <p className="text-xs text-muted-foreground">{tri(language, "Ссылка", "Сілтеме", "Link")}</p>
                         )}
                         {material.type === "text" && (
-                          <p className="text-xs text-muted-foreground">{language === "ru" ? "Текст" : "Мәтін"}</p>
+                          <p className="text-xs text-muted-foreground">{tri(language, "Текст", "Мәтін", "Text")}</p>
                         )}
                       </div>
                     </div>
@@ -756,7 +755,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
-                          title={language === "ru" ? "Добавить в папку" : "Қалтаға қосу"}
+                          title={tri(language, "Добавить в папку", "Қалтаға қосу", "Add to folder")}
                           onClick={() => {
                             setCurrentFolderId(material.id);
                             setIsAdding(true);
@@ -773,7 +772,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-8 w-8"
-                          title={language === "ru" ? "Открыть ссылку" : "Сілтемені ашу"}
+                          title={tri(language, "Открыть ссылку", "Сілтемені ашу", "Open link")}
                         >
                           <ExternalLink className="w-4 h-4" />
                         </a>
@@ -790,7 +789,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                               <a
                                 href={dlUrl}
                                 className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-8 w-8"
-                                title={language === "ru" ? "Скачать" : "Жүктеу"}
+                                title={tri(language, "Скачать", "Жүктеу", "Download")}
                               >
                                 <Download className="w-4 h-4" />
                               </a>
@@ -801,7 +800,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-accent hover:text-accent-foreground h-8 w-8"
-                                title={language === "ru" ? "Открыть" : "Ашу"}
+                                title={tri(language, "Открыть", "Ашу", "Open")}
                               >
                                 <ExternalLink className="w-4 h-4" />
                               </a>
@@ -811,7 +810,7 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
                                 size="icon"
                                 className="h-8 w-8"
                                 onClick={() => handleOfficeView(material)}
-                                title={language === "ru" ? "Открыть" : "Ашу"}
+                                title={tri(language, "Открыть", "Ашу", "Open")}
                               >
                                 <ExternalLink className="w-4 h-4" />
                               </Button>
@@ -848,17 +847,15 @@ const TeacherMaterialsManager = ({ teacherId, productId, productTitle }: Teacher
       <AlertDialog open={!!deletingMaterial} onOpenChange={() => setDeletingMaterial(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{language === "ru" ? "Удалить материал?" : "Материалды жою керек пе?"}</AlertDialogTitle>
+            <AlertDialogTitle>{tri(language, "Удалить материал?", "Материалды жою керек пе?", "Delete material?")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {language === "ru" 
-                ? `Вы уверены, что хотите удалить "${deletingMaterial?.title}"? Это действие нельзя отменить.`
-                : `"${deletingMaterial?.title}" жойғыңыз келе ме? Бұл әрекетті болдырмау мүмкін емес.`}
+              {tri(language, `Вы уверены, что хотите удалить "${deletingMaterial?.title}"? Это действие нельзя отменить.`, `"${deletingMaterial?.title}" жойғыңыз келе ме? Бұл әрекетті болдырмау мүмкін емес.`, `Delete "${deletingMaterial?.title}"? This cannot be undone.`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{language === "ru" ? "Отмена" : "Болдырмау"}</AlertDialogCancel>
+            <AlertDialogCancel>{tri(language, "Отмена", "Болдырмау", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-destructive hover:bg-destructive/90">
-              {language === "ru" ? "Удалить" : "Жою"}
+              {tri(language, "Удалить", "Жою", "Delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

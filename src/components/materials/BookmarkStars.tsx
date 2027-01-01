@@ -1,3 +1,4 @@
+import { tri } from "@/lib/tri";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -38,7 +39,7 @@ export const BookmarkStars = ({
       {showAuthorStar && (
         <span
           className="inline-flex items-center justify-center"
-          title={language === "kk" ? "Автор белгілеген" : "Отмечено автором"}
+          title={tri(language, "Отмечено автором", "Автор белгілеген", "Marked by the author")}
         >
           <Star className={`${iconSize} text-primary fill-primary/60`} />
         </span>
@@ -55,8 +56,8 @@ export const BookmarkStars = ({
         }}
         title={
           mine
-            ? language === "kk" ? "Белгіні алу" : "Снять пометку"
-            : language === "kk" ? "Белгілеу" : "Пометить"
+            ? tri(language, "Снять пометку", "Белгіні алу", "Remove bookmark")
+            : tri(language, "Пометить", "Белгілеу", "Bookmark")
         }
       >
         <Star

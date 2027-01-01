@@ -1,3 +1,4 @@
+import { tri } from "@/lib/tri";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Package, ArrowRight } from "lucide-react";
@@ -12,11 +13,11 @@ const NoProductsEmptyState = ({ section, onGoToProducts }: Props) => {
   const { language } = useLanguage();
 
   const titleMap = {
-    materials: { ru: "Сначала создайте продукт, чтобы прикрепить материалы", kk: "Материалдар қосу үшін алдымен өнім жасаңыз" },
-    announcements: { ru: "Сначала создайте продукт, чтобы публиковать объявления", kk: "Хабарландыру жариялау үшін алдымен өнім жасаңыз" },
-    schedule: { ru: "Сначала создайте продукт, чтобы добавить расписание", kk: "Кесте жасау үшін алдымен өнім жасаңыз" },
+    materials: { ru: "Сначала создайте продукт, чтобы прикрепить материалы", kk: "Материалдар қосу үшін алдымен өнім жасаңыз", en: "Create a product first to attach materials" },
+    announcements: { ru: "Сначала создайте продукт, чтобы публиковать объявления", kk: "Хабарландыру жариялау үшін алдымен өнім жасаңыз", en: "Create a product first to post announcements" },
+    schedule: { ru: "Сначала создайте продукт, чтобы добавить расписание", kk: "Кесте жасау үшін алдымен өнім жасаңыз", en: "Create a product first to add a schedule" },
   };
-  const text = titleMap[section][language === "kk" ? "kk" : "ru"];
+  const text = titleMap[section][language];
 
   return (
     <Card>
@@ -27,7 +28,7 @@ const NoProductsEmptyState = ({ section, onGoToProducts }: Props) => {
         <p className="text-muted-foreground max-w-md mx-auto">{text}</p>
         {onGoToProducts && (
           <Button onClick={onGoToProducts} size="sm" className="gap-2">
-            {language === "kk" ? "Өнімдер бөліміне өту" : "Перейти в раздел Продукты"}
+            {tri(language, "Перейти в раздел Продукты", "Өнімдер бөліміне өту", "Go to Products")}
             <ArrowRight className="w-4 h-4" />
           </Button>
         )}

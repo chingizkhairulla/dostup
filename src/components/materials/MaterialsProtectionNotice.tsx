@@ -1,3 +1,4 @@
+import { tri } from "@/lib/tri";
 import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -30,7 +31,6 @@ const MaterialsProtectionNotice = ({ buyerId }: MaterialsProtectionNoticeProps) 
     setOpen(next);
   };
 
-  const isKk = language === "kk";
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -40,17 +40,15 @@ const MaterialsProtectionNotice = ({ buyerId }: MaterialsProtectionNoticeProps) 
             <AlertTriangle className="w-6 h-6 text-destructive" />
           </div>
           <DialogTitle className="text-center">
-            {isKk ? "Контент қорғалған" : "Контент защищён"}
+            {tri(language, "Контент защищён", "Контент қорғалған", "Content is protected")}
           </DialogTitle>
           <DialogDescription className="text-center leading-relaxed">
-            {isKk
-              ? "Материалдарды скриншот жасау, экранды жазу және үшінші тарапқа жіберуге тыйым салынады. Бұзу қол жеткізуді бұғаттауға әкеледі."
-              : "Скриншоты, запись экрана и пересылка материалов третьим лицам запрещены. Нарушение повлечёт блокировку доступа."}
+            {tri(language, "Скриншоты, запись экрана и пересылка материалов третьим лицам запрещены. Нарушение повлечёт блокировку доступа.", "Материалдарды скриншот жасау, экранды жазу және үшінші тарапқа жіберуге тыйым салынады. Бұзу қол жеткізуді бұғаттауға әкеледі.", "Screenshots, screen recording and sharing materials with others are not allowed. Breaking this rule will block your access.")}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button className="w-full" onClick={() => handleOpenChange(false)}>
-            {isKk ? "Түсінікті" : "Понятно"}
+            {tri(language, "Понятно", "Түсінікті", "Got it")}
           </Button>
         </DialogFooter>
       </DialogContent>

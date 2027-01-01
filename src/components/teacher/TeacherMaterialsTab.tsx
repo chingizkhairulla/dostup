@@ -1,3 +1,4 @@
+import { tri } from "@/lib/tri";
 import { useQuery } from "@tanstack/react-query";
 import { sessionCreds, studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -52,9 +53,7 @@ const TeacherMaterialsTab = ({ productIds, teacherName }: TeacherMaterialsTabPro
       <div>
         <SectionHeader title={{ en: "Materials", kk: "Материалдар", ru: "Материалы" }[language]} />
         <p className="text-sm text-muted-foreground mt-1 mb-4">
-          {language === "ru"
-            ? "Материалы, которые вы добавляете, будут доступны только вашим ученикам"
-            : "Сіз қосқан материалдар тек сіздің оқушыларыңызға қол жетімді болады"}
+          {tri(language, "Материалы, которые вы добавляете, будут доступны только вашим ученикам", "Сіз қосқан материалдар тек сіздің оқушыларыңызға қол жетімді болады", "Materials you add are visible only to your students")}
         </p>
 
         {teacherUser?.id && products.length > 0 ? (
@@ -75,7 +74,7 @@ const TeacherMaterialsTab = ({ productIds, teacherName }: TeacherMaterialsTabPro
           <div className="text-center py-8 text-muted-foreground">
             <FileText className="w-10 h-10 mx-auto mb-2 opacity-50" />
             <p className="text-sm">
-              {language === "ru" ? "Нет доступных продуктов" : "Қолжетімді өнімдер жоқ"}
+              {tri(language, "Нет доступных продуктов", "Қолжетімді өнімдер жоқ", "No products available")}
             </p>
           </div>
         )}

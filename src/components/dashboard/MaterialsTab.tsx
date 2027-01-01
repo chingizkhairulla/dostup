@@ -14,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
-import { indexBookmarks, useMaterialBookmarks, useToggleBookmark, type BookmarkViewer } from "@/hooks/useMaterialBookmarks";
+import { PENDING_BOOKMARK_PREFIX, indexBookmarks, useMaterialBookmarks, useToggleBookmark, type BookmarkViewer } from "@/hooks/useMaterialBookmarks";
 import { useSimpleMaterials, useSimplePurchases, type SimpleMaterial } from "@/hooks/useSimplePurchases";
 import { rememberLastOpenedMaterial, touchRecentProduct } from "@/lib/buyerActivity";
 import { buildS3RedirectUrl, buildStorageRedirectUrl, isOfficeDocument, isS3Path, parseStoragePath } from "@/lib/fileRedirect";
@@ -266,7 +266,11 @@ function MaterialsTab() {
                   <BookmarkStars
                     viewerType="student"
                     state={bookmark}
-                    onToggleMine={() => toggleBookmark.mutate({ materialId: material.id, existingId: bookmark?.mine?.id ?? null })}
+                    onToggleMine={() => {
+                      // The previous click is still being saved.
+                      if (bookmark?.mine?.id.startsWith(PENDING_BOOKMARK_PREFIX)) return;
+                      toggleBookmark.mutate({ materialId: material.id, existingId: bookmark?.mine?.id ?? null });
+                    }}
                   />
                 )}
               </Card>

@@ -1,3 +1,4 @@
+import { tri } from "@/lib/tri";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { creatorCreds, invokeApi } from "@/lib/sessionApi";
 import { orderMaterials, type MaterialSortMode } from "@/lib/materialOrder";
@@ -9,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   Loader2, Library, Plus, Folder, FileText, Link as LinkIcon, Type,
   ChevronRight, Pencil, Trash2, Download, Check, X,
-  GripVertical, Home, ArrowUpDown, Star, RotateCcw, HardDrive, RefreshCw, Copy,
+  GripVertical, Home, ArrowUpDown, Star, RotateCcw, HardDrive, RefreshCw, Copy, Eye,
   ExternalLink
 } from "lucide-react";
 import {
@@ -28,6 +29,7 @@ import {
   ContextMenuSub,
   ContextMenuSubTrigger,
   ContextMenuSubContent,
+  ContextMenuPortal,
 } from "@/components/ui/context-menu";
 import ProductMaterialsManager from "./ProductMaterialsManager";
 import ProductSwitcher from "./ProductSwitcher";
@@ -58,6 +60,7 @@ import {
   useMaterialBookmarks,
   useToggleBookmark,
   useToggleBookmarkPublic,
+  PENDING_BOOKMARK_PREFIX,
   type BookmarkState,
   type BookmarkViewer,
 } from "@/hooks/useMaterialBookmarks";
@@ -143,7 +146,7 @@ const CreatorMaterialsTab = ({ creatorName, onGoToProducts }: Props) => {
   if (products.length === 0) {
     return (
       <div className="space-y-3">
-        <SectionHeader title={language === "kk" ? "Материалдар" : "Материалы"} />
+        <SectionHeader title={tri(language, "Материалы", "Материалдар", "Materials")} />
         <NoProductsEmptyState section="materials" onGoToProducts={onGoToProducts} />
       </div>
     );
@@ -152,13 +155,13 @@ const CreatorMaterialsTab = ({ creatorName, onGoToProducts }: Props) => {
   const addButton = (
     <Button size="sm" className="gap-2" onClick={() => { setAddParentId(currentBrowseFolderId); setMode("add"); }}>
       <Plus className="w-4 h-4" />
-      {language === "kk" ? "Қосу" : "Добавить"}
+      {tri(language, "Добавить", "Қосу", "Add")}
     </Button>
   );
 
   return (
     <div className="space-y-4">
-      <SectionHeader title={language === "kk" ? "Материалдар" : "Материалы"} />
+      <SectionHeader title={tri(language, "Материалы", "Материалдар", "Materials")} />
       <div className="flex items-center justify-between gap-2">
         <ProductSwitcher
           products={products.map((p) => ({ id: p.id, title: p.title }))}
@@ -220,6 +223,7 @@ type ListProps = {
   setRenameValue: (v: string) => void;
   startRename: (m: Mat) => void;
   submitRename: () => void;
+  cancelRename: () => void;
   isSavingRename: boolean;
   onDelete: (m: Mat) => void;
   onOpen: (m: Mat) => void;
@@ -425,6 +429,7 @@ const MaterialList = (props: ListProps) => {
             setRenameValue={props.setRenameValue}
             startRename={props.startRename}
             submitRename={props.submitRename}
+            cancelRename={props.cancelRename}
             isSavingRename={props.isSavingRename}
             onDelete={props.onDelete}
             onOpen={props.onOpen}
@@ -514,14 +519,22 @@ const CreatorMaterialsReadOnlyList = ({
     }),
   });
   const saveSort = useMutation({
+    // Saved one after another, so the last choice wins.
+    scope: { id: `material-sort-${productId}` },
     mutationFn: (sortMode: MaterialSortMode) => invokeApi<{ sortMode: MaterialSortMode }>("manage-materials", {
       action: "product_sort", productId, sortMode, ...creatorCreds(),
     }),
-    onSuccess: (data) => {
-      queryClient.setQueryData(sortKey, data);
+    onMutate: async (sortMode) => {
+      await queryClient.cancelQueries({ queryKey: sortKey });
+      queryClient.setQueryData(sortKey, { sortMode });
+    },
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["simple-materials"] });
     },
-    onError: () => toast.error(t("materialsSortFailed")),
+    onError: () => {
+      toast.error(t("materialsSortFailed"));
+      void queryClient.invalidateQueries({ queryKey: sortKey });
+    },
   });
   const sortMode = sortPreference.data?.sortMode ?? "manual";
 
@@ -697,7 +710,7 @@ const CreatorMaterialsReadOnlyList = ({
         ),
       );
     } catch {
-      toast.error(language === "kk" ? "Қате" : "Ошибка");
+      toast.error(tri(language, "Ошибка", "Қате", "Something went wrong"));
     }
   };
 
@@ -726,7 +739,7 @@ const CreatorMaterialsReadOnlyList = ({
         ),
       );
     } catch {
-      toast.error(language === "kk" ? "Қате" : "Ошибка");
+      toast.error(tri(language, "Ошибка", "Қате", "Something went wrong"));
     }
   };
 
@@ -798,7 +811,7 @@ const CreatorMaterialsReadOnlyList = ({
       const vUrl = getFileUrl(m, 'view');
       if (vUrl) { window.open(vUrl, "_blank"); return; }
       if (isOfficeDocument(m.title) && isS3Path(m.file_url)) {
-        const t = toast.loading(language === "kk" ? "Файл дайындалуда..." : "Подготовка файла...");
+        const t = toast.loading(tri(language, "Подготовка файла...", "Файл дайындалуда...", "Preparing the file..."));
         try {
           const token = await requestMaterialToken(m.file_url, 'creator');
           const proxyUrl = buildProxyUrl(token);
@@ -826,13 +839,18 @@ const CreatorMaterialsReadOnlyList = ({
   const submitRename = async () => {
     if (!renamingId) return;
     const newTitle = renameValue.trim();
-    if (!newTitle && list.find(material => material.id === renamingId)?.type !== "text") return;
+    const current = list.find(material => material.id === renamingId);
+    // Nothing to save: just leave editing.
+    if ((!newTitle && current?.type !== "text") || newTitle === current?.title.trim()) {
+      cancelRename();
+      return;
+    }
     try {
       await updateMaterial.mutateAsync({ id: renamingId, productId, title: newTitle });
-      toast.success(language === "kk" ? "Сақталды" : "Сохранено");
+      toast.success(tri(language, "Сохранено", "Сақталды", "Saved"));
       cancelRename();
     } catch {
-      toast.error(language === "kk" ? "Қате" : "Ошибка");
+      toast.error(tri(language, "Ошибка", "Қате", "Something went wrong"));
     }
   };
 
@@ -840,15 +858,16 @@ const CreatorMaterialsReadOnlyList = ({
     if (!deletingMat) return;
     try {
       await deleteMaterial.mutateAsync({ id: deletingMat.id, productId, file_url: deletingMat.file_url });
-      toast.success(language === "kk" ? "Жойылды" : "Удалено");
+      toast.success(tri(language, "Удалено", "Жойылды", "Deleted"));
       setDeletingMat(null);
     } catch {
-      toast.error(language === "kk" ? "Қате" : "Ошибка");
+      toast.error(tri(language, "Ошибка", "Қате", "Something went wrong"));
     }
   };
 
   const handleToggleBookmark = (mat: Mat) => {
     const existing = bookmarkIndex.get(mat.id)?.mine?.id ?? null;
+    if (existing?.startsWith(PENDING_BOOKMARK_PREFIX)) return;
     toggleBookmark.mutate({ materialId: mat.id, existingId: existing });
   };
 
@@ -859,7 +878,11 @@ const CreatorMaterialsReadOnlyList = ({
   };
 
   const handleBulkPublic = (next: boolean) => {
-    bulkSetPublic.mutate({ ids: myBookmarksInProduct.map((r) => r.id), isPublic: next });
+    bulkSetPublic.mutate({
+      // A star that is still being saved has no server id yet.
+      ids: myBookmarksInProduct.map((r) => r.id).filter((id) => !id.startsWith(PENDING_BOOKMARK_PREFIX)),
+      isPublic: next,
+    });
   };
 
   if (isLoading) {
@@ -893,15 +916,23 @@ const CreatorMaterialsReadOnlyList = ({
         <div className="flex-1 min-w-0">
           <MaterialsSearchBar value={query} onChange={setQuery} resultCount={filtered.length} />
         </div>
+        {isBookmarksSection && myBookmarksInProduct.length > 0 && (
+          <label className="flex h-9 flex-shrink-0 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-2 text-sm sm:px-3">
+            {/* On phones an icon replaces the words, like the sort filter. */}
+            <Eye className="h-4 w-4 text-muted-foreground sm:hidden" />
+            <span className="hidden whitespace-nowrap sm:inline">{tri(language, "Показывать ученикам", "Оқушыларға көрсету", "Show to students")}</span>
+            <Switch className="scale-90" checked={allMyArePublic} onCheckedChange={handleBulkPublic}
+              aria-label={tri(language, "Показывать ученикам", "Оқушыларға көрсету", "Show to students")} />
+          </label>
+        )}
         {!isBookmarksSection && (
         <Select
           value={sortMode}
-          disabled={sortPreference.isFetching || saveSort.isPending}
           onValueChange={(value) => saveSort.mutate(value as MaterialSortMode)}
         >
           {/* On phones the trigger shrinks to icon + arrow; the list it opens is unchanged. */}
           <SelectTrigger
-            className="h-9 w-auto flex-shrink-0 gap-1.5 px-2 sm:min-w-[160px] sm:gap-2 sm:px-3"
+            className="h-9 w-auto flex-shrink-0 gap-1.5 px-2 focus:ring-0 focus:ring-offset-0 focus-visible:bg-muted sm:min-w-[160px] sm:gap-2 sm:px-3"
             aria-label={t("materialsSort")}
           >
             <ArrowUpDown className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
@@ -923,7 +954,7 @@ const CreatorMaterialsReadOnlyList = ({
           {folderPath.length === 0 ? (
             <span className="inline-flex items-center gap-1 px-2 py-1 text-muted-foreground">
               <Home className="w-3.5 h-3.5" />
-              {language === "kk" ? "Үй" : "Главная"}
+              {tri(language, "Главная", "Басты бет", "Home")}
             </span>
           ) : (
           <button
@@ -933,7 +964,7 @@ const CreatorMaterialsReadOnlyList = ({
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-accent text-muted-foreground hover:text-white transition-colors ${dragOverCrumb === "home" ? "bg-accent text-white ring-2 ring-primary" : ""}`}
           >
             <Home className="w-3.5 h-3.5" />
-            {language === "kk" ? "Үй" : "Главная"}
+            {tri(language, "Главная", "Басты бет", "Home")}
           </button>
           )}
           {folderPath.length > 0 && folderPath.map((f, i) => (
@@ -963,29 +994,13 @@ const CreatorMaterialsReadOnlyList = ({
         </nav>
       )}
 
-      {isBookmarksSection && myBookmarksInProduct.length > 0 && (
-        <div className="flex items-center justify-between gap-3 p-3 rounded-md bg-muted/40">
-          <span className="text-sm text-foreground">
-            {language === "kk"
-              ? "Оқушыларға көрсету"
-              : "Показывать ученикам"}
-          </span>
-          <Switch
-            checked={allMyArePublic}
-            onCheckedChange={(next) => handleBulkPublic(next)}
-            disabled={bulkSetPublic.isPending}
-            aria-label={language === "kk" ? "Оқушыларға көрсету" : "Показывать ученикам"}
-          />
-        </div>
-      )}
-
       {filtered.length === 0 ? (
         <div className="text-center py-6 text-sm text-muted-foreground">
           {q
-            ? language === "kk" ? "Ештеңе табылмады" : "Ничего не найдено"
+            ? tri(language, "Ничего не найдено", "Ештеңе табылмады", "No results")
             : isBookmarksSection
-              ? language === "kk" ? "Белгіленген материалдар жоқ" : "Нет помеченных материалов"
-              : language === "kk" ? "Әзірге материалдар жоқ" : "Пока нет материалов"}
+              ? tri(language, "Нет помеченных материалов", "Белгіленген материалдар жоқ", "No bookmarked materials")
+              : tri(language, "Пока нет материалов", "Әзірге материалдар жоқ", "No materials yet")}
         </div>
       ) : (
         <MaterialList
@@ -999,6 +1014,7 @@ const CreatorMaterialsReadOnlyList = ({
           setRenameValue={setRenameValue}
           startRename={startRename}
           submitRename={submitRename}
+          cancelRename={cancelRename}
           isSavingRename={updateMaterial.isPending}
           onDelete={(mat) => setDeletingMat(mat)}
           onOpen={openMaterial}
@@ -1027,12 +1043,12 @@ const CreatorMaterialsReadOnlyList = ({
 
       <Dialog open={!!deletingMat} onOpenChange={(open) => !open && setDeletingMat(null)}>
         <DialogContent hideCloseButton className="max-w-md">
-          <DialogTitle className="font-normal">
-            {language === "kk" ? "Жойылған материал себетке жіберіледі" : "После удаления, материал отправиться в корзину"}
+          <DialogTitle className="text-center text-base font-medium leading-relaxed">
+            {tri(language, "После удаления материал отправится в корзину", "Жойылған материал себетке жіберіледі", "After deletion, the material will go to the trash")}
           </DialogTitle>
-          <div className="flex justify-end">
+          <div className="flex justify-center">
             <Button variant="destructive" onClick={confirmDelete}>
-              {language === "kk" ? "Жою" : "Удалить"}
+              {tri(language, "Удалить", "Жою", "Delete")}
             </Button>
           </div>
         </DialogContent>
@@ -1051,6 +1067,7 @@ const MaterialNode = ({
   setRenameValue,
   startRename,
   submitRename,
+  cancelRename,
   isSavingRename,
   onDelete,
   onOpen,
@@ -1084,6 +1101,7 @@ const MaterialNode = ({
   setRenameValue: (v: string) => void;
   startRename: (m: Mat) => void;
   submitRename: () => void;
+  cancelRename: () => void;
   isSavingRename: boolean;
   onDelete: (m: Mat) => void;
   onOpen: (m: Mat) => void;
@@ -1114,6 +1132,26 @@ const MaterialNode = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const clickTimer = useRef<number>();
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  // A click or tap outside the name field ends renaming and saves the new name.
+  const renameForm = useRef<HTMLFormElement>(null);
+  const pressedOutside = useRef(false);
+  useEffect(() => {
+    if (!isRenaming) return;
+    const outside = (event: PointerEvent) => !renameForm.current?.contains(event.target as Node);
+    const down = (event: PointerEvent) => { pressedOutside.current = outside(event); };
+    // pointerup, not pointerdown: scrolling on a phone must not end renaming.
+    const up = (event: PointerEvent) => {
+      const clicked = pressedOutside.current && outside(event);
+      pressedOutside.current = false;
+      if (clicked && !isSavingRename) submitRename();
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+    };
+  });
   const title = materialCardTitle(material);
   const canDownload = isDownloadableMaterial(material);
   const downloadUrl = canDownload ? getFileUrl(material, 'download') : null;
@@ -1143,9 +1181,9 @@ const MaterialNode = ({
   const copyToClipboard = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      toast.success(language === "kk" ? "Көшірілді" : "Скопировано");
+      toast.success(tri(language, "Скопировано", "Көшірілді", "Copied"));
     } catch {
-      toast.error(language === "kk" ? "Қате" : "Ошибка");
+      toast.error(tri(language, "Ошибка", "Қате", "Something went wrong"));
     }
   };
 
@@ -1251,6 +1289,7 @@ const MaterialNode = ({
           </div>
           {isRenaming ? (
             <form
+              ref={renameForm}
               className="flex min-w-0 flex-1 items-center gap-1"
               onClick={(e) => e.stopPropagation()}
               onSubmit={(e) => { e.preventDefault(); submitRename(); }}
@@ -1261,7 +1300,7 @@ const MaterialNode = ({
                 autoFocus
                 className="h-8 text-sm flex-1 min-w-0"
               />
-              <Button type="submit" size="icon" variant="ghost" className="h-8 w-8 min-h-0 flex-shrink-0 hover:bg-primary/15 hover:text-primary" aria-label="Сохранить название" disabled={isSavingRename}>
+              <Button type="submit" size="icon" variant="ghost" className="h-8 w-8 min-h-0 flex-shrink-0 hover:bg-primary/15 hover:text-primary" aria-label={tri(language, "Сохранить название", "Атауын сақтау", "Save name")} disabled={isSavingRename}>
                 {isSavingRename ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
               </Button>
             </form>
@@ -1274,7 +1313,7 @@ const MaterialNode = ({
                 variant="ghost"
                 size="icon"
                 className={materialActionClass}
-                title={language === "kk" ? "Атын өзгерту" : "Переименовать"}
+                title={tri(language, "Переименовать", "Атын өзгерту", "Rename")}
                 onClick={(e) => { e.stopPropagation(); startRename(material); }}
               >
                 <Pencil className="w-3 h-3" />
@@ -1291,7 +1330,7 @@ const MaterialNode = ({
                     variant="ghost"
                     size="icon"
                     className={materialActionClass}
-                    title={language === "kk" ? "Барлық файлдарды жүктеу" : "Скачать все файлы"}
+                    title={tri(language, "Скачать все файлы", "Барлық файлдарды жүктеу", "Download all files")}
                     onClick={(e) => { e.stopPropagation(); onDownloadFolder(material.id); }}
                   >
                     <Download className="w-4 h-4" />
@@ -1302,7 +1341,7 @@ const MaterialNode = ({
                     href={downloadUrl}
                     className={materialActionClass}
                     download
-                    title={language === "kk" ? "Жүктеу" : "Скачать"}
+                    title={tri(language, "Скачать", "Жүктеу", "Download")}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Download className="w-4 h-4" />
@@ -1313,7 +1352,7 @@ const MaterialNode = ({
                     variant="ghost"
                     size="icon"
                     className={materialActionClass}
-                    title={material.type === "text" ? (language === "kk" ? "Мәтінді көшіру" : "Скопировать текст") : (language === "kk" ? "Сілтемені көшіру" : "Скопировать ссылку")}
+                    title={material.type === "text" ? (tri(language, "Скопировать текст", "Мәтінді көшіру", "Copy text")) : (tri(language, "Скопировать ссылку", "Сілтемені көшіру", "Copy link"))}
                     disabled={!copyValue}
                     onClick={(e) => { e.stopPropagation(); void copyToClipboard(copyValue ?? ""); }}
                   >
@@ -1321,7 +1360,7 @@ const MaterialNode = ({
                   </Button>
                 )}
                 {canDownload && !downloadUrl && (
-                  <Button variant="ghost" size="icon" className={materialActionClass} disabled title={language === "kk" ? "Жүктеу" : "Скачать"}>
+                  <Button variant="ghost" size="icon" className={materialActionClass} disabled title={tri(language, "Скачать", "Жүктеу", "Download")}>
                     <Download className="h-4 w-4" />
                   </Button>
                 )}
@@ -1329,7 +1368,7 @@ const MaterialNode = ({
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 min-h-0 text-destructive"
-                  title={language === "kk" ? "Жою" : "Удалить"}
+                  title={tri(language, "Удалить", "Жою", "Delete")}
                   onClick={() => onDelete(material)}
                 >
                   <Trash2 className="w-4 h-4" />
@@ -1343,63 +1382,65 @@ const MaterialNode = ({
         <ContextMenuContent className="w-max min-w-64 whitespace-nowrap">
           <ContextMenuItem onSelect={() => startRename(material)}>
             <Pencil className="w-4 h-4 mr-2" />
-            {language === "kk" ? "Атын өзгерту" : "Переименовать"}
+            {tri(language, "Переименовать", "Атын өзгерту", "Rename")}
           </ContextMenuItem>
           <ContextMenuItem onSelect={onToggleBookmark}>
             <Star className={`w-4 h-4 mr-2 ${bookmarkState?.mine ? "text-yellow-500 fill-yellow-500" : ""}`} />
             {bookmarkState?.mine
-              ? (language === "kk" ? "Белгіні алу" : "Снять пометку")
-              : (language === "kk" ? "Белгілеу" : "Пометить")}
+              ? (tri(language, "Снять пометку", "Белгіні алу", "Remove bookmark"))
+              : (tri(language, "Пометить", "Белгілеу", "Bookmark"))}
           </ContextMenuItem>
           <ContextMenuSub>
             <ContextMenuSubTrigger>
               <Folder className="w-4 h-4 mr-2" />
-              {language === "kk" ? "Папкаға жылжыту" : "Переместить в папку"}
+              {tri(language, "Переместить в папку", "Папкаға жылжыту", "Move to folder")}
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-56 max-h-72 overflow-y-auto">
+            <ContextMenuPortal>
+            <ContextMenuSubContent className="w-56 max-w-[var(--radix-context-menu-content-available-width)] max-h-72 overflow-y-auto">
               {(material.parent_id ?? null) !== null && (
                 <ContextMenuItem onSelect={() => onMoveToFolder(material.id, null)}>
                   <Home className="w-4 h-4 mr-2" />
-                  {language === "kk" ? "Басты бет" : "Главная"}
+                  {tri(language, "Главная", "Басты бет", "Home")}
                 </ContextMenuItem>
               )}
               {allFolders
                 .filter((f) => f.id !== material.id && f.id !== (material.parent_id ?? null))
                 .map((f) => (
                   <ContextMenuItem key={f.id} onSelect={() => onMoveToFolder(material.id, f.id)}>
-                    <Folder className="w-4 h-4 mr-2" />
-                    {f.title}
+                    <Folder className="w-4 h-4 mr-2 shrink-0" />
+                    <span className="min-w-0 truncate">{f.title}</span>
                   </ContextMenuItem>
                 ))}
               {allFolders.filter((f) => f.id !== material.id && f.id !== (material.parent_id ?? null)).length === 0 &&
                 (material.parent_id ?? null) === null && (
                   <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                    {language === "kk" ? "Папкалар жоқ" : "Нет других папок"}
+                    {tri(language, "Нет других папок", "Папкалар жоқ", "No other folders")}
                   </div>
                 )}
             </ContextMenuSubContent>
+            </ContextMenuPortal>
           </ContextMenuSub>
           {isFolder && (
             <ContextMenuItem onSelect={() => onDownloadFolder(material.id)}>
               <Download className="w-4 h-4 mr-2" />
-              {language === "kk" ? "Барлық файлдарды жүктеу" : "Скачать все файлы"}
+              {tri(language, "Скачать все файлы", "Барлық файлдарды жүктеу", "Download all files")}
             </ContextMenuItem>
           )}
           {downloadUrl && (
             <ContextMenuItem onSelect={triggerDownload}>
               <Download className="w-4 h-4 mr-2" />
-              {language === "kk" ? "Жүктеу" : "Скачать"}
+              {tri(language, "Скачать", "Жүктеу", "Download")}
             </ContextMenuItem>
           )}
           {material.type === "link" && material.file_url && (
             <>
               <ContextMenuItem onSelect={() => openLink(material.file_url)}>
                 <ExternalLink className="w-4 h-4 mr-2" />
-                {language === "kk" ? "Ашу" : "Открыть"}
+                {tri(language, "Открыть", "Ашу", "Open")}
               </ContextMenuItem>
               <ContextMenuItem onSelect={() => copyToClipboard(material.file_url || "")}>
                 <Copy className="w-4 h-4 mr-2" />
-                {language === "kk" ? "Сілтемені көшіру" : "Скопировать ссылку"}
+                {tri(language, "Скопировать ссылку", "Сілтемені көшіру", "Copy link")}
               </ContextMenuItem>
             </>
           )}
@@ -1409,7 +1450,7 @@ const MaterialNode = ({
             className="text-destructive focus:text-destructive"
           >
             <Trash2 className="w-4 h-4 mr-2" />
-            {language === "kk" ? "Жою" : "Удалить"}
+            {tri(language, "Удалить", "Жою", "Delete")}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
@@ -1463,7 +1504,7 @@ const CreatorTrashList = ({
     return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
   };
 
-  const homeLabel = language === "kk" ? "Үй" : "Главная";
+  const homeLabel = tri(language, "Главная", "Басты бет", "Home");
 
   const handleRestoreClick = (m: typeof items[number]) => {
     const origId = m.original_parent_id ?? null;
@@ -1475,11 +1516,9 @@ const CreatorTrashList = ({
         {
           onSuccess: () =>
             toast.success(
-              language === "kk"
-                ? `"${target}" қалтасына қалпына келтірілді`
-                : `Восстановлено в "${target}"`,
+              tri(language, `Восстановлено в "${target}"`, `"${target}" қалтасына қалпына келтірілді`, `Restored to "${target}"`),
             ),
-          onError: () => toast.error(language === "kk" ? "Қате" : "Ошибка"),
+          onError: () => toast.error(tri(language, "Ошибка", "Қате", "Something went wrong")),
         },
       );
     } else {
@@ -1512,27 +1551,25 @@ const CreatorTrashList = ({
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Trash2 className="w-4 h-4" />
           <span>
-            {language === "kk"
-              ? `Себет — 30 күннен кейін мәңгілікке жойылады`
-              : `Корзина — удаляется навсегда через 30 дней`}
+            {tri(language, `Корзина — удаляется навсегда через 30 дней`, `Себет — 30 күннен кейін мәңгілікке жойылады`, "Trash — deleted forever after 30 days")}
           </span>
         </div>
         {items.length > 0 && (
           <Button
             size="sm"
             variant="outline"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
+            className="h-9 min-h-0 text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
             onClick={() => setConfirmEmpty(true)}
           >
             <Trash2 className="w-4 h-4 mr-1" />
-            {language === "kk" ? "Тазалау" : "Очистить"}
+            {tri(language, "Очистить", "Тазалау", "Empty")}
           </Button>
         )}
       </div>
 
       {items.length === 0 ? (
         <div className="text-center py-10 text-sm text-muted-foreground">
-          {language === "kk" ? "Себет бос" : "Корзина пуста"}
+          {tri(language, "Корзина пуста", "Себет бос", "Trash is empty")}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -1549,43 +1586,43 @@ const CreatorTrashList = ({
                     <div className="font-medium text-sm truncate">{m.title}</div>
                     <div className="text-xs text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5">
                       <span>
-                        {language === "kk" ? "Жойылған" : "Удалено"}:{" "}
+                        {tri(language, "Удалено", "Жойылған", "Deleted")}:{" "}
                         {m.deleted_at
                           ? new Date(m.deleted_at).toLocaleDateString(
-                              language === "kk" ? "kk-KZ" : "ru-RU",
+                              tri(language, "ru-RU", "kk-KZ", "en-GB"),
                             )
                           : "—"}
                       </span>
                       <span>
-                        {language === "kk" ? "Қалта" : "Папка"}:{" "}
+                        {tri(language, "Папка", "Қалта", "Folder")}:{" "}
                         {m.original_parent_id
                           ? folderMap.get(m.original_parent_id) ??
-                            (language === "kk" ? "(жойылған)" : "(удалена)")
+                            (tri(language, "(удалена)", "(жойылған)", "(deleted)"))
                           : homeLabel}
                       </span>
                       {m.type === "file" && (
                         <span>
-                          {language === "kk" ? "Өлшемі" : "Размер"}: {formatSize(m.file_size)}
+                          {tri(language, "Размер", "Өлшемі", "Size")}: {formatSize(m.file_size)}
                         </span>
                       )}
                     </div>
                   </div>
                   <div className="flex flex-col items-center px-2 flex-shrink-0">
                     <span className="text-[10px] uppercase tracking-wide text-muted-foreground leading-none">
-                      {language === "kk" ? "қалды" : "осталось"}
+                      {tri(language, "осталось", "қалды", "left")}
                     </span>
                     <span className={`text-lg font-bold leading-tight ${isCritical ? "text-destructive" : "text-orange-500"}`}>
                       {left}
                     </span>
                     <span className="text-[10px] text-muted-foreground leading-none">
-                      {language === "kk" ? "күн" : "дн."}
+                      {tri(language, "дн.", "күн", "days")}
                     </span>
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
                     <Button
                       size="icon"
                       variant="ghost"
-                      title={language === "kk" ? "Қалпына келтіру" : "Восстановить"}
+                      title={tri(language, "Восстановить", "Қалпына келтіру", "Restore")}
                       onClick={() => handleRestoreClick(m)}
                       disabled={restore.isPending}
                     >
@@ -1595,7 +1632,7 @@ const CreatorTrashList = ({
                       size="icon"
                       variant="ghost"
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
-                      title={language === "kk" ? "Мәңгілікке жою" : "Удалить навсегда"}
+                      title={tri(language, "Удалить навсегда", "Мәңгілікке жою", "Delete forever")}
                       onClick={() => setConfirmDelete({ id: m.id, title: m.title, file_url: m.file_url ?? null })}
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1612,16 +1649,14 @@ const CreatorTrashList = ({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {language === "kk" ? "Себетті тазалау?" : "Очистить корзину?"}
+              {tri(language, "Очистить корзину?", "Себетті тазалау?", "Empty the trash?")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {language === "kk"
-                ? "Барлық материалдар мәңгілікке жойылады. Бұл әрекетті болдырмау мүмкін емес."
-                : "Все материалы будут удалены навсегда. Это действие нельзя отменить."}
+              {tri(language, "Все материалы будут удалены навсегда. Это действие нельзя отменить.", "Барлық материалдар мәңгілікке жойылады. Бұл әрекетті болдырмау мүмкін емес.", "All materials will be deleted forever. This cannot be undone.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
+            <AlertDialogCancel>{tri(language, "Отмена", "Болдырмау", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/85 active:bg-destructive/15 active:text-destructive"
               onClick={() => {
@@ -1629,15 +1664,15 @@ const CreatorTrashList = ({
                   { productId },
                   {
                     onSuccess: () => {
-                      toast.success(language === "kk" ? "Себет тазаланды" : "Корзина очищена");
+                      toast.success(tri(language, "Корзина очищена", "Себет тазаланды", "Trash emptied"));
                       setConfirmEmpty(false);
                     },
-                    onError: () => toast.error(language === "kk" ? "Қате" : "Ошибка"),
+                    onError: () => toast.error(tri(language, "Ошибка", "Қате", "Something went wrong")),
                   },
                 );
               }}
             >
-              {language === "kk" ? "Тазалау" : "Очистить"}
+              {tri(language, "Очистить", "Тазалау", "Empty")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1647,16 +1682,14 @@ const CreatorTrashList = ({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {language === "kk" ? "Мәңгілікке жою керек пе?" : "Удалить навсегда?"}
+              {tri(language, "Удалить навсегда?", "Мәңгілікке жою керек пе?", "Delete forever?")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {language === "kk"
-                ? `"${confirmDelete?.title}" мәңгілікке жойылады.`
-                : `"${confirmDelete?.title}" будет удалён навсегда.`}
+              {tri(language, `"${confirmDelete?.title}" будет удалён навсегда.`, `"${confirmDelete?.title}" мәңгілікке жойылады.`, `"${confirmDelete?.title}" will be deleted forever.`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
+            <AlertDialogCancel>{tri(language, "Отмена", "Болдырмау", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/85 active:bg-destructive/15 active:text-destructive"
               onClick={() => {
@@ -1665,15 +1698,15 @@ const CreatorTrashList = ({
                   { id: confirmDelete.id, productId, file_url: confirmDelete.file_url },
                   {
                     onSuccess: () => {
-                      toast.success(language === "kk" ? "Жойылды" : "Удалено");
+                      toast.success(tri(language, "Удалено", "Жойылды", "Deleted"));
                       setConfirmDelete(null);
                     },
-                    onError: () => toast.error(language === "kk" ? "Қате" : "Ошибка"),
+                    onError: () => toast.error(tri(language, "Ошибка", "Қате", "Something went wrong")),
                   },
                 );
               }}
             >
-              {language === "kk" ? "Жою" : "Удалить"}
+              {tri(language, "Удалить", "Жою", "Delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1683,12 +1716,10 @@ const CreatorTrashList = ({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {language === "kk" ? "Қалпына келтіру" : "Восстановить материал"}
+              {tri(language, "Восстановить материал", "Қалпына келтіру", "Restore material")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {language === "kk"
-                ? "Қалта жойылған. Файл үйге қалпына келтіріледі, немесе басқа қалтаны таңдаңыз."
-                : "Папка была удалена. Файл будет восстановлен в Главную, либо можете выбрать в какую папку хотите."}
+              {tri(language, "Папка была удалена. Файл будет восстановлен в Главную, либо можете выбрать в какую папку хотите.", "Қалта жойылған. Файл басты бетке қалпына келтіріледі немесе басқа қалтаны таңдай аласыз.", "The folder was deleted. The file will be restored to Home, or you can choose another folder.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="py-2">
@@ -1715,7 +1746,7 @@ const CreatorTrashList = ({
             </Select>
           </div>
           <AlertDialogFooter>
-            <AlertDialogCancel>{language === "kk" ? "Болдырмау" : "Отмена"}</AlertDialogCancel>
+            <AlertDialogCancel>{tri(language, "Отмена", "Болдырмау", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (!restorePick) return;
@@ -1727,18 +1758,16 @@ const CreatorTrashList = ({
                       const name =
                         target ? folderMap.get(target) ?? "—" : homeLabel;
                       toast.success(
-                        language === "kk"
-                          ? `"${name}" қалтасына қалпына келтірілді`
-                          : `Восстановлено в "${name}"`,
+                        tri(language, `Восстановлено в "${name}"`, `"${name}" қалтасына қалпына келтірілді`, `Restored to "${name}"`),
                       );
                       setRestorePick(null);
                     },
-                    onError: () => toast.error(language === "kk" ? "Қате" : "Ошибка"),
+                    onError: () => toast.error(tri(language, "Ошибка", "Қате", "Something went wrong")),
                   },
                 );
               }}
             >
-              {language === "kk" ? "Қалпына келтіру" : "Восстановить"}
+              {tri(language, "Восстановить", "Қалпына келтіру", "Restore")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1810,7 +1839,7 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
     const token = localStorage.getItem("creator_token") || "";
     const name = localStorage.getItem("creator_name") || creatorName;
     if (!token || !name) {
-      if (showToast) toast.error(language === "kk" ? "Авторизация қажет" : "Требуется вход");
+      if (showToast) toast.error(tri(language, "Требуется вход", "Авторизация қажет", "Please sign in"));
       return;
     }
     setRefreshing(true);
@@ -1823,15 +1852,13 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
       const updated = (data as { updated?: number } | null)?.updated ?? 0;
       if (showToast) {
         toast.success(
-          language === "kk"
-            ? `Жаңартылды: ${updated}`
-            : `Обновлено: ${updated}`,
+          tri(language, `Обновлено: ${updated}`, `Жаңартылды: ${updated}`, `Updated: ${updated}`),
         );
       }
       await refetch();
     } catch (e) {
       console.error(e);
-      if (showToast) toast.error(language === "kk" ? "Қате" : "Ошибка");
+      if (showToast) toast.error(tri(language, "Ошибка", "Қате", "Something went wrong"));
     } finally {
       setRefreshing(false);
     }
@@ -1859,7 +1886,7 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
             <div className="flex items-center gap-2">
               <HardDrive className="w-5 h-5 text-accent" />
               <div className="font-medium">
-                {language === "kk" ? "Қойма" : "Хранилище"}
+                {tri(language, "Хранилище", "Қойма", "Storage")}
               </div>
             </div>
             <div className="text-sm tabular-nums">
@@ -1873,9 +1900,7 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
           {missingCount > 0 && (
             <div className="flex items-center justify-between gap-3 flex-wrap text-xs text-muted-foreground">
               <span>
-                {language === "kk"
-                  ? `${missingCount} файлдың өлшемі белгісіз`
-                  : `У ${missingCount} файлов размер не определён`}
+                {tri(language, `У ${missingCount} файлов размер не определён`, `${missingCount} файлдың өлшемі белгісіз`, `Files with unknown size: ${missingCount}`)}
               </span>
               <Button
                 size="sm"
@@ -1889,7 +1914,7 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
                 ) : (
                   <RefreshCw className="w-4 h-4" />
                 )}
-                {language === "kk" ? "Өлшемдерді есептеу" : "Пересчитать размеры"}
+                {tri(language, "Пересчитать размеры", "Өлшемдерді есептеу", "Recalculate sizes")}
               </Button>
             </div>
           )}
@@ -1899,12 +1924,8 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
       <div className="flex items-center justify-between gap-2">
         <div className="text-sm text-muted-foreground">
           {view === "files"
-            ? language === "kk"
-              ? `Барлығы файл: ${fileItems.length}`
-              : `Всего файлов: ${fileItems.length}`
-            : language === "kk"
-              ? `Барлығы қалта: ${folderItems.length}`
-              : `Всего папок: ${folderItems.length}`}
+            ? tri(language, `Всего файлов: ${fileItems.length}`, `Барлық файл: ${fileItems.length}`, `Total files: ${fileItems.length}`)
+            : tri(language, `Всего папок: ${folderItems.length}`, `Барлық қалта: ${folderItems.length}`, `Total folders: ${folderItems.length}`)}
         </div>
         <Button
           size="sm"
@@ -1914,8 +1935,8 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
         >
           <ArrowUpDown className="w-4 h-4" />
           {sortDir === "desc"
-            ? language === "kk" ? "Үлкеннен кішіге" : "От большего к меньшему"
-            : language === "kk" ? "Кішіден үлкенге" : "От меньшего к большему"}
+            ? tri(language, "От большего к меньшему", "Үлкеннен кішіге", "Largest first")
+            : tri(language, "От меньшего к большему", "Кішіден үлкенге", "Smallest first")}
         </Button>
       </div>
 
@@ -1929,7 +1950,7 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          {language === "kk" ? "Файлдар" : "Файлы"}
+          {tri(language, "Файлы", "Файлдар", "Files")}
         </button>
         <button
           type="button"
@@ -1940,14 +1961,14 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          {language === "kk" ? "Қалталар" : "Папки"}
+          {tri(language, "Папки", "Қалталар", "Folders")}
         </button>
       </div>
 
       {view === "folders" && (
         sortedFolders.length === 0 ? (
           <div className="text-center py-10 text-sm text-muted-foreground">
-            {language === "kk" ? "Қалталар жоқ" : "Нет папок"}
+            {tri(language, "Нет папок", "Қалталар жоқ", "No folders")}
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
@@ -1976,7 +1997,7 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
       {view === "files" && (
         sortedFiles.length === 0 ? (
           <div className="text-center py-10 text-sm text-muted-foreground">
-            {language === "kk" ? "Файлдар жоқ" : "Нет файлов"}
+            {tri(language, "Нет файлов", "Файлдар жоқ", "No files")}
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
@@ -1994,7 +2015,7 @@ const CreatorStorageList = ({ creatorName }: { creatorName: string }) => {
                   <div className="text-sm font-medium truncate">{f.title}</div>
                 </div>
                 <div className="text-sm tabular-nums font-medium text-muted-foreground flex-shrink-0">
-                  {f.type === "link" ? formatMaterialBytes(0) : f.file_size == null ? (language === "kk" ? "Өлшемі белгісіз" : "Размер недоступен") : formatMaterialBytes(f.file_size)}
+                  {f.type === "link" ? formatMaterialBytes(0) : f.file_size == null ? (tri(language, "Размер недоступен", "Өлшемі белгісіз", "Size unavailable")) : formatMaterialBytes(f.file_size)}
                 </div>
               </CardContent>
             </Card>
