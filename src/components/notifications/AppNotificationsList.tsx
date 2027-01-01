@@ -14,7 +14,8 @@ export interface AppNotification {
   title: string;
   body: string;
   /** Product title, person's name, count: the text is built in the reader's language from these. */
-  params?: Record<string, string | number> | null;
+  params?: Record<string, string | number | boolean | null | undefined> | null;
+  url?: string | null;
   created_at: string;
 }
 
@@ -37,15 +38,19 @@ function localized(
   t: (key: TranslationKey, params?: Record<string, string | number>) => string,
 ): { title: string; body: string } {
   const texts = TEXTS[item.kind];
-  const params = item.params ?? {};
+  const rawParams = item.params ?? {};
+  const params: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(rawParams)) {
+    if (typeof v === "string" || typeof v === "number") params[k] = v;
+  }
   if (!texts || !Object.keys(params).length) return { title: item.title, body: item.body };
   const body =
     texts.body === "product" ? String(params.product ?? item.body ?? "") : texts.body ? t(texts.body, params) : item.body;
   return { title: t(texts.title, params), body };
 }
 
-/** Platform notifications ("Пробный доступ окончен", "Места освободились…") of a buyer or seller. */
-export function useAppNotifications(side: "buyer" | "creator", enabled = true) {
+/** Platform notifications of a buyer, seller, or teacher. */
+export function useAppNotifications(side: "buyer" | "creator" | "teacher", enabled = true) {
   return useQuery({
     queryKey: ["app-notifications", side],
     queryFn: async () => {
@@ -55,13 +60,19 @@ export function useAppNotifications(side: "buyer" | "creator", enabled = true) {
               action: "list_notifications",
               ...creatorCreds(),
             })
-          : await invokeApi<{ notifications: AppNotification[] }>("checkout", {
-              action: "list_notifications",
-              sessionToken: localStorage.getItem("creator_token") || "",
-            });
+          : side === "teacher"
+            ? await invokeApi<{ notifications: AppNotification[] }>("manage-schedules", {
+                action: "list_notifications",
+                sessionToken: localStorage.getItem("creator_token") || localStorage.getItem("simple_session_token") || "",
+              })
+            : await invokeApi<{ notifications: AppNotification[] }>("checkout", {
+                action: "list_notifications",
+                sessionToken: localStorage.getItem("creator_token") || "",
+              });
       return res.notifications ?? [];
     },
     enabled,
+    refetchInterval: 30_000,
   });
 }
 

@@ -1,8 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { getServiceKey } from './keys.ts'
+import { sendNotification, type NotificationKind } from './notifications.ts'
 import { activeBuyerIds, seatsFull } from './productBuyers.ts'
 import { subscriptionGrantsAccess, trialOpen } from './subscription.ts'
-import { appNotificationText } from './notificationTexts.ts'
 import type { Language } from './pushText.ts'
 
 export type TrialMode = 'lesson' | 'period'
@@ -183,46 +182,33 @@ export function trialDecision(s: BuyerProductState): { ok: true } | { ok: false;
   return { ok: true }
 }
 
-/** A platform notification for a buyer or a seller (shown in their notifications, plus a push). */
+/** A platform notification for a buyer or a seller, sent through the single shared notify function. */
 export async function notify(
   supabase: SupabaseClient,
   to: { buyerProfileId?: string; creatorAccountId?: string },
-  input: { productId?: string | null; kind: string; title: string; body?: string; params?: Record<string, string | number> },
+  input: {
+    productId?: string | null
+    kind: string
+    title?: string
+    body?: string
+    params?: Record<string, string | number>
+    url?: string
+    eventKey?: string | null
+  },
 ) {
-  const { error } = await supabase.from('app_notifications').insert({
-    buyer_profile_id: to.buyerProfileId ?? null,
-    creator_account_id: to.creatorAccountId ?? null,
-    product_id: input.productId ?? null,
-    kind: input.kind,
-    title: input.title,
-    body: input.body ?? '',
-    // The app builds the text in the person's language from kind + params.
+  const recipient = to.buyerProfileId
+    ? { buyerProfileId: to.buyerProfileId }
+    : to.creatorAccountId
+      ? { creatorAccountId: to.creatorAccountId }
+      : null
+  if (!recipient) return
+  await sendNotification(supabase, recipient, {
+    kind: input.kind as NotificationKind,
+    productId: input.productId ?? null,
     params: input.params ?? {},
+    url: input.url,
+    eventKey: input.eventKey ?? null,
   })
-  if (error) console.error('notification insert failed', error)
-  // A push too, to that person's own devices only (a seller by account).
-  if (!to.buyerProfileId && !to.creatorAccountId) return
-  const localized = appNotificationText(input.kind, input.params)
-  try {
-    const url = Deno.env.get('SUPABASE_URL')
-    const key = getServiceKey()
-    if (!url || !key) return
-    await fetch(`${url}/functions/v1/send-push-notification`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        ...(to.buyerProfileId
-          ? { userId: to.buyerProfileId }
-          : { creatorAccountId: to.creatorAccountId, targetRole: 'creator' }),
-        title: input.title,
-        body: input.body ?? '',
-        data: { type: input.kind, productId: input.productId ?? '' },
-        ...(localized && { localized }),
-      }),
-    })
-  } catch (e) {
-    console.error('push failed', e)
-  }
 }
 
 /**

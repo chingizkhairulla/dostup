@@ -42,6 +42,7 @@ import NotFound from './pages/NotFound'
 import LegalPage from './pages/LegalPage'
 import RequireProfile from '@/components/auth/RequireProfile'
 import ScrollManager from '@/components/layout/ScrollManager'
+import PushNavigationHandler from '@/components/notifications/PushNavigationHandler'
 import { MARKETPLACE_LOCATION, readLoginBackground } from '@/lib/loginModal'
 import { isPurchaseIntentPath, ONBOARDING_PATH, rememberAuthNext } from '@/lib/creatorAuth'
 
@@ -253,6 +254,7 @@ const App = () => (
 									<Sonner />
 									<BrowserRouter>
 										<ScrollManager />
+										<PushNavigationHandler />
 										<LocationResetBoundary>
 											<AppRoutes />
 										</LocationResetBoundary>

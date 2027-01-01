@@ -318,7 +318,7 @@ serve(async (req) => {
       if (caller.kind !== 'creator') return forbidden()
       const { data, error } = await supabase
         .from('app_notifications')
-        .select('id, product_id, kind, title, body, params, created_at')
+        .select('id, product_id, kind, title, body, params, url, created_at')
         .eq('creator_account_id', caller.accountId)
         .order('created_at', { ascending: false })
         .limit(100)

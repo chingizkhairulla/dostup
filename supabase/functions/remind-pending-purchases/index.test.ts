@@ -7,22 +7,29 @@ const manageProducts = await loadFunction(() => import('../manage-products/index
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
 
 const waiting = (id: string, buyer: string, seller: string, hours: number, sent = 0): Row => ({
-  id, product_id: seller, buyer_profile_id: buyer, simple_user_id: null, status: 'pending', amount: 1000, is_trial: false,
-  seller_notified_at: hoursAgo(hours), seller_reminders_sent: sent, product: { creator_account_id: seller },
+  id,
+  product_id: seller,
+  buyer_profile_id: buyer,
+  simple_user_id: null,
+  status: 'pending',
+  amount: 1000,
+  is_trial: false,
+  seller_notified_at: hoursAgo(hours),
+  seller_reminders_sent: sent,
+  product: { creator_account_id: seller, title: `Product ${seller}` },
 })
 
-const withPurchases = (...purchases: Row[]): Tables => ({ ...scheduleTables(), simple_purchases: purchases })
+const withPurchases = (...purchases: Row[]): Tables => ({ ...scheduleTables(), simple_purchases: purchases, app_notifications: [] })
 
-const pushes = (tables: Tables) => (tables['send-push-notification'] ?? []).map((push) =>
-  [push.creatorAccountId, (push.localized as Record<string, Row>).ru.title])
+const sentNotifications = (tables: Tables) => (tables.app_notifications ?? []).map((n) => [n.creator_account_id, n.title, n.body])
 
 const run = async (tables: Tables) => {
-  tables['send-push-notification'] = []
+  tables.app_notifications = []
   expectEqual((await remind(tables, 'service', {})).status, 200, 'status')
-  return pushes(tables)
+  return sentNotifications(tables)
 }
 
-const ONE = 'Покупатель всё ещё ждёт доступ'
+const TITLE = 'Новый покупатель ждёт доступ'
 
 Deno.test('only the scheduler can start reminders', async () => {
   const tables = withPurchases(waiting('p', 'ann', 'a', 2))
@@ -35,24 +42,17 @@ Deno.test('a seller is reminded after one hour and after five, then never', asyn
   const tables = withPurchases(purchase)
   expectEqual(await run(tables), [], 'before an hour')
   purchase.seller_notified_at = hoursAgo(1.1)
-  expectEqual(await run(tables), [['a', ONE]], 'after an hour')
+  expectEqual(await run(tables), [['a', TITLE, 'Name ann · Product a']], 'after an hour')
   expectEqual(await run(tables), [], 'ten minutes later')
   purchase.seller_notified_at = hoursAgo(5.1)
-  expectEqual(await run(tables), [['a', ONE]], 'after five hours')
+  expectEqual(await run(tables), [['a', TITLE, 'Name ann · Product a']], 'after five hours')
   purchase.seller_notified_at = hoursAgo(50)
   expectEqual(await run(tables), [], 'much later')
 })
 
 Deno.test('a late run sends one reminder, not two', async () => {
   const tables = withPurchases(waiting('p', 'ann', 'a', 6))
-  expectEqual([await run(tables), await run(tables)], [[['a', ONE]], []], 'reminders')
-})
-
-Deno.test('several buyers make one reminder per seller', async () => {
-  const tables = withPurchases(
-    waiting('1', 'ann', 'a', 2), waiting('2', 'bob', 'a', 6, 1), waiting('3', 'eve', 'a', 1.5), waiting('4', 'eve', 'b', 2),
-  )
-  expectEqual(await run(tables), [['a', 'Всё ещё ждут доступ: 3'], ['b', ONE]], 'reminders')
+  expectEqual([await run(tables), await run(tables)], [[['a', TITLE, 'Name ann · Product a']], []], 'reminders')
 })
 
 Deno.test('answered purchases are skipped', async () => {
@@ -82,9 +82,9 @@ Deno.test('a receipt notifies the seller once and starts the countdown', async (
   }
   const first = await send('one')
   expectEqual([first.status, first.data.verification_status], [200, 'manual_review'], 'first receipt')
-  expectEqual(pushes(tables), [['a', 'Новый покупатель ждёт доступ']], 'first push')
+  expectEqual(sentNotifications(tables), [['a', TITLE, 'Name ann · Product a']], 'first notification')
   expectEqual([typeof purchase.seller_notified_at, purchase.seller_reminders_sent], ['string', 0], 'countdown')
   const notifiedAt = purchase.seller_notified_at
   await send('two')
-  expectEqual([pushes(tables).length, purchase.seller_notified_at === notifiedAt], [1, true], 'second receipt')
+  expectEqual([sentNotifications(tables).length, purchase.seller_notified_at === notifiedAt], [1, true], 'second receipt')
 })

@@ -2,7 +2,8 @@ import { json, optionsResponse } from '../_shared/http.ts'
 import { resolveUser, serviceClient } from '../_shared/session.ts'
 import { latestSubmissionForPurchase, recordVerificationEvent } from '../_shared/purchase.ts'
 import { buyerProductState, paymentDecision, TRIAL_PRODUCT_COLUMNS } from '../_shared/trial.ts'
-import { newBuyerText, pushToSeller } from '../_shared/sellerPush.ts'
+import { resolveProfileDisplayName } from '../_shared/notifications.ts'
+import { pushToSeller } from '../_shared/sellerPush.ts'
 import { serve } from '../_shared/serve.ts'
 
 const MAX_BYTES = 20 * 1024 * 1024
@@ -183,8 +184,18 @@ serve(async (req) => {
         .eq('id', purchase.id)
       if (reminderError) console.error('seller reminder was not scheduled', reminderError)
 
-      const sellerAccountId = (product as { creator_account_id?: string | null }).creator_account_id
-      if (needsReview && sellerAccountId) await pushToSeller(sellerAccountId, newBuyerText(), purchase.id)
+      const sellerAccountId = (product as { creator_account_id?: string | null; title?: string | null }).creator_account_id
+      if (needsReview && sellerAccountId) {
+        const buyerInfo = await resolveProfileDisplayName(supabase, user.userId)
+        await pushToSeller(supabase, sellerAccountId, {
+          purchaseId: purchase.id,
+          productId: purchase.product_id,
+          productTitle: (product as { title?: string | null }).title ?? '',
+          buyerName: buyerInfo.name,
+          buyerNickname: buyerInfo.nickname,
+          reminderStep: 0,
+        })
+      }
     }
 
     const submission = await latestSubmissionForPurchase(supabase, purchase.id)

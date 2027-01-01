@@ -21,14 +21,12 @@ let messaging: Messaging | null = null;
  */
 export const initializeFirebaseMessaging = async (): Promise<Messaging | null> => {
   try {
-    // Check if messaging is supported
     const supported = await isSupported();
     if (!supported) {
       console.log("Firebase Messaging is not supported in this browser");
       return null;
     }
 
-    // Initialize Firebase app if not already initialized
     if (!getApps().length) {
       app = initializeApp(firebaseConfig);
     } else {
@@ -69,7 +67,6 @@ export const getFCMToken = async (ask = false): Promise<string | null> => {
       if (!messaging) return null;
     }
 
-    // Register service worker at separate scope to avoid conflict with PWA SW
     const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js", {
       scope: "/firebase-cloud-messaging-push-scope",
       updateViaCache: "none",
@@ -101,8 +98,8 @@ const sessionBody = (userId: string, userRole: PushRole): Record<string, string>
 };
 
 /**
- * Register this device for pushes to the signed-in person. With `ask`, the browser asks for
- * permission first (call it from a tap); without it, only an already allowed device registers.
+ * Register this device for pushes to the signed-in person (account-wide across all profiles).
+ * With `ask`, the browser asks for permission first (call it from a tap).
  */
 export const registerPushToken = async (
   userId: string,
@@ -173,43 +170,4 @@ export const onForegroundMessage = (
       data: payload.data
     });
   });
-};
-
-/**
- * Send push notification via edge function
- * @param userPhone - Target user's phone/identifier
- * @param title - Notification title
- * @param body - Notification body
- * @param data - Optional data payload
- * @param targetRole - Optional: filter by user role ('creator' | 'student' | 'teacher')
- */
-export const sendPushNotification = async (
-  userId: string,
-  title: string,
-  body: string,
-  data?: Record<string, string>,
-  targetRole?: "creator" | "student" | "teacher"
-): Promise<boolean> => {
-  try {
-    const { error } = await supabase.functions.invoke("send-push-notification", {
-      body: {
-        userId,
-        title,
-        body,
-        data,
-        targetRole
-      }
-    });
-
-    if (error) {
-      console.error("Error sending push notification:", error);
-      return false;
-    }
-
-    console.log("Push notification sent successfully");
-    return true;
-  } catch (error) {
-    console.error("Error in sendPushNotification:", error);
-    return false;
-  }
 };

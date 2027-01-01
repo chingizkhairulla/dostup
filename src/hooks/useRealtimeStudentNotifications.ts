@@ -175,6 +175,7 @@ export const useRealtimeStudentNotifications = (
           queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
           queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
           queryClient.invalidateQueries({ queryKey: ["all-bookings-for-schedule"] });
+          queryClient.invalidateQueries({ queryKey: ["app-notifications", "buyer"] });
         }
       )
       .on(
@@ -213,6 +214,7 @@ export const useRealtimeStudentNotifications = (
 
             queryClient.invalidateQueries({ queryKey: ["student-purchases"] });
             queryClient.invalidateQueries({ queryKey: ["simple-purchases"] });
+            queryClient.invalidateQueries({ queryKey: ["app-notifications", "buyer"] });
           }
         }
       )
@@ -257,96 +259,8 @@ export const useRealtimeStudentNotifications = (
 
           queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
           queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "reschedule_requests",
-        },
-        async (payload) => {
-          const newRequest = payload.new as any;
-          
-          // Only show toast for incoming requests from creator/teacher
-          if (newRequest.simple_user_id !== userId) return;
-          if (!newRequest.requested_by || newRequest.requested_by === "student") return;
-
-          playCancellationSound();
-
-          const title = { ru: "Запрос на перенос от преподавателя", kk: "Мұғалімнен ауыстыру сұранысы", en: "Reschedule request from the teacher" }[language];
-          const description = language === "ru"
-            ? `Преподаватель просит перенести "${newRequest.product_title}" на ${newRequest.new_date} ${newRequest.new_time?.slice(0, 5)}`
-            : language === "en"
-            ? `The teacher asks to move "${newRequest.product_title}" to ${newRequest.new_date} ${newRequest.new_time?.slice(0, 5)}`
-            : `Мұғалім "${newRequest.product_title}" сабағын ${newRequest.new_date} ${newRequest.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`;
-
-          toast.info(title, { description, duration: 10000 });
-
-          const newBadgeCount = badgeCountRef.current + 1;
-          setAppBadge(newBadgeCount);
-
-          queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
-          queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "reschedule_requests",
-        },
-        async (payload) => {
-          const request = payload.new as any;
-          const oldRequest = payload.old as any;
-          
-          // Only notify when status changes from pending
-          if (oldRequest.status !== "pending") return;
-          if (request.simple_user_id !== userId) return;
-          if (request.status !== "approved" && request.status !== "rejected") return;
-          // Only show response toast for student's OWN requests (requested_by=student)
-          if (request.requested_by && request.requested_by !== "student") return;
-
-          const isApproved = request.status === "approved";
-          
-          if (isApproved) {
-            playPaymentSound();
-          } else {
-            playCancellationSound();
-          }
-
-          const title = isApproved
-            ? ({ ru: "Перенос подтверждён ✅", kk: "Ауыстыру расталды ✅", en: "Reschedule approved ✅" }[language])
-            : ({ ru: "Перенос отклонён ❌", kk: "Ауыстыру қабылданбады ❌", en: "Reschedule declined ❌" }[language]);
-          
-          let description = isApproved
-            ? (language === "ru"
-              ? `Урок "${request.product_title}" перенесён на ${request.new_date} ${request.new_time?.slice(0, 5)}`
-              : language === "en"
-              ? `"${request.product_title}" is moved to ${request.new_date} ${request.new_time?.slice(0, 5)}`
-              : `"${request.product_title}" сабағы ${request.new_date} ${request.new_time?.slice(0, 5)} күніне ауыстырылды`)
-            : (language === "ru"
-              ? `Запрос на перенос "${request.product_title}" отклонён`
-              : language === "en"
-              ? `The request to move "${request.product_title}" was declined`
-              : `"${request.product_title}" ауыстыру сұранысы қабылданбады`);
-
-          if (request.response_comment) {
-            description += `\n${localReason(request.response_comment, language)}`;
-          }
-
-          toast[isApproved ? "success" : "warning"](title, { description, duration: 10000 });
-
-          const newBadgeCount = badgeCountRef.current + 1;
-          setAppBadge(newBadgeCount);
-
-          queryClient.invalidateQueries({ queryKey: ["simple-bookings"] });
-          queryClient.invalidateQueries({ queryKey: ["simple-time-slots"] });
-          queryClient.invalidateQueries({ queryKey: ["student-pending-reschedules"] });
-          queryClient.invalidateQueries({ queryKey: ["student-rejected-reschedules"] });
-          queryClient.invalidateQueries({ queryKey: ["student-rejected-reschedules-count"] });
+          queryClient.invalidateQueries({ queryKey: ["student-moved-lessons"] });
+          queryClient.invalidateQueries({ queryKey: ["app-notifications", "buyer"] });
         }
       )
       .on(

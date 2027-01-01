@@ -1,12 +1,13 @@
-import { json, optionsResponse } from '../_shared/http.ts'
+import { json } from '../_shared/http.ts'
 import { accountLanguage } from '../_shared/accountLanguage.ts'
 import { renewalEmailHtml, renewalText } from '../_shared/notificationTexts.ts'
-import type { Language, LocalizedPush } from '../_shared/pushText.ts'
+import type { Language } from '../_shared/pushText.ts'
 import { serviceClient } from '../_shared/session.ts'
-import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
+import { type SubscriptionRow } from '../_shared/subscription.ts'
 import { appBaseUrl, sendTransactionalEmail } from '../_shared/transactional-email.ts'
 import { processTrialsAndWaitlists, releaseSeats } from '../_shared/trial.ts'
 import { isInternalRequest } from '../_shared/internal.ts'
+import { sendNotification } from '../_shared/notifications.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -31,18 +32,18 @@ async function buyerContact(
 async function sendRenewalPush(
   supabase: ReturnType<typeof serviceClient>,
   profileId: string,
-  localized: LocalizedPush,
+  productTitle: string,
   productId: string,
+  subId: string,
 ): Promise<void> {
-  const { error } = await supabase.functions.invoke('send-push-notification', {
-    body: {
-      userId: profileId,
-      localized,
-      data: { type: 'subscription_renewal', productId },
-      targetRole: 'student',
-    },
+  await sendNotification(supabase, { buyerProfileId: profileId }, {
+    kind: 'payment_soon',
+    productId,
+    params: { product: productTitle },
+    url: '/dashboard',
+    eventKey: `payment_soon:${subId}:${new Date().toISOString().slice(0, 10)}`,
+    data: { productId },
   })
-  if (error) console.error('renewal push failed', error)
 }
 
 Deno.serve(async (req) => {
@@ -55,7 +56,6 @@ Deno.serve(async (req) => {
   try {
     const supabase = serviceClient()
     const now = new Date()
-    const today = now.toISOString().slice(0, 10)
     const reminderDate = new Date(now)
     reminderDate.setDate(reminderDate.getDate() + 3)
     const reminderDay = reminderDate.toISOString().slice(0, 10)
@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
       const paymentUrl = `${baseUrl}/checkout/${encodeURIComponent(product.slug || product.id)}`
       const text = renewalText(product.title, sub.current_period_end)
 
-      await sendRenewalPush(supabase, sub.buyer_profile_id, text, sub.product_id)
+      await sendRenewalPush(supabase, sub.buyer_profile_id, product.title, sub.product_id, sub.id)
 
       const buyer = await buyerContact(supabase, sub.buyer_profile_id)
       if (buyer) {

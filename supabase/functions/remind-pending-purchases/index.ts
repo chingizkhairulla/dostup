@@ -1,6 +1,7 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { isInternalRequest } from '../_shared/internal.ts'
-import { pushToSeller, waitingBuyersText } from '../_shared/sellerPush.ts'
+import { resolveProfileDisplayName } from '../_shared/notifications.ts'
+import { pushToSeller } from '../_shared/sellerPush.ts'
 import { serviceClient } from '../_shared/session.ts'
 
 const HOUR = 60 * 60 * 1000
@@ -8,11 +9,12 @@ const REMINDER_DELAYS = [HOUR, 5 * HOUR]
 
 type Purchase = {
   id: string
+  product_id: string | null
   buyer_profile_id: string | null
   simple_user_id: string | null
   seller_notified_at: string
   seller_reminders_sent: number
-  product: { creator_account_id: string | null } | null
+  product: { creator_account_id: string | null; title?: string | null } | null
 }
 
 const remindersDue = (notifiedAt: string) => {
@@ -28,13 +30,13 @@ Deno.serve(async (req) => {
     const supabase = serviceClient()
     const { data, error } = await supabase
       .from('simple_purchases')
-      .select('id, buyer_profile_id, simple_user_id, seller_notified_at, seller_reminders_sent, product:products(creator_account_id)')
+      .select('id, product_id, buyer_profile_id, simple_user_id, seller_notified_at, seller_reminders_sent, product:products(creator_account_id, title)')
       .eq('status', 'pending')
       .lt('seller_reminders_sent', REMINDER_DELAYS.length)
       .lte('seller_notified_at', new Date(Date.now() - REMINDER_DELAYS[0]).toISOString())
     if (error) return json({ error: error.message }, 500)
 
-    const bySeller = new Map<string, Purchase[]>()
+    let sent = 0
     for (const purchase of (data ?? []) as unknown as Purchase[]) {
       const seller = purchase.product?.creator_account_id
       const due = remindersDue(purchase.seller_notified_at)
@@ -47,17 +49,20 @@ Deno.serve(async (req) => {
         .eq('seller_notified_at', purchase.seller_notified_at)
         .eq('seller_reminders_sent', purchase.seller_reminders_sent)
         .select('id')
-      if (claimed?.length) bySeller.set(seller, [...(bySeller.get(seller) ?? []), purchase])
-    }
+      if (!claimed?.length) continue
 
-    let sent = 0
-    for (const [seller, purchases] of bySeller) {
-      const buyers = new Set(purchases.map((purchase) => purchase.buyer_profile_id || purchase.simple_user_id || purchase.id))
-      if (await pushToSeller(seller, waitingBuyersText(buyers.size), purchases[0].id)) {
+      const buyerInfo = await resolveProfileDisplayName(supabase, purchase.buyer_profile_id)
+      const ok = await pushToSeller(supabase, seller, {
+        purchaseId: purchase.id,
+        productId: purchase.product_id,
+        productTitle: purchase.product?.title ?? '',
+        buyerName: buyerInfo.name,
+        buyerNickname: buyerInfo.nickname,
+        reminderStep: due,
+      })
+      if (ok) {
         sent++
-        continue
-      }
-      for (const purchase of purchases) {
+      } else {
         await supabase
           .from('simple_purchases')
           .update({ seller_reminders_sent: purchase.seller_reminders_sent })
@@ -65,7 +70,7 @@ Deno.serve(async (req) => {
           .eq('seller_notified_at', purchase.seller_notified_at)
       }
     }
-    return json({ sellers: bySeller.size, sent })
+    return json({ sent })
   } catch (e) {
     console.error('remind-pending-purchases error', e)
     return json({ error: 'Internal error' }, 500)

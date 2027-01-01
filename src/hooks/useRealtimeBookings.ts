@@ -210,8 +210,9 @@ export const useRealtimeBookingNotifications = (
           const newBadgeCount = badgeCountRef.current + 1;
           setAppBadge(newBadgeCount);
 
-          // Invalidate bookings query to refresh data
+          // Invalidate bookings and notifications queries to refresh data
           queryClient.invalidateQueries({ queryKey: ["creator-simple-bookings"] });
+          queryClient.invalidateQueries({ queryKey: ["app-notifications", "creator"] });
         }
       )
       .on(
@@ -295,6 +296,7 @@ export const useRealtimeBookingNotifications = (
           queryClient.invalidateQueries({ queryKey: ["creator-schedule-bookings"] });
           queryClient.invalidateQueries({ queryKey: ["creator-week-slots"] });
           queryClient.invalidateQueries({ queryKey: ["time-slots"] });
+          queryClient.invalidateQueries({ queryKey: ["app-notifications", "creator"] });
         }
       )
       .on(
@@ -302,120 +304,11 @@ export const useRealtimeBookingNotifications = (
         {
           event: "INSERT",
           schema: "public",
-          table: "reschedule_requests",
-        },
-        async (payload) => {
-          const newRequest = payload.new as any;
-
-          // Only handle reschedule requests for creator's products (schedules without teacher_id)
-          if (!productIdsRef.current.includes(newRequest.product_id)) return;
-
-          // Only show for student requests, not creator's own outgoing requests
-          if (newRequest.requested_by && newRequest.requested_by !== "student") return;
-
-          // Check if this is for creator's schedule (no teacher_id)
-          if (newRequest.schedule_id) {
-            const { data: schedule } = await supabase
-              .from("schedules")
-              .select("teacher_id")
-              .eq("id", newRequest.schedule_id)
-              .single();
-            if (schedule?.teacher_id) return; // This is for a teacher, not creator
-          }
-
-          playBookingSound();
-
-          // Fetch student name
-          let studentName = { ru: "Ученик", kk: "Оқушы", en: "Student" }[language];
-          if (newRequest.simple_user_id) {
-            const { data: student } = await supabase
-              .from("simple_users")
-              .select("name")
-              .eq("id", newRequest.simple_user_id)
-              .single();
-            if (student) studentName = student.name;
-          }
-
-          const title = { ru: "Запрос на перенос", kk: "Ауыстыру сұранысы", en: "Reschedule request" }[language];
-          const description = language === "ru"
-            ? `${studentName} просит перенести "${newRequest.product_title}" с ${newRequest.old_time?.slice(0, 5)} на ${newRequest.new_time?.slice(0, 5)}`
-            : language === "en"
-            ? `${studentName} asks to move "${newRequest.product_title}" from ${newRequest.old_time?.slice(0, 5)} to ${newRequest.new_time?.slice(0, 5)}`
-            : `${studentName} "${newRequest.product_title}" сабағын ${newRequest.old_time?.slice(0, 5)} уақытынан ${newRequest.new_time?.slice(0, 5)} уақытына ауыстыруды сұрайды`;
-
-          toast.info(title, { description, duration: 10000 });
-
-          const newBadgeCount = badgeCountRef.current + 1;
-          setAppBadge(newBadgeCount);
-
-          queryClient.invalidateQueries({ queryKey: ["creator-reschedule-requests"] });
-          queryClient.invalidateQueries({ queryKey: ["creator-reschedule-requests-count"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "reschedule_requests",
-        },
-        async (payload) => {
-          const updated = payload.new as any;
-
-          // Only handle responses to creator's own outgoing requests
-          if (updated.requested_by !== "creator" && updated.requested_by !== "teacher") return;
-          if (!productIdsRef.current.includes(updated.product_id)) return;
-          if (updated.status === "pending") return;
-
-          // Fetch student name
-          let studentName = { ru: "Ученик", kk: "Оқушы", en: "Student" }[language];
-          if (updated.simple_user_id) {
-            const { data: student } = await supabase
-              .from("simple_users")
-              .select("name")
-              .eq("id", updated.simple_user_id)
-              .single();
-            if (student) studentName = student.name;
-          }
-
-          playBookingSound();
-
-          if (updated.status === "approved") {
-            const title = { ru: "Перенос подтверждён", kk: "Ауыстыру расталды", en: "Reschedule approved" }[language];
-            const description = language === "ru"
-              ? `${studentName} подтвердил перенос "${updated.product_title}" на ${updated.new_time?.slice(0, 5)}`
-              : language === "en"
-              ? `${studentName} approved moving "${updated.product_title}" to ${updated.new_time?.slice(0, 5)}`
-              : `${studentName} "${updated.product_title}" сабағын ${updated.new_time?.slice(0, 5)} уақытына ауыстыруды растады`;
-            toast.success(title, { description, duration: 10000 });
-          } else if (updated.status === "rejected") {
-            const title = { ru: "Перенос отклонён", kk: "Ауыстыру қабылданбады", en: "Reschedule declined" }[language];
-            const responseComment = localReason(updated.response_comment || "", language);
-            const description = language === "ru"
-              ? `${studentName} отклонил перенос "${updated.product_title}"${responseComment ? `: "${responseComment}"` : ""}`
-              : language === "en"
-              ? `${studentName} declined moving "${updated.product_title}"${responseComment ? `: "${responseComment}"` : ""}`
-              : `${studentName} "${updated.product_title}" ауыстыруды қабылдамады${responseComment ? `: "${responseComment}"` : ""}`;
-            toast.warning(title, { description, duration: 10000 });
-          }
-
-          const newBadgeCount = badgeCountRef.current + 1;
-          setAppBadge(newBadgeCount);
-
-          queryClient.invalidateQueries({ queryKey: ["creator-reschedule-requests"] });
-          queryClient.invalidateQueries({ queryKey: ["creator-reschedule-requests-count"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "reschedule_requests",
+          table: "booking_reschedules",
         },
         () => {
-          queryClient.invalidateQueries({ queryKey: ["creator-reschedule-requests"] });
-          queryClient.invalidateQueries({ queryKey: ["creator-reschedule-requests-count"] });
+          queryClient.invalidateQueries({ queryKey: ["student-moved-lessons-for-teacher"] });
+          queryClient.invalidateQueries({ queryKey: ["app-notifications", "creator"] });
         }
       )
       .subscribe((status) => {

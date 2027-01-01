@@ -7,6 +7,7 @@ import {
   withSignedAttachmentUrls,
 } from '../_shared/chatAttachments.ts'
 import { purchaseAccessOpen, subscriptionGrantsAccess, trialOpen } from '../_shared/subscription.ts'
+import { resolveProfileDisplayName, sendNotification } from '../_shared/notifications.ts'
 import { serve } from '../_shared/serve.ts'
 
 // Personal chats between a seller and the people who bought their products, or who wrote to
@@ -396,6 +397,42 @@ serve(async (req) => {
           [peerUnread]: Number(thread[peerUnread] ?? 0) + 1,
         })
         .eq('id', thread.id)
+
+      // Notify the recipient via the unified notification function.
+      if (me.side === 'creator') {
+        const { data: acc } = await supabase
+          .from('creator_accounts')
+          .select('profile_id, display_name')
+          .eq('id', pair.creatorAccountId)
+          .maybeSingle()
+        const senderInfo = await resolveProfileDisplayName(supabase, acc?.profile_id as string | null | undefined)
+        await sendNotification(supabase, { buyerProfileId: pair.buyerProfileId }, {
+          kind: 'new_message',
+          params: {
+            name: senderInfo.name || (acc?.display_name as string | null | undefined) || '',
+            nickname: senderInfo.nickname,
+            preview: preview.slice(0, 120),
+            threadId: thread.id,
+          },
+          url: '/dashboard/announcements',
+          eventKey: `direct_message:${message.id}`,
+          data: { threadId: thread.id, messageId: String(message.id) },
+        })
+      } else {
+        const senderInfo = await resolveProfileDisplayName(supabase, pair.buyerProfileId)
+        await sendNotification(supabase, { creatorAccountId: pair.creatorAccountId }, {
+          kind: 'new_message',
+          params: {
+            name: senderInfo.name,
+            nickname: senderInfo.nickname,
+            preview: preview.slice(0, 120),
+            threadId: thread.id,
+          },
+          url: '/creator?tab=announcements',
+          eventKey: `direct_message:${message.id}`,
+          data: { threadId: thread.id, messageId: String(message.id) },
+        })
+      }
       return json({ message })
     }
 

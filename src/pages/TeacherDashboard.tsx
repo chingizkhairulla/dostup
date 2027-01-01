@@ -22,6 +22,8 @@ import { useQuery } from "@tanstack/react-query";
 import { sessionCreds, studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useFCMRegistration } from "@/hooks/useFCMRegistration";
 import { useRealtimeTeacherNotifications } from "@/hooks/useRealtimeTeacherNotifications";
+import { useTeacherUnifiedNotifications } from "@/hooks/useUnifiedNotifications";
+import { defaultCompareDate, isNotificationNew, type UnifiedNotification } from "@/lib/notifications";
 import { setAppBadge, clearAppBadge } from "@/lib/appBadge";
 import { unregisterPushToken } from "@/lib/firebase";
 
@@ -30,6 +32,7 @@ const TeacherDashboard = () => {
   const [teacherName, setTeacherName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [lastViewedAt, setLastViewedAt] = useState<Date | null>(null);
+  const [seenSnapshot, setSeenSnapshot] = useState<Date | null>(null);
   const { t } = useLanguage();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -115,110 +118,18 @@ const TeacherDashboard = () => {
     enabled: !!teacherUser?.id,
   });
 
-  // Get bookings for notification count - use same key as notification tab
-  const { data: bookings = [] } = useQuery({
-    queryKey: ["teacher-notification-bookings", scheduleIds],
-    queryFn: async () => {
-      if (!scheduleIds.length) return [];
-      const slotsData = await invokeApi<{ slots: { id: string; date: string; start_time: string; end_time: string; schedule_id: string; created_at?: string }[] }>("manage-schedules", {
-        action: "list_slots",
-        ...studentCreds(),
-        scheduleIds,
-      });
-      const slots = slotsData.slots ?? [];
-      const slotIds = slots.map((s) => s.id);
-      if (!slotIds.length) return [];
-      const bookingsData = await invokeApi<{ bookings: {
-        id: string;
-        time_slot_id: string;
-        simple_user_id: string;
-        schedule_id: string;
-        status: string;
-        created_at?: string;
-        user: { id: string; name: string; phone: string } | null;
-      }[] }>("manage-schedules", {
-        action: "list_bookings_for_slots",
-        ...studentCreds(),
-        slotIds,
-      });
-      const slotMap = new Map(slots.map((s) => [s.id, s]));
-      const scheduleMap = new Map(teacherSchedules.map((s) => [s.id, s]));
-      return (bookingsData.bookings ?? [])
-        .filter((b) => b.status === "confirmed")
-        .map((b) => {
-          const slot = slotMap.get(b.time_slot_id);
-          const schedule = scheduleMap.get(b.schedule_id);
-          return {
-            id: b.id,
-            created_at: b.created_at || slot?.created_at || "",
-            time_slot: slot ? { date: slot.date, start_time: slot.start_time, end_time: slot.end_time } : null,
-            schedule: schedule ? { title: schedule.title, product: schedule.product ?? null } : null,
-            user: b.user,
-          };
-        });
-    },
-    enabled: scheduleIds.length > 0,
-  });
+  const { notifications: unifiedNotifications, isLoading: notificationsLoading } = useTeacherUnifiedNotifications(
+    teacherName,
+    productIds,
+    scheduleIds,
+    teacherSchedules,
+  );
 
-  // Get cancellations - use same key as notification tab
-  const { data: cancellations = [] } = useQuery({
-    queryKey: ["teacher-notification-cancellations", productIds],
-    queryFn: async () => {
-      if (!productIds.length) return [];
-      const data = await invokeApi<{ cancellations: { id: string; cancelled_by: string; cancelled_at: string }[] }>("manage-bookings", {
-        action: "list_cancellations",
-        ...studentCreds(),
-        productIds,
-      });
-      return (data.cancellations ?? []).filter((c) => c.cancelled_by === "student");
-    },
-    enabled: productIds.length > 0,
-  });
-
-  // Get pending reschedule requests for badge count
-  const { data: rescheduleRequests = [] } = useQuery({
-    queryKey: ["teacher-reschedule-requests-count", scheduleIds],
-    queryFn: async () => {
-      if (!scheduleIds.length) return [];
-      const data = await invokeApi<{ requests: { id: string; created_at: string }[] }>("manage-bookings", {
-        action: "list_reschedule_requests",
-        ...studentCreds(),
-        scheduleIds,
-        status: "pending",
-        requestedBy: "student",
-      });
-      return data.requests ?? [];
-    },
-    enabled: scheduleIds.length > 0,
-  });
-
-  // Get reschedule responses (teacher requested, student responded) for badge count
-  const { data: rescheduleResponses = [] } = useQuery({
-    queryKey: ["teacher-reschedule-responses-count", scheduleIds],
-    queryFn: async () => {
-      if (!scheduleIds.length) return [];
-      const data = await invokeApi<{ requests: { id: string; responded_at: string | null; status: string }[] }>("manage-bookings", {
-        action: "list_reschedule_requests",
-        ...studentCreds(),
-        scheduleIds,
-        requestedBy: "teacher",
-      });
-      return (data.requests ?? []).filter((r) => r.status === "approved" || r.status === "rejected");
-    },
-    enabled: scheduleIds.length > 0,
-  });
-
-  // Count new notifications
-  const newNotificationsCount = useMemo(() => {
-    const compareDate = lastViewedAt || new Date(Date.now() - 24 * 60 * 60 * 1000);
-    
-    const newBookingsCount = bookings.filter(b => new Date(b.created_at) > compareDate).length;
-    const newCancellationsCount = cancellations.filter(c => new Date(c.cancelled_at) > compareDate).length;
-    const newRescheduleCount = rescheduleRequests.filter(r => new Date(r.created_at) > compareDate).length;
-    const newResponsesCount = rescheduleResponses.filter(r => r.responded_at && new Date(r.responded_at) > compareDate).length;
-    
-    return newBookingsCount + newCancellationsCount + newRescheduleCount + newResponsesCount;
-  }, [bookings, cancellations, rescheduleRequests, rescheduleResponses, lastViewedAt]);
+  const badgeCompareDate = useMemo(() => defaultCompareDate(lastViewedAt), [lastViewedAt]);
+  const newNotificationsCount = useMemo(
+    () => unifiedNotifications.filter((item) => isNotificationNew(item.createdAt, badgeCompareDate)).length,
+    [unifiedNotifications, badgeCompareDate],
+  );
 
   // Real-time notifications for teacher bookings/cancellations (with badge count)
   useRealtimeTeacherNotifications(
@@ -235,16 +146,32 @@ const TeacherDashboard = () => {
     }
   }, [newNotificationsCount, activeTab]);
 
-  // Handle tab change - update last viewed when entering OR leaving notifications
+  // Handle tab change - snapshot previous view time when opening notifications
   const handleTabChange = useCallback((value: string) => {
-    if (lastViewedKey && (value === "notifications" || (activeTab === "notifications" && value !== "notifications"))) {
+    if (lastViewedKey && value === "notifications") {
+      const stored = localStorage.getItem(lastViewedKey);
+      const prev = stored ? new Date(stored) : lastViewedAt;
+      setSeenSnapshot(defaultCompareDate(prev));
+      const now = new Date();
+      localStorage.setItem(lastViewedKey, now.toISOString());
+      setLastViewedAt(now);
+      clearAppBadge();
+    } else if (lastViewedKey && activeTab === "notifications" && value !== "notifications") {
       const now = new Date();
       localStorage.setItem(lastViewedKey, now.toISOString());
       setLastViewedAt(now);
       clearAppBadge();
     }
     setActiveTab(value);
-  }, [activeTab, lastViewedKey]);
+  }, [activeTab, lastViewedAt, lastViewedKey]);
+
+  const handleSelectNotification = useCallback((item: UnifiedNotification) => {
+    if (item.url.includes("support")) {
+      handleTabChange("support");
+      return;
+    }
+    handleTabChange("schedule");
+  }, [handleTabChange]);
 
   const handleTeacherSignOut = useCallback(async () => {
     if (teacherUser?.id) {
@@ -312,10 +239,11 @@ const TeacherDashboard = () => {
             <TeacherMaterialsTab productIds={productIds} teacherName={teacherName} />
           </TabsContent>
           <TabsContent value="notifications" className="mt-0 animate-fade-in">
-            <TeacherNotificationsTab 
-              teacherName={teacherName} 
-              productIds={productIds} 
-              lastViewedAt={lastViewedAt} 
+            <TeacherNotificationsTab
+              notifications={unifiedNotifications}
+              isLoading={notificationsLoading}
+              compareDate={seenSnapshot ?? badgeCompareDate}
+              onSelect={handleSelectNotification}
             />
           </TabsContent>
           <TabsContent value="account" className="mt-0 animate-fade-in">

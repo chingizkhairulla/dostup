@@ -76,6 +76,18 @@ serve(async (req) => {
       return json({ userId: caller.userId, name: caller.name, role: caller.role })
     }
 
+    if (action === 'list_notifications') {
+      if (caller.kind !== 'user' || caller.role !== 'teacher') return forbidden()
+      const { data, error } = await supabase
+        .from('app_notifications')
+        .select('id, product_id, kind, title, body, params, url, created_at')
+        .eq('teacher_user_id', caller.userId)
+        .order('created_at', { ascending: false })
+        .limit(100)
+      if (error) return json({ error: error.message }, 500)
+      return json({ notifications: data ?? [] })
+    }
+
     // The teacher's working range from the slot wizard; the "Move lesson" suggestions use it.
     const workingHoursKey = (): string | null => {
       if (caller.kind === 'creator') return `creator:${caller.accountId}`
