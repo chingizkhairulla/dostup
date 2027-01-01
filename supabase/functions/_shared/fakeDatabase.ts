@@ -75,6 +75,20 @@ async function answer(tables: Tables, req: Request): Promise<Response> {
   if (url.pathname.startsWith('/storage/')) return Response.json({ Key: url.pathname })
   if (url.pathname === '/auth/v1/user') return Response.json(tables.auth_users[0])
   const table = url.pathname.split('/').pop() ?? ''
+  // The booking function in the database: a free, available slot gets a confirmed booking.
+  if (table === 'create_buyer_slot_booking') {
+    const { p_buyer_id, p_schedule_id, p_slot_id } = await req.json()
+    const slot = (tables.time_slots ?? []).find((row) => row.id === p_slot_id)
+    const taken = (tables.simple_bookings ?? []).some((row) => row.time_slot_id === p_slot_id && row.status === 'confirmed')
+    if (!slot || slot.is_available === false || taken) return Response.json({ booking: null, code: 'slot_taken' })
+    const booking = {
+      id: crypto.randomUUID(), time_slot_id: p_slot_id, schedule_id: p_schedule_id, buyer_profile_id: p_buyer_id,
+      simple_user_id: null, status: 'confirmed', created_at: new Date().toISOString(),
+      time_slots: { date: slot.date, start_time: slot.start_time, end_time: slot.end_time },
+    }
+    ;(tables.simple_bookings ??= []).push(booking)
+    return Response.json({ booking })
+  }
   const stored = tables[table] ??= []
   const filters = [...url.searchParams].filter(([column]) => !PARAMS.includes(column) && !column.includes('.'))
   let rows = stored.filter((row) => filters.every(([column, filter]) => matches(row, column, filter)))
