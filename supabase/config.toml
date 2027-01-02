@@ -187,3 +187,6 @@ verify_jwt = false
 
 [functions.account-language]
 verify_jwt = false
+
+[functions.cleanup-expired-receipts]
+verify_jwt = false

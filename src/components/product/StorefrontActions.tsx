@@ -136,7 +136,7 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className, 
   const { t } = useLanguage();
   const { user, profileType } = useSimpleAuth();
   const isBuyer = Boolean(user) && profileType === "buyer";
-  const { data: state } = useStorefrontState(product.id, isBuyer);
+  const { data: state, isError, isFetching, refetch } = useStorefrontState(product.id, isBuyer);
   const kind = storefrontButton(product, state, !user || !isBuyer, t);
 
   const [trialOpen, setTrialOpen] = useState(false);
@@ -221,7 +221,11 @@ const StorefrontActions = ({ product, onBuy, buyLabel, noSeatsLabel, className, 
       );
       break;
     case "loading":
-      button = (
+      button = isError && !isFetching ? (
+        <button type="button" onClick={() => void refetch()} className={grey}>
+          {t("tryAgain")}
+        </button>
+      ) : (
         <button type="button" disabled className={cn(grey, "flex items-center justify-center")}>
           <Loader2 className="h-5 w-5 animate-spin" />
         </button>

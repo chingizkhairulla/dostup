@@ -27,7 +27,7 @@ export interface Application {
 
 export function useApplications(enabled = true) {
   return useQuery({
-    queryKey: ["creator-applications"],
+    queryKey: ["creator-applications", localStorage.getItem("profile_id") || ""],
     queryFn: async () =>
       (await invokeApi<{ applications: Application[] }>("manage-products", { action: "list_applications", ...creatorCreds() }))
         .applications ?? [],

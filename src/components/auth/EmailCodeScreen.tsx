@@ -52,6 +52,7 @@ const EmailCodeScreen = ({
   const code = digits.join("");
 
   useEffect(() => {
+    if (code.length < OTP_LENGTH) submitted.current = "";
     if (code.length === OTP_LENGTH && submitted.current !== code && !verifying) {
       submitted.current = code;
       void onVerify(code);

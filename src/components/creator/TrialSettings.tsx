@@ -163,6 +163,7 @@ const TrialSettings = ({ value, onChange }: { value: TrialValue; onChange: (next
                           {customDays && (
                             <div className="flex items-center gap-1 sm:gap-1.5">
                               <Input
+                                id="field-trial-days"
                                 ref={daysInput}
                                 type="number"
                                 min={1}
