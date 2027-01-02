@@ -161,6 +161,8 @@ function accessLabel(
   day: (date: Date) => string,
 ) {
   switch (access.kind) {
+    case "pending":
+      return t("waitingForConfirmation");
     case "period": {
       const key = PERIOD_KEYS[access.interval];
       return key ? t(key) : t("accessDaysShort", { days: access.days });
@@ -192,6 +194,16 @@ const PaymentCell = ({
     return <p className="whitespace-nowrap text-sm text-foreground">{t("paymentPaid")}</p>;
   }
 
+  if (payment.kind === "waitingReceipt" || payment.kind === "waitingAccess" || payment.kind === "problem") {
+    const label = payment.kind === "waitingReceipt" ? t("storefrontSendReceipt")
+      : payment.kind === "waitingAccess" ? t("storefrontWait") : t("storefrontPaymentProblem");
+    return (
+      <button type="button" onClick={onPay} className="h-7 whitespace-nowrap rounded-full bg-[#FF6B00] px-3 text-[13px] font-medium text-white transition-transform hover:scale-[1.03]">
+        {label}
+      </button>
+    );
+  }
+
   if (payment.kind === "trial") {
     return (
       <StorefrontActions
@@ -203,6 +215,8 @@ const PaymentCell = ({
       />
     );
   }
+
+  if (payment.kind !== "renew") return null;
 
   // The next period can be paid at any time; the label says how close the end is.
   const key = { far: "paymentFar", soon: "paymentSoon", expired: "paymentOverdue" }[payment.urgency] as TranslationKey;

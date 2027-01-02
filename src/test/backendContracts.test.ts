@@ -124,6 +124,7 @@ describe("seller description", () => {
   });
 });
 
+
 // Regression: the editor window used to size itself with only max-h-[90vh]
 // below the `lg` breakpoint (1024px), which is a cap, not a definite height.
 // A flex container without a definite main-axis size gives flex-1 children

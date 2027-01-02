@@ -1,12 +1,13 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getServiceKey } from './keys.ts'
+import { pushNewSellerMessage } from './sellerPush.ts'
 import { activeBuyerIds, seatsFull } from './productBuyers.ts'
 import { subscriptionGrantsAccess, trialOpen } from './subscription.ts'
 import { appNotificationText } from './notificationTexts.ts'
 import type { Language } from './pushText.ts'
 
 export type TrialMode = 'lesson' | 'period'
-export type ApplicationStatus = 'pending' | 'allowed' | 'closed' | 'removed' | 'left'
+export type ApplicationStatus = 'pending' | 'allowed' | 'closed' | 'payment_issue' | 'removed' | 'left'
 
 export type TrialProduct = {
   id: string
@@ -234,7 +235,7 @@ export async function sendSellerMessage(
   creatorAccountId: string,
   buyerProfileId: string,
   text: string,
-) {
+): Promise<boolean> {
   let { data: thread } = await supabase
     .from('direct_threads')
     .select('id, unread_for_buyer')
@@ -256,14 +257,14 @@ export async function sendSellerMessage(
         .maybeSingle()
     ).data
   }
-  if (!thread) return
+  if (!thread) return false
   const now = new Date().toISOString()
   const { error } = await supabase
     .from('direct_messages')
     .insert({ thread_id: thread.id, sender: 'creator', text, attachments: [], created_at: now })
   if (error) {
     console.error('seller message failed', error)
-    return
+    return false
   }
   await supabase
     .from('direct_threads')
@@ -273,6 +274,8 @@ export async function sendSellerMessage(
       unread_for_buyer: Number(thread.unread_for_buyer ?? 0) + 1,
     })
     .eq('id', thread.id)
+  await pushNewSellerMessage(buyerProfileId, thread.id)
+  return true
 }
 
 /**
@@ -298,7 +301,7 @@ export async function afterPaidPurchase(
     .delete()
     .eq('product_id', purchase.product_id)
     .eq('buyer_profile_id', purchase.buyer_profile_id)
-    .in('status', ['pending', 'allowed', 'closed'])
+    .in('status', ['pending', 'allowed', 'closed', 'payment_issue'])
 
   const { data: product } = await supabase
     .from('products')

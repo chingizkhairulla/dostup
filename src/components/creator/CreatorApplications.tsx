@@ -18,7 +18,8 @@ export interface Application {
   id: string;
   product_id: string;
   buyer_profile_id: string;
-  status: "pending" | "allowed" | "closed";
+  status: "pending" | "allowed" | "closed" | "payment_issue";
+  purchase_id?: string | null;
   applied_at: string;
   pay_until: string | null;
   name: string;
@@ -268,10 +269,12 @@ export const WaitlistSection = ({
               <span
                 className={cn(
                   "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
-                  a.status === "allowed" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+                  a.status === "allowed" ? "bg-emerald-100 text-emerald-700"
+                    : a.status === "payment_issue" ? "bg-[#FF6B00]/10 text-[#FF6B00]"
+                      : "bg-red-100 text-red-600",
                 )}
               >
-                {a.status === "allowed" ? t("waitlistCanPay") : t("waitlistPaymentClosed")}
+                {a.status === "allowed" ? t("waitlistCanPay") : a.status === "payment_issue" ? t("waitlistPaymentIssue") : t("waitlistPaymentClosed")}
               </span>
             </div>
           </CardContent>
@@ -300,6 +303,7 @@ const WaitlistCardDialog = ({ application, onClose }: { application: Application
     try {
       await decide(application.id, decision);
       await queryClient.invalidateQueries({ queryKey: ["creator-applications"] });
+      await queryClient.invalidateQueries({ queryKey: ["creator-pending-purchases"] });
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? localizeServerMessage(e.message, t) : t("saveFailed"));
@@ -347,32 +351,56 @@ const WaitlistCardDialog = ({ application, onClose }: { application: Application
           <>
             <DialogTitle className="text-lg">{application?.name}</DialogTitle>
             <DialogDescription>
-              {application?.status === "allowed" ? t("waitlistCanPay") : t("waitlistPaymentClosed")}
+              {application?.status === "allowed" ? t("waitlistCanPay") : application?.status === "payment_issue" ? t("waitlistPaymentIssue") : t("waitlistPaymentClosed")}
               {application ? ` · ${appliedLabel(application, language)}` : ""}
             </DialogDescription>
             <div className="flex flex-wrap justify-end gap-2">
-              {application?.status === "allowed" ? (
+              {application && application.status !== "allowed" && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => setConfirmRemove(true)}
+                  className="flex h-10 items-center justify-center rounded-xl px-4 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-60"
+                >
+                  {t("waitlistRemove")}
+                </button>
+              )}
+              {application?.status === "payment_issue" ? (
+                <button
+                  type="button"
+                  className={cn(plain, "bg-[#FF6B00] text-white hover:bg-[#E86000]")}
+                  disabled={busy !== null || !application.purchase_id}
+                  onClick={async () => {
+                    if (!application.purchase_id) return;
+                    setBusy("confirm");
+                    try {
+                      await invokeApi("approve-purchase", { purchaseId: application.purchase_id, ...creatorCreds() });
+                      await queryClient.invalidateQueries({ queryKey: ["creator-applications"] });
+                      await queryClient.invalidateQueries({ queryKey: ["creator-pending-purchases"] });
+                      onClose();
+                      toast.success(t("accessGranted"));
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : t("saveFailed"));
+                    } finally {
+                      setBusy(null);
+                    }
+                  }}
+                >
+                  {busy === "confirm" ? <Loader2 className="h-4 w-4 animate-spin" /> : t("confirmPayment")}
+                </button>
+              ) : application?.status === "allowed" ? (
                 <button type="button" className={plain} disabled={busy !== null} onClick={() => void run("close_payment")}>
                   {busy === "close_payment" ? <Loader2 className="h-4 w-4 animate-spin" /> : t("waitlistClosePayment")}
                 </button>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRemove(true)}
-                    className="flex h-10 items-center justify-center rounded-xl px-4 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
-                  >
-                    {t("waitlistRemove")}
-                  </button>
-                  <button type="button" className={plain} disabled={busy !== null} onClick={() => void run("allow")}>
-                    {busy === "allow" ? <Loader2 className="h-4 w-4 animate-spin" /> : (
-                      <>
-                        <Check className="h-4 w-4" />
-                        {t("allowPayment")}
-                      </>
-                    )}
-                  </button>
-                </>
+                <button type="button" className={plain} disabled={busy !== null} onClick={() => void run("allow")}>
+                  {busy === "allow" ? <Loader2 className="h-4 w-4 animate-spin" /> : (
+                    <>
+                      <Check className="h-4 w-4" />
+                      {t("allowPayment")}
+                    </>
+                  )}
+                </button>
               )}
             </div>
           </>
@@ -439,6 +467,7 @@ const WaitlistSettingsDialog = ({
         {auto && (
           <div className="space-y-1.5">
             <p className="text-sm text-muted-foreground">{t("waitlistPayTime")}</p>
+            <p className="text-xs text-muted-foreground">{t("waitlistPayTimeScope")}</p>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex h-10 items-center gap-1 rounded-xl border border-input bg-background pl-3 pr-1">
                 <input
@@ -476,6 +505,7 @@ const WaitlistSettingsDialog = ({
                 </button>
               ))}
             </div>
+            <p className="text-xs text-muted-foreground">{t("paymentProblemTimeNote")}</p>
           </div>
         )}
         <DialogDescription className="text-xs">

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,6 +41,7 @@ const formatKaspiPhone = (phone: string) => {
 const ProductPurchasePage = () => {
   const { productId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { t, language } = useLanguage();
@@ -130,8 +132,8 @@ const ProductPurchasePage = () => {
         toast.success(`Пробный период на ${effectiveTrialDays || product?.trial_days || trialInfo?.trialDays} дн. активирован!`);
         navigate("/dashboard");
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Пробный период уже был использован");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Пробный период уже был использован");
     } finally {
       setActivatingTrial(false);
     }
@@ -167,7 +169,7 @@ const ProductPurchasePage = () => {
       if (user && product?.id) {
         const token = sessionToken || localStorage.getItem("simple_session_token") || "";
         const result = await invokeApi<{
-          purchase: { id: string; status: string; amount: number; latest_submission?: ReceiptSubmission | null } | null;
+          purchase: { id: string; status: string; amount: number; buyer_first_name?: string | null; buyer_last_name?: string | null; latest_submission?: ReceiptSubmission | null } | null;
           renewal?: { price: number; optionId: string | null };
         }>("checkout", {
           action: "get_my_purchase",
@@ -180,6 +182,8 @@ const ProductPurchasePage = () => {
 
         if (data) {
           setPurchaseId(data.id);
+          if (data.buyer_first_name) setFirstName(data.buyer_first_name);
+          if (data.buyer_last_name) setLastName(data.buyer_last_name);
           setReceiptSubmission(data.latest_submission ?? null);
           if (data.status === "completed") {
             setPurchaseStatus("completed");
@@ -215,6 +219,11 @@ const ProductPurchasePage = () => {
         if (result.purchase?.status === "completed") {
           setPurchaseStatus("completed");
           toast.success(t("accessGranted"));
+          navigate("/dashboard");
+        }
+        if (result.purchase?.status === "rejected") {
+          setPurchaseStatus("form");
+          toast.error(t("notif_waitlist_removed_title"));
           navigate("/dashboard");
         }
       } catch {
@@ -260,6 +269,10 @@ const ProductPurchasePage = () => {
 
   const handleSubmitPurchase = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (purchaseId) {
+      setPurchaseStatus("pending");
+      return;
+    }
     
     // Подождать загрузки teacherId если ещё грузится
     if (teacherLoading) {
@@ -282,7 +295,7 @@ const ProductPurchasePage = () => {
 
     const token = sessionToken || localStorage.getItem("creator_token") || "";
     try {
-      const result = await invokeApi<{ purchase: { id: string; status: string; amount?: number } }>("checkout", {
+      const result = await invokeApi<{ purchase: { id: string; status: string; amount?: number; buyer_first_name?: string | null; buyer_last_name?: string | null } }>("checkout", {
         action: "create_purchase",
         sessionToken: token,
         productId: product?.id || productId,
@@ -296,6 +309,8 @@ const ProductPurchasePage = () => {
       rememberName({ firstName: firstName.trim(), lastName: lastName.trim() });
       setProfileName(`${firstName.trim()} ${lastName.trim()}`);
       const purchase = result.purchase;
+      if (purchase.buyer_first_name) setFirstName(purchase.buyer_first_name);
+      if (purchase.buyer_last_name) setLastName(purchase.buyer_last_name);
       if (purchase.status === "completed") {
         setPurchaseStatus("completed");
         navigate("/dashboard");
@@ -305,6 +320,8 @@ const ProductPurchasePage = () => {
       setPurchaseId(purchase.id);
       setPendingPrice(purchase.amount == null ? null : Number(purchase.amount));
       setPurchaseStatus("pending");
+      void queryClient.invalidateQueries({ queryKey: ["purchase-history"] });
+      void queryClient.invalidateQueries({ queryKey: ["simple-purchases"] });
     } catch (err) {
       const message = err instanceof Error && err.message ? err.message : "";
       console.error("create_purchase failed", err);
@@ -357,76 +374,47 @@ const ProductPurchasePage = () => {
   };
 
   const handleBackToPayment = async () => {
-    // The receipt is already with the seller: leaving must keep the purchase for both sides.
-    if (receiptSubmission?.verification_status === "manual_review") {
-      navigate("/dashboard");
-      return;
-    }
-    // Удалить pending покупку чтобы можно было вернуться к оплате
-    if (purchaseId) {
-      const token = sessionToken || localStorage.getItem("simple_session_token") || "";
-      await invokeApi("checkout", { action: "cancel_pending", sessionToken: token, purchaseId });
-    }
-    setPurchaseId(null);
-    setPendingPrice(null);
     setPurchaseStatus("form");
-    setReceiptSubmission(null);
   };
 
   // Показать страницу ожидания
   if (purchaseStatus === "pending") {
     return (
       <div className="min-h-screen bg-gradient-hero flex flex-col">
-        <div className="absolute top-4 left-4 z-20">
-          <button
-            onClick={handleBackToPayment}
-            className="flex items-center gap-2 text-muted-foreground hover:text-foreground touch-manipulation"
-          >
-            <ArrowLeft className="w-5 h-5" />
-            <span>{t("back")}</span>
-          </button>
-        </div>
+        <main className="flex flex-1 items-center justify-center px-4 py-8">
+          <div className="w-full max-w-2xl">
+            <button
+              onClick={handleBackToPayment}
+              aria-label={t("back")}
+              className="mb-3 flex items-center text-muted-foreground hover:text-foreground touch-manipulation"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <Card className="w-full text-center animate-fade-in">
+              <CardContent className="pt-8 pb-6">
+                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
+                  <Clock className="w-8 h-8 text-primary animate-pulse" />
+                </div>
+                <h2 className="text-xl font-bold text-foreground mb-2">{t("receiptWaitTitle")}</h2>
+                <p className="text-muted-foreground mb-6">{t("receiptWaitBody")}</p>
 
-
-
-        <main className="flex-1 flex items-center justify-center px-4 py-8">
-          <Card className="w-full max-w-md text-center animate-fade-in">
-            <CardContent className="pt-8 pb-6">
-              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
-                <Clock className="w-8 h-8 text-primary animate-pulse" />
-              </div>
-              <h2 className="text-xl font-bold text-foreground mb-2">
-                {receiptSubmission?.verification_status === "manual_review"
-                  ? t("receiptManualReviewTitle")
-                  : receiptSubmission?.verification_status === "payment_qr_or_invoice"
-                    ? t("receiptPayFirstTitle")
-                    : t("uploadPaymentReceipt")}
-              </h2>
-              <p className="text-muted-foreground mb-6">
-                {receiptSubmission?.verification_status === "manual_review"
-                  ? t("receiptManualReviewBody")
-                  : receiptSubmission?.verification_status === "payment_qr_or_invoice"
-                    ? t("receiptPayFirstBody")
-                    : t("uploadReceiptHint")}
-              </p>
-
-              {purchaseId && (
-                <ReceiptUploadCard
-                  purchaseId={purchaseId}
-                  sessionToken={sessionToken || studentCreds().sessionToken}
-                  expectedAmount={Number(product.price)}
-                  submission={receiptSubmission}
-                  onSubmitted={(result) => {
-                    setReceiptSubmission(result.submission);
-                    if (result.purchase_status === "completed" || result.verification_status === "confirmed") {
-                      setPurchaseStatus("completed");
-                      navigate("/dashboard");
-                    }
-                  }}
-                />
-              )}
-            </CardContent>
-          </Card>
+                {purchaseId && (
+                  <ReceiptUploadCard
+                    purchaseId={purchaseId}
+                    sessionToken={sessionToken || studentCreds().sessionToken}
+                    submission={receiptSubmission}
+                    onSubmitted={(result) => {
+                      setReceiptSubmission(result.submission);
+                      if (result.purchase_status === "completed" || result.verification_status === "confirmed") {
+                        setPurchaseStatus("completed");
+                        navigate("/dashboard");
+                      }
+                    }}
+                  />
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </main>
       </div>
     );
@@ -434,7 +422,7 @@ const ProductPurchasePage = () => {
 
   return (
     <div className="min-h-screen bg-muted/30 py-6 px-4">
-      <div className="max-w-lg mx-auto">
+      <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <button
@@ -442,7 +430,6 @@ const ProductPurchasePage = () => {
             className="flex items-center gap-2 text-muted-foreground hover:text-foreground touch-manipulation"
           >
             <ArrowLeft className="w-5 h-5" />
-            <span>{t("back")}</span>
           </button>
         </div>
 
@@ -463,7 +450,7 @@ const ProductPurchasePage = () => {
               <div className="pt-3 border-t border-border space-y-2">
                 <p className="text-xs font-semibold text-muted-foreground">Выберите вариант тарифа:</p>
                 <div className="space-y-2">
-                  {product.pricing_options.map((opt: any) => {
+                  {product.pricing_options.map((opt) => {
                     const isSelected = activeOption?.id === opt.id;
                     const summary = `${formatPriceTenge(Number(opt.price))} · ${productPricePeriod(
                       language, opt.recurring_interval, opt.access_duration_days,
@@ -528,6 +515,7 @@ const ProductPurchasePage = () => {
               firstName={firstName}
               lastName={lastName}
               saved={savedName}
+              disabled={Boolean(purchaseId)}
               onChange={(next) => {
                 setFirstName(next.firstName);
                 setLastName(next.lastName);
@@ -535,7 +523,7 @@ const ProductPurchasePage = () => {
             />
             <Button type="submit" variant="cta" className="w-full" disabled={isProcessing || teacherLoading || !buyerReady}>
               {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {marketplaceText(language).free}
+              {purchaseId ? t("paymentNext") : marketplaceText(language).free}
             </Button>
           </form>
         ) : (
@@ -546,6 +534,7 @@ const ProductPurchasePage = () => {
                   firstName={firstName}
                   lastName={lastName}
                   saved={savedName}
+                  disabled={Boolean(purchaseId)}
                   onChange={(next) => {
                     setFirstName(next.firstName);
                     setLastName(next.lastName);
@@ -623,7 +612,7 @@ const ProductPurchasePage = () => {
                           {t("processing")}
                         </span>
                       ) : (
-                        t("paidContinue")
+                        purchaseId ? t("paymentNext") : t("paidContinue")
                       )}
                     </Button>
                   </div>

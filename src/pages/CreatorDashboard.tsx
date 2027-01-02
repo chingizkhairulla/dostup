@@ -140,7 +140,7 @@ const CreatorDashboard = () => {
       return createdAt > compareDate;
     }).length || 0;
     
-    // A buyer counts as new once the receipt is attached, not when the order was opened.
+    // A buyer counts as new when their payment request is created, even before attaching a receipt.
     const newPurchasesCount = pendingPurchases?.filter(p => {
       const createdAt = new Date(p.latest_submission?.created_at || p.created_at);
       return createdAt > compareDate;

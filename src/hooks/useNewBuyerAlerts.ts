@@ -6,8 +6,8 @@ import { playPaymentSound } from "@/hooks/useNotificationPermission";
 type Pending = { id: string; product?: { title?: string } | null; user?: { name?: string } | null };
 
 /**
- * The seller hears and sees a new buyer as soon as one attaches a receipt. The pending list is
- * polled (it holds only orders with a receipt), so this works the same on a computer and a phone.
+ * The seller hears and sees a new buyer as soon as the payment request is created. The pending
+ * list is polled, so this works the same on a computer and a phone.
  */
 export function useNewBuyerAlerts(pending: Pending[] | undefined, ready: boolean) {
   const { t } = useLanguage();

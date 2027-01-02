@@ -119,10 +119,10 @@ export function useEmailAuth(options: UseEmailAuthOptions = {}) {
     }
   };
 
-  const handleGoogle = async (): Promise<GoogleOAuthResult> => {
+  const handleGoogle = async (nextPath?: string | null): Promise<GoogleOAuthResult> => {
     setGoogleLoading(true);
     try {
-      return await startGoogleOAuth();
+      return await startGoogleOAuth(undefined, nextPath);
     } finally {
       setGoogleLoading(false);
     }
