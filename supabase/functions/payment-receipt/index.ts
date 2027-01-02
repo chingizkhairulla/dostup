@@ -17,7 +17,7 @@ serve(async (req) => {
       String(body.creatorToken || ''),
       String(body.creatorName || ''),
     )
-    if (!creator) return unauthorized()
+    if (!buyer && !creator) return unauthorized()
 
     const { data: submission } = await supabase
       .from('payment_submissions')
@@ -34,10 +34,7 @@ serve(async (req) => {
     if (!purchase) return json({ error: 'Not found' }, 404)
     const isBuyer = Boolean(buyer && (purchase.buyer_profile_id || purchase.simple_user_id) === buyer.userId)
     const isSeller = Boolean(creator && await creatorOwnsProduct(supabase, creator.accountId, purchase.product_id, { includeArchived: true }))
-    if (!isBuyer && !isSeller) {
-      if (!buyer && !creator) return unauthorized()
-      return forbidden()
-    }
+    if (!isBuyer && !isSeller) return forbidden()
 
     const { data, error } = await supabase.storage
       .from('payment-receipts')
