@@ -47,7 +47,7 @@ function localized(
 /** Platform notifications ("Пробный доступ окончен", "Места освободились…") of a buyer or seller. */
 export function useAppNotifications(side: "buyer" | "creator", enabled = true) {
   return useQuery({
-    queryKey: ["app-notifications", side],
+    queryKey: ["app-notifications", side, localStorage.getItem("profile_id") || ""],
     queryFn: async () => {
       const res =
         side === "creator"

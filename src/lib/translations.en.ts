@@ -726,6 +726,7 @@ export const englishTranslations = {
   storefrontApply: "Apply",
   storefrontApplyAfterLesson: "Available after the trial lesson",
   storefrontWaiting: "Waiting for a reply",
+  tryAgain: "Try again",
   storefrontInWaitlist: "On the waiting list",
   trialNameTitle: "First and last name",
   trialNameRequired: "Enter your first and last name",

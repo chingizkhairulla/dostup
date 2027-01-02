@@ -172,6 +172,8 @@ const CreatorDashboard = () => {
   useNewBuyerAlerts(pendingPurchases, pendingFetched);
 
   const { profileType: activeProfileType } = useSimpleAuth();
+  const activeProfileId = localStorage.getItem("profile_id") || "";
+  const openedProfileId = useRef(activeProfileId);
 
   // Register FCM token for push notifications
   useFCMRegistration({
@@ -181,6 +183,10 @@ const CreatorDashboard = () => {
   });
 
   useEffect(() => {
+    if (openedProfileId.current !== activeProfileId) {
+      openedProfileId.current = activeProfileId;
+      setIsLoading(true);
+    }
     const validateSession = async () => {
       const name = localStorage.getItem("creator_name");
       const token = localStorage.getItem("creator_token");
@@ -240,7 +246,7 @@ const CreatorDashboard = () => {
     };
 
     validateSession();
-  }, [navigate, activeProfileType]);
+  }, [navigate, activeProfileType, activeProfileId]);
 
   if (isLoading) {
     return (

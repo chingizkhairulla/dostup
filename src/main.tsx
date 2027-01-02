@@ -42,6 +42,13 @@ window.addEventListener("unhandledrejection", (event) => {
   }
 });
 
+window.addEventListener("vite:preloadError", () => {
+  const reloadedAt = Number(sessionStorage.getItem("chunk_reload_at"));
+  if (Date.now() - reloadedAt < 60_000) return;
+  sessionStorage.setItem("chunk_reload_at", String(Date.now()));
+  window.location.reload();
+});
+
 // Register PWA service worker with auto-update
 const updateSW = registerSW({
   onNeedRefresh() {

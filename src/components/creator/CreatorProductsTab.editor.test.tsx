@@ -606,6 +606,35 @@ describe("an existing product is saved only by «Сохранить»", () => {
   });
 });
 
+describe("fields that used to get lost", () => {
+  it("keeps the category when the title of an existing product is erased and typed again", async () => {
+    await openExisting(user);
+    await user.clear(document.getElementById("title") as HTMLElement);
+    await settle(1500);
+    await typeTitle("New name");
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(200);
+
+    expect(updateMutate.mock.calls[0][0]).toMatchObject({
+      title: "New name", category_id: CATEGORY_ID, subcategory_id: SUBCATEGORY_ID,
+    });
+  });
+
+  it("says that the trial length is missing instead of ignoring the click", async () => {
+    await openExisting(user, { ...existing, has_free_trial: true, trial_mode: "period", trial_days: 10 } as typeof existing);
+    await user.click(screen.getByRole("button", { name: /^Доступ/ }));
+    await user.clear(screen.getByLabelText("Число дней"));
+
+    await user.click(submitButton(/^Сохранить$/));
+    await settle(300);
+
+    expect(toastFn.error).toHaveBeenCalledWith("Укажите длительность пробного");
+    expect(document.getElementById("field-trial-days")).toHaveFocus();
+    expect(updateMutate).not.toHaveBeenCalled();
+  });
+});
+
 describe("publishing and pausing from the product card", () => {
   const showProduct = (product: Record<string, unknown>) => {
     productList.current = [{ ...existing, ...product }] as typeof productList.current;

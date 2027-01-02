@@ -29,7 +29,7 @@ const TrialLessonCheckDialog = () => {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"yes" | "no" | null>(null);
   const { data } = useQuery({
-    queryKey: ["trial-lesson-checks"],
+    queryKey: ["trial-lesson-checks", localStorage.getItem("profile_id") || ""],
     queryFn: () =>
       invokeApi<{ checks: Check[]; nextAt: string | null }>("manage-bookings", { action: "trial_lesson_checks", ...creatorCreds() }),
     // Ask again right when the next trial lesson ends (a second later), at most every 5 minutes.

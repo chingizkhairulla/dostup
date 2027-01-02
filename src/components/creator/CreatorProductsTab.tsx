@@ -70,6 +70,8 @@ import { isWelcomeMessageNotReadyError, parseMaxBuyers, saveKey, validateProduct
 import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { productPricePeriod } from "@/lib/productPricePeriod";
 import { marketplaceText, priceOrFree } from "@/lib/marketplaceText";
+import { productEditorText } from "@/lib/productEditorText";
+import { daysLabel } from "@/lib/serverMessages";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
@@ -307,6 +309,7 @@ const ProductForm = ({
   taxonomyCategories = [],
 }: ProductFormProps) => {
   const { language } = useLanguage();
+  const copy = productEditorText(language);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [removeImageOpen, setRemoveImageOpen] = useState(false);
@@ -454,7 +457,7 @@ const ProductForm = ({
     );
 
     if (isManual && !titleTrimmed && !descText && !hasFaqContent) {
-      toast.error("Сначала заполните детали (название или описание)");
+      toast.error(copy.fillDetailsFirst);
       return;
     }
 
@@ -486,15 +489,15 @@ const ProductForm = ({
         setCategoryOpen(true);
 
         if (isManual) {
-          toast.success("Категория и тема обновлены через ИИ");
+          toast.success(copy.categoryUpdated);
         }
       } else if (isManual) {
-        toast.info("ИИ не смог определить категорию. Попробуйте дополнить описание");
+        toast.info(copy.categoryUnknown);
       }
     } catch (err) {
       console.error("AI prediction error:", err);
       if (isManual) {
-        toast.error("Не удалось определить категорию");
+        toast.error(copy.categoryFailed);
       }
     } finally {
       setAiLoading(false);
@@ -512,7 +515,7 @@ const ProductForm = ({
 
     // 1. Автоматический сброс: если название, описание и вопросы полностью стёрты
     if (isDetailsEmpty) {
-      isUserSelectedCategory.current = false;
+      if (isEdit || isUserSelectedCategory.current) return;
       setFormData((prev) => {
         if (!prev.categoryId && !prev.subcategoryId && !prev.topic) return prev;
         return {
@@ -708,14 +711,14 @@ const ProductForm = ({
       const isImg = file.type.startsWith("image/");
       const isVid = file.type.startsWith("video/");
       if (!isImg && !isVid) {
-        toast.error(`Файл "${file.name}" не является фото или видео`);
+        toast.error(copy.notMedia(file.name));
         continue;
       }
       if (isVid) {
         try {
           const duration = await getVideoDuration(file);
           if (duration > MAX_VIDEO_DURATION_SECONDS) {
-            toast.error(`Видео "${file.name}" слишком длинное (${Math.round(duration)} сек). Максимум 3 минуты.`);
+            toast.error(copy.videoTooLong(file.name, Math.round(duration)));
             continue;
           }
         } catch {
@@ -755,7 +758,7 @@ const ProductForm = ({
         coverCrop.loadFile(next);
       }
     } catch (err: any) {
-      toast.error(err?.message || "Ошибка обработки файла");
+      toast.error(err?.message || copy.fileFailed);
     } finally {
       setCropSaving(false);
     }
@@ -767,19 +770,19 @@ const ProductForm = ({
       let fileToAttach = result.file;
       let previewUrl = result.previewUrl;
       if (kind === "video" && result.file && result.file.size > COMPRESSION_THRESHOLD) {
-        const toastId = toast.loading("Оптимизация видео...");
+        const toastId = toast.loading(copy.optimizingVideo);
         try {
           fileToAttach = await compressVideoIfNeeded(result.file, (pct) => {
-            toast.loading(`Оптимизация видео (${pct}%)...`, { id: toastId });
+            toast.loading(copy.optimizingVideoPercent(pct), { id: toastId });
           });
           previewUrl = URL.createObjectURL(fileToAttach);
-          toast.success("Видео добавлено", { id: toastId });
+          toast.success(copy.videoAdded, { id: toastId });
         } catch {
           toast.dismiss(toastId);
-          toast.success("Видео добавлено");
+          toast.success(copy.videoAdded);
         }
       } else {
-        toast.success(kind === "video" ? "Видео добавлено" : "Фото добавлено");
+        toast.success(kind === "video" ? copy.videoAdded : copy.photoAdded);
       }
 
       const newItem: ProductMediaItem = {
@@ -812,18 +815,18 @@ const ProductForm = ({
       setUploadingMedia(true);
       const controller = new AbortController();
       uploadAbortControllerRef.current = controller;
-      const toastId = toast.loading(kind === "video" ? "Подготовка видео..." : "Загрузка фото...");
+      const toastId = toast.loading(kind === "video" ? copy.preparingVideo : copy.uploadingPhoto);
       uploadToastIdRef.current = toastId;
 
       try {
         let fileToUpload = result.file;
         if (kind === "video" && result.file.size > COMPRESSION_THRESHOLD) {
-          toast.loading("Оптимизация видео...", { id: toastId });
+          toast.loading(copy.optimizingVideo, { id: toastId });
           fileToUpload = await compressVideoIfNeeded(
             result.file,
             (pct) => {
               if (!controller.signal.aborted) {
-                toast.loading(`Оптимизация видео (${pct}%)...`, { id: toastId });
+                toast.loading(copy.optimizingVideoPercent(pct), { id: toastId });
               }
             },
             controller.signal
@@ -832,14 +835,14 @@ const ProductForm = ({
 
         if (controller.signal.aborted) return;
 
-        toast.loading(kind === "video" ? "Загрузка видео (0%)..." : "Загрузка фото...", { id: toastId });
+        toast.loading(kind === "video" ? copy.uploadingVideo(0) : copy.uploadingPhoto, { id: toastId });
         const url = await uploadProductMedia(
           fileToUpload,
           editingProductId,
           kind,
           (pct) => {
             if (kind === "video" && !controller.signal.aborted) {
-              toast.loading(`Загрузка видео (${pct}%)...`, { id: toastId });
+              toast.loading(copy.uploadingVideo(pct), { id: toastId });
             }
           },
           1,
@@ -871,7 +874,7 @@ const ProductForm = ({
             videoUrl: firstVid?.url || "",
           };
         });
-        toast.success(kind === "video" ? "Видео добавлено" : "Фото добавлено", { id: toastId });
+        toast.success(kind === "video" ? copy.videoAdded : copy.photoAdded, { id: toastId });
         setTimeout(() => {
           const total = (formData.media || []).length + 1;
           activeMediaIndexRef.current = total - 1;
@@ -882,7 +885,7 @@ const ProductForm = ({
         if (err?.message === "Загрузка отменена" || controller.signal.aborted) {
           return;
         }
-        toast.error(err?.message || "Ошибка загрузки файла", { id: toastId });
+        toast.error(err?.message || copy.uploadFailed, { id: toastId });
       } finally {
         uploadAbortControllerRef.current = null;
         uploadToastIdRef.current = null;
@@ -1088,7 +1091,7 @@ const ProductForm = ({
     }
     toast.error(
       <span className="flex items-center gap-1 font-medium">
-        Заполните обязательные поля <ReqStar />
+        {copy.fillRequired} <ReqStar />
       </span>
     );
     scrollToField(id);
@@ -1110,7 +1113,7 @@ const ProductForm = ({
       }
       const methods = new Set(filledPaymentMethods(opt));
       if (methods.size === 0) {
-        return { id: `kaspi-${opt.paymentMethod}-${opt.id}`, optId: opt.id, message: "Укажите хотя бы один способ оплаты" };
+        return { id: `kaspi-${opt.paymentMethod}-${opt.id}`, optId: opt.id, message: copy.paymentMethodRequired };
       }
       if (methods.has("link") && !opt.kaspiLink?.trim()) {
         return { id: `kaspi-link-${opt.id}`, optId: opt.id };
@@ -1122,11 +1125,15 @@ const ProductForm = ({
         }
       }
       if (methods.has("card") && !isValidCardNumber(opt.kaspiCard)) {
-        return { id: `kaspi-card-${opt.id}`, optId: opt.id, message: "Номер карты должен содержать 16 цифр" };
+        return { id: `kaspi-card-${opt.id}`, optId: opt.id, message: copy.cardInvalid };
       }
       if ((methods.has("phone") || methods.has("card")) && opt.bank === "other" && !opt.bankName.trim()) {
         return { id: `bank-name-${opt.id}`, optId: opt.id };
       }
+    }
+    const { trial } = formData;
+    if (trial?.enabled && trial.mode === "period" && !(trial.days >= 1)) {
+      return { id: "field-trial-days", message: copy.trialDaysRequired };
     }
     return null;
   };
@@ -1168,12 +1175,6 @@ const ProductForm = ({
     onSubmit(e);
   };
 
-  const durationPresets = [
-    { label: "7 дней", value: 7 },
-    { label: "2 недели", value: 14 },
-    { label: "1 месяц", value: 30 },
-  ];
-
   return (
     <form id={formId} onSubmit={handleFormSubmit} noValidate className="space-y-4 w-full min-w-0 max-w-full overflow-x-hidden">
       {/* The cover cropper is its own window on top of the editor. It is rendered
@@ -1187,7 +1188,7 @@ const ProductForm = ({
       >
         <DialogContent hideCloseButton className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Настройка обложки</DialogTitle>
+            <DialogTitle>{copy.coverSetup}</DialogTitle>
           </DialogHeader>
           {coverCrop.source ? (
             <CoverCropEditor
@@ -1209,11 +1210,11 @@ const ProductForm = ({
         <div className="space-y-4 w-full min-w-0 max-w-full">
           <div className="divide-y divide-border border-y border-border">
           {/* ============ ДЕТАЛИ ============ */}
-    <FormSection label="Детали" open={detailsOpen} onOpenChange={setDetailsOpen}>
+    <FormSection label={copy.details} open={detailsOpen} onOpenChange={setDetailsOpen}>
         {/* Unified Cover (Image & Video) upload */}
         <div className="space-y-2 w-full min-w-0 max-w-full">
           <div className="flex items-center justify-between">
-            <Label className="text-sm sm:text-base font-semibold text-foreground">Обложка</Label>
+            <Label className="text-sm sm:text-base font-semibold text-foreground">{copy.cover}</Label>
             {formData.media && formData.media.length > 0 && (
               <label className="cursor-pointer inline-flex items-center gap-1 text-sm font-medium text-primary hover:text-primary/80 transition-colors">
                 {uploadingMedia ? (
@@ -1221,7 +1222,7 @@ const ProductForm = ({
                 ) : (
                   <Plus className="w-4 h-4" />
                 )}
-                <span>Добавить</span>
+                <span>{copy.add}</span>
                 <input
                   type="file"
                   accept="image/*,video/*"
@@ -1256,13 +1257,13 @@ const ProductForm = ({
                   (f) => f.type.startsWith("image/") || f.type.startsWith("video/")
                 );
                 if (files.length > 0) void startCoverCropProcess(files);
-                else toast.error("Перетащите фото или видео");
+                else toast.error(copy.dropMedia);
               }}
             >
               {uploadingMedia ? (
                 <div className="flex flex-col items-center gap-2">
                   <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                  <span className="text-sm text-muted-foreground">Загрузка...</span>
+                  <span className="text-sm text-muted-foreground">{copy.loading}</span>
                 </div>
               ) : (
                 <>
@@ -1270,7 +1271,7 @@ const ProductForm = ({
                     <Plus className="w-7 h-7 sm:w-8 sm:h-8" />
                   </div>
                   <span className="text-sm sm:text-base font-medium text-foreground">
-                    Добавьте фото или видео
+                    {copy.addMedia}
                   </span>
                 </>
               )}
@@ -1336,7 +1337,7 @@ const ProductForm = ({
                         disabled={activeMediaIndex === 0}
                         className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted/80 rounded-lg shrink-0 disabled:opacity-20 disabled:pointer-events-none transition-all"
                         onClick={() => scrollToMediaIndex(Math.max(0, activeMediaIndex - 1))}
-                        title="Предыдущее"
+                        title={copy.previous}
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </Button>
@@ -1347,7 +1348,7 @@ const ProductForm = ({
                         disabled={activeMediaIndex === formData.media.length - 1}
                         className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted/80 rounded-lg shrink-0 disabled:opacity-20 disabled:pointer-events-none transition-all"
                         onClick={() => scrollToMediaIndex(Math.min(formData.media.length - 1, activeMediaIndex + 1))}
-                        title="Следующее"
+                        title={copy.next}
                       >
                         <ChevronRight className="w-4 h-4" />
                       </Button>
@@ -1364,7 +1365,7 @@ const ProductForm = ({
                         type="button"
                         onClick={() => scrollToMediaIndex(i)}
                         className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30 hover:bg-muted-foreground/60 transition-colors shrink-0"
-                        title={`Медиа ${i + 1}`}
+                        title={copy.mediaNumber(i + 1)}
                       />
                     ))}
                     <div
@@ -1385,7 +1386,7 @@ const ProductForm = ({
                   size="sm"
                   className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors shrink-0 z-10 ml-auto"
                   onClick={() => handleDeleteMedia(activeMediaIndex)}
-                  title="Удалить"
+                  title={copy.remove}
                 >
                   <Trash2 className="w-4 h-4" />
                 </Button>
@@ -1397,11 +1398,11 @@ const ProductForm = ({
         {/* Title */}
         <div className="space-y-2">
           <Label htmlFor="title" className="flex items-center text-sm sm:text-base font-semibold text-foreground">
-            Название <ReqStar />
+            {copy.title} <ReqStar />
           </Label>
           <AutoResizeTextarea
             id="title"
-            placeholder="Название"
+            placeholder={copy.title}
             rows={1}
             value={formData.title}
             onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
@@ -1412,12 +1413,12 @@ const ProductForm = ({
         {/* Description */}
         <div className="space-y-2">
           <Label htmlFor="description" className="flex items-center text-sm sm:text-base font-semibold text-foreground">
-            Описание
+            {copy.description}
           </Label>
           <RichTextEditor
             value={formData.description}
             onChange={(val) => setFormData(prev => ({ ...prev, description: val }))}
-            placeholder="Описание"
+            placeholder={copy.description}
             minHeight="70px"
             maxHeight="220px"
           />
@@ -1429,10 +1430,10 @@ const ProductForm = ({
             <div className="space-y-0.5">
               <Label className="flex items-center gap-2 text-sm sm:text-base font-semibold text-foreground">
                 <HelpCircle className="w-4 h-4 text-primary" />
-                Часто задаваемые вопросы
+                {copy.faq}
               </Label>
               <p className="text-xs sm:text-sm text-muted-foreground">
-                Добавьте ответы на популярные вопросы ваших покупателей.
+                {copy.faqNote}
               </p>
             </div>
 
@@ -1443,7 +1444,7 @@ const ProductForm = ({
               size="sm"
               className="h-8 w-8 p-0 rounded-full border border-dashed border-primary/50 bg-primary/5 text-primary hover:bg-primary hover:text-white hover:border-primary transition-all shrink-0 ml-2 shadow-2xs"
               onClick={handleAddFaq}
-              title="Добавить вопрос"
+              title={copy.addQuestion}
             >
               <Plus className="w-4 h-4" />
             </Button>
@@ -1495,7 +1496,7 @@ const ProductForm = ({
                     className="w-full min-w-full shrink-0 snap-center rounded-xl border border-border/80 bg-card p-3 space-y-2 shadow-xs"
                   >
                     <AutoResizeTextarea
-                      placeholder="Вопрос"
+                      placeholder={copy.question}
                       rows={1}
                       style={{ minHeight: "42px" }}
                       value={item.question}
@@ -1512,7 +1513,7 @@ const ProductForm = ({
                     />
 
                     <AutoResizeTextarea
-                      placeholder="Ответ на вопрос..."
+                      placeholder={copy.answer}
                       rows={2}
                       style={{ minHeight: "58px" }}
                       value={item.answer}
@@ -1544,7 +1545,7 @@ const ProductForm = ({
                     disabled={activeFaqIndex === 0}
                     className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted/80 rounded-lg shrink-0 disabled:opacity-20 disabled:pointer-events-none transition-all"
                     onClick={() => scrollToFaqIndex(Math.max(0, activeFaqIndex - 1))}
-                    title="Предыдущий вопрос"
+                    title={copy.previousQuestion}
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </Button>
@@ -1555,7 +1556,7 @@ const ProductForm = ({
                     disabled={activeFaqIndex === formData.faq.length - 1}
                     className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted/80 rounded-lg shrink-0 disabled:opacity-20 disabled:pointer-events-none transition-all"
                     onClick={() => scrollToFaqIndex(Math.min(formData.faq.length - 1, activeFaqIndex + 1))}
-                    title="Следующий вопрос"
+                    title={copy.nextQuestion}
                   >
                     <ChevronRight className="w-4 h-4" />
                   </Button>
@@ -1569,7 +1570,7 @@ const ProductForm = ({
                       type="button"
                       onClick={() => scrollToFaqIndex(i)}
                       className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30 hover:bg-muted-foreground/60 transition-colors shrink-0"
-                      title={`Вопрос ${i + 1}`}
+                      title={copy.questionNumber(i + 1)}
                     />
                   ))}
                   {/* Плавно переливающийся оранжевый индикатор */}
@@ -1590,7 +1591,7 @@ const ProductForm = ({
                   size="sm"
                   className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors shrink-0 z-10"
                   onClick={() => handleDeleteFaq(activeFaqIndex)}
-                  title="Удалить этот вопрос"
+                  title={copy.removeQuestion}
                 >
                   <Trash2 className="w-4 h-4" />
                 </Button>
@@ -1601,12 +1602,12 @@ const ProductForm = ({
     </FormSection>
 
     {/* ============ КЛАССИФИКАЦИЯ ============ */}
-    <FormSection label="Классификация" open={categoryOpen} onOpenChange={handleCategoryOpenChange}>
+    <FormSection label={copy.classification} open={categoryOpen} onOpenChange={handleCategoryOpenChange}>
         {/* Состояние загрузки AI */}
         {aiLoading && (
           <div className="flex items-center gap-2 text-xs text-primary bg-primary/5 bg-clip-padding px-3 py-2 rounded-xl border border-primary/20">
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-primary" />
-            <span>Подбираем категорию и тему с помощью AI...</span>
+            <span>{copy.detecting}</span>
           </div>
         )}
 
@@ -1623,14 +1624,14 @@ const ProductForm = ({
                 onClick={() => triggerAiCategory(true)}
                 disabled={aiLoading}
                 className="h-7 px-2.5 text-xs font-medium text-primary hover:text-primary hover:bg-primary/10 rounded-lg gap-1.5 transition-all"
-                title="Определить категорию, подкатегорию и тему по названию и описанию"
+                title={copy.detectNote}
               >
                 {aiLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                 ) : (
                   <Sparkles className="w-3.5 h-3.5 text-primary" />
                 )}
-                <span>{language === "ru" ? "Определить через ИИ" : language === "kk" ? "ЖИ арқылы анықтау" : "Detect with AI"}</span>
+                <span>{copy.detectAi}</span>
               </Button>
             </div>
             <Select
@@ -1733,7 +1734,7 @@ const ProductForm = ({
             return (
               <div className="space-y-3 pt-2 border-t border-border/60">
                 <div className="flex items-center justify-between">
-                  <Label className="text-sm sm:text-base font-semibold text-foreground">Тема продукта</Label>
+                  <Label className="text-sm sm:text-base font-semibold text-foreground">{copy.topic}</Label>
                 </div>
 
                 {/* Выбранные темы в виде плашек с крестиком (над поиском) */}
@@ -1756,8 +1757,8 @@ const ProductForm = ({
                             }));
                           }}
                           className="w-4 h-4 rounded-full inline-flex items-center justify-center hover:bg-primary/20 text-primary/80 hover:text-primary transition-colors cursor-pointer"
-                          title={`Убрать тему ${topicItem}`}
-                          aria-label={`Убрать тему ${topicItem}`}
+                          title={copy.removeTopic(topicItem)}
+                          aria-label={copy.removeTopic(topicItem)}
                         >
                           <XIcon className="w-3.5 h-3.5" />
                         </button>
@@ -1768,7 +1769,7 @@ const ProductForm = ({
 
                 {/* Поиск темы */}
                 <Input
-                  placeholder="Например (Английский, ЕНТ, Бизнес)..."
+                  placeholder={copy.topicExample}
                   value={searchTopic}
                   onChange={(e) => setSearchTopic(e.target.value)}
                   className="h-11 bg-background text-base rounded-xl"
@@ -1797,10 +1798,10 @@ const ProductForm = ({
                       return (
                         <p className="text-xs sm:text-sm text-muted-foreground p-2">
                           {searchTopic.trim()
-                            ? "Подходящая тема не найдена. Вы можете добавить её ниже."
+                            ? copy.topicNotFound
                             : unselectedTopics.length === 0 && allTopics.length > 0
-                            ? "Все темы из списка уже выбраны."
-                            : "Темы не найдены. Вы можете добавить свою тему ниже."}
+                            ? copy.topicsAllChosen
+                            : copy.topicsEmpty}
                         </p>
                       );
                     }
@@ -1834,14 +1835,14 @@ const ProductForm = ({
                     onClick={() => setIsAddingTopic(true)}
                   >
                     <Plus className="w-4 h-4" />
-                    Предложить новую
+                    {copy.suggestNew}
                   </Button>
                 ) : (
                   <div className="relative p-3.5 border border-dashed border-primary/40 rounded-2xl bg-card bg-clip-padding space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <Label className="text-sm sm:text-base font-semibold text-foreground">
-                          Предложить новую тему
+                          {copy.suggestTopic}
                         </Label>
                       </div>
                       <button
@@ -1851,8 +1852,8 @@ const ProductForm = ({
                           setNewTopicName("");
                         }}
                         className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                        title="Закрыть"
-                        aria-label="Закрыть"
+                        title={copy.close}
+                        aria-label={copy.close}
                       >
                         <XIcon className="w-4 h-4" />
                       </button>
@@ -1861,7 +1862,7 @@ const ProductForm = ({
                     {(() => {
                       const handleTopicSubmit = async () => {
                         if (!formData.categoryId) {
-                          toast.error("Сначала выберите категорию");
+                          toast.error(copy.chooseCategory);
                           return;
                         }
                         const currentCat = taxonomyCategories.find((c) => c.id === formData.categoryId);
@@ -1870,7 +1871,7 @@ const ProductForm = ({
                         const allTopics = Array.from(new Set([...presetList, ...customTopics]));
                         const check = validateNewTopic(newTopicName, allTopics);
                         if (!check.isValid) {
-                          toast.error(check.error || "Недопустимое название");
+                          toast.error((language === "ru" && check.error) || copy.topicInvalid);
                           return;
                         }
                         try {
@@ -1892,16 +1893,16 @@ const ProductForm = ({
                             );
                           if (error) {
                             if (error.message?.includes("duplicate") || error.code === "23505") {
-                              toast.info("Эта тема уже была предложена и находится на проверке");
+                              toast.info(copy.topicPending);
                             } else {
                               console.warn("Failed to suggest topic:", error);
-                              toast.error("Не удалось отправить тему");
+                              toast.error(copy.topicFailed);
                             }
                             return;
                           }
                           setNewTopicName("");
                           setIsAddingTopic(false);
-                          toast.success("Тема отправлена на модерацию");
+                          toast.success(copy.topicSent);
 
                           // Отправка push-уведомления модераторам
                           invokeApi("support-api", {
@@ -1911,14 +1912,14 @@ const ProductForm = ({
                           }).catch((e) => console.warn("Failed to notify moderator:", e));
                         } catch (err) {
                           console.warn("Failed to suggest topic:", err);
-                          toast.error("Ошибка при отправке темы");
+                          toast.error(copy.topicFailed);
                         }
                       };
 
                       return (
                         <div className="flex gap-2 items-center">
                           <Input
-                            placeholder="Например (🇩🇪 Немецкий язык, 🍳 Кулинария)..."
+                            placeholder={copy.newTopicExample}
                             value={newTopicName}
                             onChange={(e) => setNewTopicName(e.target.value)}
                             className="h-11 text-base bg-background flex-1 rounded-xl"
@@ -1935,8 +1936,8 @@ const ProductForm = ({
                             size="icon"
                             className="h-11 w-11 shrink-0 rounded-xl bg-background hover:bg-muted text-foreground border-border hover:text-foreground flex items-center justify-center transition-all cursor-pointer"
                             onClick={handleTopicSubmit}
-                            title="Отправить тему"
-                            aria-label="Отправить тему"
+                            title={copy.sendTopic}
+                            aria-label={copy.sendTopic}
                           >
                             <ArrowRight className="w-5 h-5" />
                           </Button>
@@ -1952,10 +1953,10 @@ const ProductForm = ({
     </FormSection>
 
     {/* ============ ДОСТУП ============ */}
-    <FormSection label="Доступ" open={paymentOpen} onOpenChange={setPaymentOpen}>
+    <FormSection label={copy.access} open={paymentOpen} onOpenChange={setPaymentOpen}>
         <div className="space-y-2">
           <Label className="text-sm sm:text-base font-semibold text-foreground flex items-center">
-            Сколько людей его получат? <ReqStar />
+            {copy.howMany} <ReqStar />
           </Label>
           <MaxBuyersField
             id="field-max-buyers"
@@ -1967,7 +1968,7 @@ const ProductForm = ({
         {/* Choice between Free access and Paid access (Whop style) */}
         <div className="space-y-2">
           <Label className="text-sm sm:text-base font-semibold text-foreground flex items-center">
-            Как люди его получат? <ReqStar />
+            {copy.howGet} <ReqStar />
           </Label>
           <div className="grid grid-cols-2 gap-2 sm:gap-3 pt-1">
             {/* Карточка 1: Бесплатно */}
@@ -1987,7 +1988,7 @@ const ProductForm = ({
                 )}>
                   <Globe className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <p className="font-semibold text-sm sm:text-base text-foreground truncate">Бесплатно</p>
+                <p className="font-semibold text-sm sm:text-base text-foreground truncate">{copy.free}</p>
               </div>
               <div className={cn(
                 "w-4 h-4 sm:w-5 sm:h-5 rounded-full border flex items-center justify-center shrink-0 ml-1.5 sm:ml-2 transition-colors",
@@ -2029,7 +2030,7 @@ const ProductForm = ({
                 )}>
                   <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <p className="font-semibold text-sm sm:text-base text-foreground truncate">Платно</p>
+                <p className="font-semibold text-sm sm:text-base text-foreground truncate">{copy.paid}</p>
               </div>
               <div className={cn(
                 "w-4 h-4 sm:w-5 sm:h-5 rounded-full border flex items-center justify-center shrink-0 ml-1.5 sm:ml-2 transition-colors",
@@ -2045,7 +2046,7 @@ const ProductForm = ({
         {!formData.isPaid && (
           <div className="rounded-2xl border border-border/80 bg-muted/30 p-4">
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Покупатели получат моментальный доступ к продукту сразу, без необходимости оплачивать или вводить платёжные данные.
+              {copy.freeNote}
             </p>
           </div>
         )}
@@ -2113,20 +2114,20 @@ const ProductForm = ({
                                 className="text-sm sm:text-base h-11"
                                 onClick={() => updateOption(opt.id, { paymentType: "recurring" })}
                               >
-                                Регулярно
+                                {copy.regular}
                               </Button>
                             </div>
                             <p className="text-xs sm:text-sm text-muted-foreground">
                               {opt.paymentType === "one_time"
-                                ? "Доступ выдается без ограничения по времени, но вы всегда можете закрыть его вручную."
-                                : "Доступ действует до окончания оплаченного периода. Если оплата не продлилась, доступ автоматически закрывается."}
+                                ? copy.oneTimeNote
+                                : copy.regularNote}
                             </p>
                           </div>
 
                           {opt.paymentType === "one_time" ? (
                             <div className="space-y-2">
                               <Label className="flex items-center text-sm sm:text-base font-medium">
-                                Цена (тенге) <ReqStar />
+                                {copy.price} <ReqStar />
                               </Label>
                               <Input
                                 id={`price-${opt.id}`}
@@ -2146,7 +2147,7 @@ const ProductForm = ({
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div className="space-y-2">
                                   <Label className="flex items-center text-sm sm:text-base font-medium">
-                                    Цена (тенге) <ReqStar />
+                                    {copy.price} <ReqStar />
                                   </Label>
                                   <Input
                                     id={`price-${opt.id}`}
@@ -2163,22 +2164,22 @@ const ProductForm = ({
                                 </div>
                                 <div className="space-y-2">
                                   <Label className="flex items-center text-sm sm:text-base font-medium">
-                                    Период оплаты <ReqStar />
+                                    {copy.period} <ReqStar />
                                   </Label>
                                   <Select
                                     value={opt.recurringInterval}
                                     onValueChange={(val) => updateOption(opt.id, { recurringInterval: val })}
                                   >
                                     <SelectTrigger id={`recurring-interval-${opt.id}`} className="h-12 text-base">
-                                      <SelectValue placeholder="Выберите период" />
+                                      <SelectValue placeholder={copy.choosePeriod} />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      <SelectItem value="7d" className="text-base py-2">7 дней</SelectItem>
-                                      <SelectItem value="14d" className="text-base py-2">14 дней</SelectItem>
-                                      <SelectItem value="1m" className="text-base py-2">1 месяц</SelectItem>
-                                      <SelectItem value="3m" className="text-base py-2">3 месяца</SelectItem>
-                                      <SelectItem value="1y" className="text-base py-2">1 год</SelectItem>
-                                      <SelectItem value="custom" className="text-base py-2">Выбрать</SelectItem>
+                                      <SelectItem value="7d" className="text-base py-2">{daysLabel(7, language)}</SelectItem>
+                                      <SelectItem value="14d" className="text-base py-2">{daysLabel(14, language)}</SelectItem>
+                                      <SelectItem value="1m" className="text-base py-2">{copy.month}</SelectItem>
+                                      <SelectItem value="3m" className="text-base py-2">{copy.threeMonths}</SelectItem>
+                                      <SelectItem value="1y" className="text-base py-2">{copy.year}</SelectItem>
+                                      <SelectItem value="custom" className="text-base py-2">{copy.custom}</SelectItem>
                                     </SelectContent>
                                   </Select>
                                 </div>
@@ -2187,7 +2188,7 @@ const ProductForm = ({
                               {opt.recurringInterval === "custom" && (
                                 <div className="flex items-center gap-2 pt-1">
                                   <Label className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
-                                    Число дней:
+                                    {copy.daysCount}
                                   </Label>
                                   <Input
                                     type="number"
@@ -2201,7 +2202,7 @@ const ProductForm = ({
                                       })
                                     }
                                   />
-                                  <span className="text-xs sm:text-sm text-muted-foreground">дн.</span>
+                                  <span className="text-xs sm:text-sm text-muted-foreground">{copy.daysShort}</span>
                                 </div>
                               )}
                             </div>
@@ -2224,7 +2225,7 @@ const ProductForm = ({
                                 onClick={() => removeOption(opt.id)}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
-                                Удалить этот вариант
+                                {copy.removeOption}
                               </Button>
                             </div>
                           ) : null}
@@ -2243,7 +2244,7 @@ const ProductForm = ({
                 onClick={addOption}
               >
                 <Plus className="w-4 h-4" />
-                Добавить вариант оплаты
+                {copy.addOption}
               </Button>
 
               <TrialSettings
@@ -2470,6 +2471,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     applyToExisting: boolean;
   } | null>(null);
   const priceCopy = marketplaceText(language);
+  const copy = productEditorText(language);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -2491,25 +2493,25 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     updateProduct: (payload) =>
       updateProduct.mutateAsync(payload as Parameters<typeof updateProduct.mutateAsync>[0]),
     uploadMedia: async (item, productId) => {
-      const toastId = toast.loading(`Загрузка ${item.type === "video" ? "видео (0%)..." : "фото..."}`);
+      const toastId = toast.loading(item.type === "video" ? copy.uploadingVideo(0) : copy.uploadingPhoto);
       try {
         let fileToUpload = item.file as File;
         if (item.type === "video" && fileToUpload.size > COMPRESSION_THRESHOLD) {
-          toast.loading("Оптимизация видео...", { id: toastId });
+          toast.loading(copy.optimizingVideo, { id: toastId });
           fileToUpload = await compressVideoIfNeeded(fileToUpload, (pct) => {
-            toast.loading(`Оптимизация видео (${pct}%)...`, { id: toastId });
+            toast.loading(copy.optimizingVideoPercent(pct), { id: toastId });
           });
         }
         const url = await uploadProductMedia(fileToUpload, productId, item.type, (pct) => {
           if (item.type === "video") {
-            toast.loading(`Загрузка видео (${pct}%)...`, { id: toastId });
+            toast.loading(copy.uploadingVideo(pct), { id: toastId });
           }
         });
         toast.dismiss(toastId);
         return url;
       } catch (err: any) {
         toast.dismiss(toastId);
-        toast.error(err?.message || `Ошибка загрузки ${item.type === "video" ? "видео" : "фото"}`);
+        toast.error(err?.message || copy.uploadFailed);
         throw err;
       }
     },
@@ -2535,7 +2537,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
         }
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Не удалось сохранить реквизиты");
+      toast.error(error instanceof Error ? error.message : copy.paymentDetailsFailed);
       return;
     } finally {
       closingEdit.current = false;
@@ -2691,7 +2693,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       { id: product.id, is_paused: false },
       {
         onSuccess: () => toast.success(t("productResumed")),
-        onError: () => toast.error(language === "ru" ? "Ошибка" : "Қате"),
+        onError: () => toast.error(copy.error),
       },
     );
   };
@@ -3017,7 +3019,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                     )}
                     {product.has_schedule && (
                       <span className={`bg-primary/10 text-primary px-2 py-0.5 rounded-full ${isMobile ? "text-[10px]" : "text-xs"}`}>
-                        {language === "ru" ? "Расписание" : "Кесте"}
+                        {copy.schedule}
                       </span>
                     )}
 
@@ -3033,11 +3035,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                   slug={product.slug}
                   sellerHandle={sellerHandle}
                   className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
-                  warning={
-                    language === "ru"
-                      ? "Перед отправкой добавьте необходимые материалы и/или расписание. Иначе после оплаты покупатель может получить доступ к продукту, в котором пока нет содержимого."
-                      : "Жібермес бұрын қажетті материалдарды және/немесе кестені қосыңыз. Әйтпесе төлемнен кейін сатып алушы әлі мазмұны жоқ өнімге қол жеткізуі мүмкін."
-                  }
+                  warning={copy.shareWarning}
                 />
                 <Button
                   variant="outline"
