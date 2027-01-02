@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ActiveProfileAvatar } from "@/components/layout/HeaderControls";
+import MessagesUnreadBadge from "@/components/layout/MessagesUnreadBadge";
 import { useAccountSettingsOpen } from "@/components/account/AccountSettingsDialog";
 import BuyerAccountSheet from "@/components/layout/BuyerAccountSheet";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -57,6 +58,7 @@ const CreatorMobileNav = ({ activeTab, onTabChange, onNavigate }: Props) => {
                     )}
                   >
                     <Icon className="h-6 w-6" strokeWidth={1.75} />
+                    {item.key === "announcements" && <MessagesUnreadBadge />}
                   </span>
                 </button>
               );

@@ -15,6 +15,7 @@ import { StudentMovedLessons } from "@/components/schedule/LessonMovedNotice";
 import CreatorPendingPayments, { useCreatorPendingPurchases } from "@/components/creator/CreatorPendingPayments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import CancellationReasonDialog from "@/components/CancellationReasonDialog";
+import { reasonText, studentName } from "@/lib/cancellationReasons";
 import RejectRescheduleDialog from "@/components/RejectRescheduleDialog";
 import { AppNotificationCard, useAppNotifications } from "@/components/notifications/AppNotificationsList";
 
@@ -187,10 +188,10 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["creator-reschedule-requests"] });
-      toast.success(language === "ru" ? "Перенос подтверждён" : "Ауыстыру расталды");
+      toast.success({ ru: "Перенос подтверждён", kk: "Ауыстыру расталды", en: "Reschedule approved" }[language]);
     },
     onError: () => {
-      toast.error(language === "ru" ? "Ошибка при подтверждении" : "Растау қатесі");
+      toast.error({ ru: "Ошибка при подтверждении", kk: "Растау қатесі", en: "Could not approve" }[language]);
     },
   });
 
@@ -206,10 +207,10 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["creator-reschedule-requests"] });
       setRejectingRequestId(null);
-      toast.success(language === "ru" ? "Запрос отклонён" : "Сұраныс қабылданбады");
+      toast.success({ ru: "Запрос отклонён", kk: "Сұраныс қабылданбады", en: "Request declined" }[language]);
     },
     onError: () => {
-      toast.error(language === "ru" ? "Ошибка" : "Қате");
+      toast.error({ ru: "Ошибка", kk: "Қате", en: "Error" }[language]);
     },
   });
 
@@ -368,13 +369,13 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
     const minutesAgo = differenceInMinutes(now, created);
     const hoursAgo = differenceInHours(now, created);
     
-    if (minutesAgo < 1) return language === "ru" ? "только что" : "дәл қазір";
-    if (minutesAgo < 60) return language === "ru" ? `${minutesAgo} мин назад` : `${minutesAgo} мин бұрын`;
-    if (hoursAgo < 24) return language === "ru" ? `${hoursAgo} ч назад` : `${hoursAgo} сағ бұрын`;
+    if (minutesAgo < 1) return { ru: "только что", kk: "дәл қазір", en: "just now" }[language];
+    if (minutesAgo < 60) return { ru: `${minutesAgo} мин назад`, kk: `${minutesAgo} мин бұрын`, en: `${minutesAgo} min ago` }[language];
+    if (hoursAgo < 24) return { ru: `${hoursAgo} ч назад`, kk: `${hoursAgo} сағ бұрын`, en: `${hoursAgo} h ago` }[language];
     
     const daysAgo = Math.floor(hoursAgo / 24);
-    if (daysAgo === 1) return language === "ru" ? "вчера" : "кеше";
-    if (daysAgo < 7) return language === "ru" ? `${daysAgo} дн назад` : `${daysAgo} күн бұрын`;
+    if (daysAgo === 1) return { ru: "вчера", kk: "кеше", en: "yesterday" }[language];
+    if (daysAgo < 7) return { ru: `${daysAgo} дн назад`, kk: `${daysAgo} күн бұрын`, en: `${daysAgo} d ago` }[language];
     
     return format(created, "d MMM", { locale: dateLocale });
   };
@@ -425,7 +426,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
           <CardHeader className="pb-2 px-3 pt-3">
             <CardTitle className="text-base flex items-center gap-2 text-primary">
               <Timer className="w-4 h-4" />
-              {language === "ru" ? "Запросы на перенос" : "Ауыстыру сұраныстары"} ({rescheduleRequests.length})
+              {{ ru: "Запросы на перенос", kk: "Ауыстыру сұраныстары", en: "Reschedule requests" }[language]} ({rescheduleRequests.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
@@ -442,7 +443,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <span className="text-sm font-medium text-foreground truncate">
-                              {request.user_name}
+                              {studentName(request.user_name, language)}
                             </span>
                             {isNewRequest && (
                               <Badge variant="default" className="text-[10px] px-1.5 py-0">
@@ -459,7 +460,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                     
                     <div className="pl-8 space-y-2">
                       <p className="text-xs text-muted-foreground">
-                        {language === "ru" ? "просит перенести" : "ауыстыруды сұрайды"}: <span className="font-medium text-foreground">{request.product_title}</span>
+                        {{ ru: "просит перенести", kk: "ауыстыруды сұрайды", en: "asks to move" }[language]}: <span className="font-medium text-foreground">{request.product_title}</span>
                       </p>
                       <div className="flex items-center gap-2 text-xs">
                         <span className="font-medium text-orange-500">
@@ -477,7 +478,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                             <div className="flex flex-wrap gap-1">
                               {request.reasons.map((reason, idx) => (
                                 <Badge key={idx} variant="outline" className="text-xs px-1.5 py-0">
-                                  {reason}
+                                  {reasonText(reason, language)}
                                 </Badge>
                               ))}
                             </div>
@@ -500,7 +501,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                           ) : (
                             <>
                               <Check className="w-3.5 h-3.5 mr-1" />
-                              {language === "ru" ? "Подтвердить" : "Растау"}
+                              {{ ru: "Подтвердить", kk: "Растау", en: "Approve" }[language]}
                             </>
                           )}
                         </Button>
@@ -516,7 +517,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                           ) : (
                             <>
                               <X className="w-3.5 h-3.5 mr-1" />
-                              {language === "ru" ? "Отклонить" : "Қабылдамау"}
+                              {{ ru: "Отклонить", kk: "Қабылдамау", en: "Decline" }[language]}
                             </>
                           )}
                         </Button>
@@ -652,7 +653,7 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-medium text-foreground">
-                            {cancellation.user_name || t("student")}
+                            {studentName(cancellation.user_name, language)}
                           </span>
                           <span className="text-sm text-muted-foreground">
                             {t("cancelledSession")}
@@ -674,12 +675,12 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
                             {Array.isArray(cancellation.cancellation_reasons) && cancellation.cancellation_reasons.length > 0 && (
                               <>
                                 <p className="text-sm font-medium text-destructive mb-1.5">
-                                  {language === "ru" ? "Причины:" : "Себептері:"}
+                                  {{ ru: "Причины:", kk: "Себептері:", en: "Reasons:" }[language]}
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
                                   {cancellation.cancellation_reasons.map((reason, idx) => (
                                     <Badge key={idx} variant="outline" className="text-sm px-2 py-0.5 border-destructive/30 text-destructive">
-                                      {reason}
+                                      {reasonText(reason, language)}
                                     </Badge>
                                   ))}
                                 </div>
@@ -727,10 +728,8 @@ const CreatorNotificationsTab = ({ creatorName, lastViewedAt, onOpenUsers }: Cre
         onClose={() => setCancelingBooking(null)}
         onConfirm={handleCancelBookingWithReason}
         isPending={cancelBooking.isPending}
-        title={language === "ru" ? "Отменить запись?" : "Жазбаны бас тарту керек пе?"}
-        description={language === "ru"
-          ? `Вы отменяете запись ученика "${cancelingBooking?.userName || "—"}". Укажите причину.`
-          : `"${cancelingBooking?.userName || "—"}" оқушысының жазбасын бас тартасыз. Себебін көрсетіңіз.`}
+        title={{ ru: "Отменить запись?", kk: "Жазбаны бас тарту керек пе?", en: "Cancel the booking?" }[language]}
+        description={{ ru: `Вы отменяете запись ученика "${cancelingBooking?.userName || "—"}". Укажите причину.`, kk: `"${cancelingBooking?.userName || "—"}" оқушысының жазбасын бас тартасыз. Себебін көрсетіңіз.`, en: `You are cancelling the booking of "${cancelingBooking?.userName || "—"}". Give a reason.` }[language]}
       />
       <RejectRescheduleDialog
         isOpen={!!rejectingRequestId}

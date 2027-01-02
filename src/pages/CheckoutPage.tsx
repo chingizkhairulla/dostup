@@ -9,7 +9,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 
 import { ArrowLeft, Lock, Loader2, ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { formatPriceTenge } from "@/lib/catalog";
+import { priceOrFree } from "@/lib/marketplaceText";
 import { openLink } from "@/lib/safeLink";
 import { toast } from "sonner";
 import heroBackground from "@/assets/hero-background.jpg";
@@ -155,13 +155,13 @@ const CheckoutPage = () => {
                 <p className="text-sm text-muted-foreground mt-1">{displayProduct.headline}</p>
               </div>
               <span className="text-lg font-bold text-foreground">
-                {formatPriceTenge(Number(displayProduct.price))}
+                {priceOrFree(Number(displayProduct.price), language)}
               </span>
             </div>
             <div className="mt-4 pt-4 border-t border-border flex justify-between">
               <span className="font-semibold">{t("orderSummary")}</span>
               <span className="text-xl font-bold text-primary">
-                {formatPriceTenge(Number(displayProduct.price))}
+                {priceOrFree(Number(displayProduct.price), language)}
               </span>
             </div>
           </CardContent>

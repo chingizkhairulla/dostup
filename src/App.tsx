@@ -16,6 +16,7 @@ import { useSimpleAuth } from '@/contexts/SimpleAuthContext'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { SimpleAuthProvider } from '@/contexts/SimpleAuthContext'
 import { LanguageProvider } from '@/contexts/LanguageContext'
+import AccountLanguageSync from '@/components/AccountLanguageSync'
 import { TimezoneProvider } from '@/contexts/TimezoneContext'
 import { InstallPromptProvider } from '@/contexts/InstallPromptContext'
 import ErrorBoundary from '@/components/ErrorBoundary'
@@ -245,6 +246,7 @@ const App = () => (
 				<TimezoneProvider>
 					<InstallPromptProvider>
 						<SimpleAuthProvider>
+							<AccountLanguageSync />
 							<AuthProvider>
 								<TooltipProvider>
 									<Toaster />

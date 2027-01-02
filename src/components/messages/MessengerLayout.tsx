@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BadgeCheck, ChevronLeft, Loader2, MessagesSquare, Search, SearchX, type LucideIcon } from "lucide-react";
 import EmptyState from "@/components/ui/empty-state";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -93,6 +93,8 @@ const MessengerLayout = ({
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [activeKey, setActiveKey] = useState(openDirectChat ? "direct" : categories[0]?.key ?? "");
+  // Set once the person picks a category: the default chat, chosen when the list loads, must not move them.
+  const pickedCategory = useRef(false);
   // Phones show one pane at a time; picking a chat slides the conversation in.
   const [mobilePane, setMobilePane] = useState<"list" | "chat">("list");
 
@@ -138,7 +140,7 @@ const MessengerLayout = ({
 
   // A chat opened from outside (e.g. "Чат" on a storefront) brings its own category into view.
   useEffect(() => {
-    if (!selectedId || active?.items.some((item) => item.id === selectedId)) return;
+    if (pickedCategory.current || !selectedId || active?.items.some((item) => item.id === selectedId)) return;
     const owner = categories.find((category) => category.items.some((item) => item.id === selectedId));
     if (owner) {
       setActiveKey(owner.key);
@@ -192,6 +194,7 @@ const MessengerLayout = ({
             {categories.map((category) => {
               const CategoryIcon = category.icon;
               const isActive = category.key === active?.key;
+              const unread = category.items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
               return (
                 <button
                   key={category.key}
@@ -199,6 +202,7 @@ const MessengerLayout = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => {
+                    pickedCategory.current = true;
                     setActiveKey(category.key);
                     setFilterKey(null);
                   }}
@@ -211,6 +215,11 @@ const MessengerLayout = ({
                 >
                   <CategoryIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   <span className="truncate">{category.label}</span>
+                  {unread > 0 && (
+                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                      {unread > 9 ? "9+" : unread}
+                    </span>
+                  )}
                 </button>
               );
             })}

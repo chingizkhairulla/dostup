@@ -1,7 +1,9 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { serve } from "../_shared/serve.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { addressTokens } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { purchaseConfirmedText } from "../_shared/notificationTexts.ts";
+import { toLanguage, type LocalizedPush } from "../_shared/pushText.ts";
 import { json } from "../_shared/http.ts";
 import { isInternalRequest } from "../_shared/internal.ts";
 
@@ -107,8 +109,7 @@ async function sendFCMToUser(
   supabase: any,
   userId: string | null,
   userRole: string,
-  title: string,
-  body: string,
+  localized: LocalizedPush,
   data?: Record<string, string>
 ): Promise<number> {
   const projectId = Deno.env.get("FCM_PROJECT_ID");
@@ -118,7 +119,7 @@ async function sendFCMToUser(
   }
 
   const query = addressTokens(
-    supabase.from("push_tokens").select("id, fcm_token").eq("user_role", userRole),
+    supabase.from("push_tokens").select("id, fcm_token, language").eq("user_role", userRole),
     userId,
     userRole,
   );
@@ -139,7 +140,7 @@ async function sendFCMToUser(
       const message = {
         message: {
           token: tokenRecord.fcm_token,
-          data: { title, body, ...(data || {}) },
+          data: { ...localized[toLanguage(tokenRecord.language)], ...(data || {}) },
           webpush: {
             fcm_options: { link: "/" }
           }
@@ -222,15 +223,11 @@ serve(async (req) => {
           .single();
 
         // Notify student by user_id
-        const title = "Доступ открыт!";
-        const description = `Оплата за "${purchase?.product?.title || "продукт"}" подтверждена. Материалы и расписание уже доступны.`;
-
         const sent = await sendFCMToUser(
           supabase,
           studentUserId,
           "student",
-          title,
-          description,
+          purchaseConfirmedText(purchase?.product?.title),
           { type: "purchase_confirmed", purchaseId }
         );
 

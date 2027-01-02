@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { classifyAuthError } from "@/lib/authErrors";
+import { LANGUAGE_CHOICE_KEY } from "@/lib/accountLanguage";
 
 export const OAUTH_ACCOUNT_TYPE_KEY = "dostup_oauth_account_type";
 export const OAUTH_PROFILE_TYPE_KEY = "dostup_oauth_profile_type";
@@ -104,6 +105,8 @@ export function storeCreatorSession(data: {
 
 export function clearAppSession() {
   localStorage.removeItem("creator_token");
+  // The language stays on the device, but an unsaved choice belongs to the account that is leaving.
+  localStorage.removeItem(LANGUAGE_CHOICE_KEY);
   localStorage.removeItem(CREATOR_TOKEN_EXPIRES_KEY);
   localStorage.removeItem("creator_name");
   localStorage.removeItem("creator_last_name");
@@ -593,7 +596,11 @@ export async function sendEmailCode(email: string, profileType?: ProfileType) {
       // leftover Supabase session must not block a new code
     }
     const { data, error } = await supabase.functions.invoke("send-email-code", {
-      body: { email: address },
+      body: {
+        email: address,
+        language: localStorage.getItem("language") || undefined,
+        languageChosen: Boolean(localStorage.getItem(LANGUAGE_CHOICE_KEY)),
+      },
     });
     if (error || (data && typeof data === "object" && "error" in data && data.error)) {
       const message =

@@ -6,14 +6,14 @@ import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { loginPath, loginState } from "@/lib/loginModal";
 import { marketplaceText } from "@/lib/marketplaceText";
 
-export default function ContactSellerButton({ handle, inMenu = false }: { handle: string; inMenu?: boolean }) {
+export default function ContactSellerButton({ handle, productId, inMenu = false }: { handle: string; productId?: string; inMenu?: boolean }) {
   const { language } = useLanguage();
   const { status } = useSimpleAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
   const contact = () => {
-    const next = `/contact/${encodeURIComponent(handle)}?request=${crypto.randomUUID()}`;
+    const next = `/contact/${encodeURIComponent(handle)}?request=${crypto.randomUUID()}${productId ? `&product=${encodeURIComponent(productId)}` : ""}`;
     if (status === "authenticated") navigate(next, { state: loginState(location) });
     else navigate(loginPath(next), { state: loginState(location) });
   };

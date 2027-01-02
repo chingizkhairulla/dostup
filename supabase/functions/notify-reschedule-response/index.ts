@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { addressTokens, creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { rescheduleResponseText } from "../_shared/notificationTexts.ts";
+import { toLanguage, type LocalizedPush } from "../_shared/pushText.ts";
 import { json } from "../_shared/http.ts";
 import { isInternalRequest } from "../_shared/internal.ts";
 
@@ -85,8 +87,7 @@ serve(async (req) => {
     const requestedBy = record.requested_by || "student";
     const isApproved = record.status === "approved";
 
-    let title: string;
-    let body: string;
+    let text: LocalizedPush;
     let targetUserId: string | null = null;
     let targetRole: string;
     let targetLink: string;
@@ -97,10 +98,7 @@ serve(async (req) => {
       targetRole = "student";
       targetLink = "/dashboard";
 
-      title = isApproved ? "Перенос подтверждён ✅" : "Перенос отклонён ❌";
-      body = isApproved
-        ? `Урок "${record.product_title}" перенесён на ${record.new_date} ${record.new_time?.slice(0, 5)}`
-        : `Запрос на перенос "${record.product_title}" отклонён`;
+      text = rescheduleResponseText(record, isApproved, "student");
 
     } else {
       // Creator/Teacher's request was responded to by student → notify creator/teacher
@@ -116,7 +114,7 @@ serve(async (req) => {
       }
 
       // Get student name
-      let studentName = "Ученик";
+      let studentName: string | null = null;
       if (record.simple_user_id) {
         const { data: studentData } = await supabase
           .from("simple_users")
@@ -126,14 +124,7 @@ serve(async (req) => {
         if (studentData) studentName = studentData.name;
       }
 
-      title = isApproved ? "Перенос подтверждён учеником ✅" : "Перенос отклонён учеником ❌";
-      body = isApproved
-        ? `${studentName} подтвердил перенос "${record.product_title}" на ${record.new_date} ${record.new_time?.slice(0, 5)}`
-        : `${studentName} отклонил запрос на перенос "${record.product_title}"`;
-    }
-
-    if (record.response_comment) {
-      body += `. ${record.response_comment}`;
+      text = rescheduleResponseText(record, isApproved, "teacher", studentName);
     }
 
     if (!targetUserId) {
@@ -142,7 +133,7 @@ serve(async (req) => {
     }
 
     const { data: tokens } = await addressTokens(
-      supabase.from("push_tokens").select("id, fcm_token").eq("user_role", targetRole),
+      supabase.from("push_tokens").select("id, fcm_token, language").eq("user_role", targetRole),
       targetUserId,
       targetRole,
     );
@@ -166,7 +157,7 @@ serve(async (req) => {
             body: JSON.stringify({
               message: {
                 token: tokenRecord.fcm_token,
-                data: { title, body, type: "reschedule_response", rescheduleRequestId: record.id, status: record.status },
+                data: { ...text[toLanguage(tokenRecord.language)], type: "reschedule_response", rescheduleRequestId: record.id, status: record.status },
                 webpush: {
                   fcm_options: { link: targetLink }
                 }
