@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
+import { useSellerText } from "@/hooks/useSellerText";
 import {
   useBuyerMobileNavItems,
   useCreatorMobileNavItems,
@@ -63,6 +64,8 @@ const AccountSheet = ({
   extraSections,
 }: AccountSheetProps) => {
   const { t } = useLanguage();
+  // «Ученики» instead of «Покупатели» in a teacher profile.
+  const st = useSellerText();
   const navigate = useNavigate();
   const { profileType } = useSimpleAuth();
   const { profiles, runSwitch, createSeller } = useProfileAccountActions();
@@ -193,7 +196,11 @@ const AccountSheet = ({
             {/* Top item: Новый профиль with + inside on the left */}
             <button
               type="button"
-              onClick={() => setWizardOpen(true)}
+              onClick={() => {
+                // The role picker sits below this sheet: close it first, as «Все разделы» does.
+                onOpenChange(false);
+                setWizardOpen(true);
+              }}
               disabled={!!creatingType}
               className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/60 disabled:opacity-60"
             >
@@ -354,7 +361,7 @@ const AccountSheet = ({
                         <SecIcon className="h-4 w-4" strokeWidth={1.75} />
                       </span>
                       <span className="text-[14px] font-medium truncate">
-                        {t(item.labelKey as any)}
+                        {st(item.labelKey as any)}
                       </span>
                     </button>
 
@@ -407,7 +414,7 @@ const AccountSheet = ({
                           <SecIcon className="h-4 w-4" strokeWidth={1.75} />
                         </span>
                         <span className="text-[14px] font-medium text-muted-foreground truncate">
-                          {t(item.labelKey as any)}
+                          {st(item.labelKey as any)}
                         </span>
                       </button>
 
