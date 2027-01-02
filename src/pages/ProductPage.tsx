@@ -25,7 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useProduct, useProductProgram, type Product, type ProductProgramItem } from "@/hooks/useProducts";
+import { useProduct, type Product } from "@/hooks/useProducts";
 import { useAccessibleProducts } from "@/hooks/useAccessibleProducts";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
@@ -33,9 +33,9 @@ import { formatPriceTenge } from "@/lib/catalog";
 import { touchRecentProduct } from "@/lib/buyerActivity";
 import { sellerInitial } from "@/lib/productCover";
 import { PRODUCT_TITLE_CLASS, productTitleSize } from "@/lib/productTitle";
-import StorefrontChatButton from "@/components/share/StorefrontChatButton";
-import StorefrontActions from "@/components/product/StorefrontActions";
-import { ChevronLeft, ChevronRight, FileText, Folder, ImageIcon, Loader2, MoreHorizontal } from "lucide-react";
+import ContactSellerButton from "@/components/marketplace/ContactSellerButton";
+import StorefrontActions, { storefrontButton } from "@/components/product/StorefrontActions";
+import { ChevronLeft, ChevronRight, ImageIcon, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import DOMPurify from "dompurify";
@@ -54,27 +54,56 @@ function sanitizeRichText(html: string | null | undefined): string {
   });
 }
 
+function matchesDescription(headline: string, html: string): boolean {
+  if (!headline || !html) return false;
+
+  const template = document.createElement("template");
+  template.innerHTML = html;
+
+  template.content
+    .querySelectorAll("br, p, div, li, h1, h2, h3, h4, blockquote")
+    .forEach((node) => node.after(" "));
+
+  const normalize = (text: string) =>
+    text.replace(/\s+/g, " ").trim();
+
+  const plainHeadline = normalize(
+    headline.replace(/\*\*(.*?)\*\*/g, "$1")
+  );
+
+  return plainHeadline !== "" &&
+    plainHeadline === normalize(template.content.textContent ?? "");
+}
+
 function renderSafeFormattedContent(text: string | null | undefined) {
   if (!text) return null;
 
   const lines = text.split("\n");
+
   return (
     <div className="whitespace-pre-wrap break-words space-y-1">
       {lines.map((line, idx) => {
         if (!line.trim() && line === "") {
           return <div key={idx} className="h-3" aria-hidden="true" />;
         }
+
         const parts = line.split(/(\*\*.*?\*\*)/g);
+
         return (
           <div key={idx} className="min-h-[1.4em]">
             {parts.map((part, pIdx) => {
-              if (part.startsWith("**") && part.endsWith("**") && part.length >= 4) {
+              if (
+                part.startsWith("**") &&
+                part.endsWith("**") &&
+                part.length >= 4
+              ) {
                 return (
                   <strong key={pIdx} className="font-bold text-foreground">
                     {part.slice(2, -2)}
                   </strong>
                 );
               }
+
               return part;
             })}
           </div>
@@ -83,38 +112,6 @@ function renderSafeFormattedContent(text: string | null | undefined) {
     </div>
   );
 }
-
-const ProgramTree = ({ items, parentId }: { items: ProductProgramItem[]; parentId: string | null }) => {
-  const children = items
-    .filter((item) => (item.parent_id ?? null) === parentId)
-    .sort((a, b) => a.order_index - b.order_index);
-  if (children.length === 0) return null;
-
-  return (
-    <ul className="space-y-2">
-      {children.map((item) => {
-        const isFolder = item.type === "folder";
-        return (
-          <li key={item.id}>
-            <div className="flex items-start gap-2 public-body text-foreground">
-              {isFolder ? (
-                <Folder className="mt-1 h-4 w-4 shrink-0 text-[#6B7280]" />
-              ) : (
-                <FileText className="mt-1 h-4 w-4 shrink-0 text-[#6B7280]" />
-              )}
-              <span>{item.title}</span>
-            </div>
-            {isFolder && (
-              <div className="ml-6 mt-2">
-                <ProgramTree items={items} parentId={item.id} />
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-};
 
 const BuyButton = ({
   disabled,
@@ -158,8 +155,17 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   const { user, profileType, profiles, switchProfile } = useSimpleAuth();
   const { data: fetchedProduct, isLoading: fetchedLoading } = useProduct(isPreview ? undefined : productId);
   const product = isPreview ? previewProduct : fetchedProduct;
+  const headline = product?.headline ?? "";
+  const description = product?.description;
+  const descriptionHtml = useMemo(
+    () => sanitizeRichText(description),
+    [description],
+  );
+  const duplicateHeadline = useMemo(
+    () => !isPreview && matchesDescription(headline, descriptionHtml),
+    [headline, descriptionHtml, isPreview],
+  );
   const isLoading = isPreview ? false : fetchedLoading;
-  const { data: program = [] } = useProductProgram(isPreview ? undefined : product?.id);
   const { paidProductIds } = useAccessibleProducts();
   const [switchBuyerOpen, setSwitchBuyerOpen] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
@@ -266,7 +272,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
   if (!product) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
-        {!isPreview && <MarketplaceHeader below={<div className="-ml-2 flex"><BackButton compactOnMobile /></div>} />}
+        {!isPreview && <MarketplaceHeader below={<div className="-ml-3.5 flex"><BackButton /></div>} />}
         <PublicContainer className="flex-1 py-6">
           <p className="public-body text-[#6B7280]">
             {isPreview ? t("previewEmpty") : t("productNotFound")}
@@ -342,22 +348,25 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
     <div className="flex min-w-0 items-center gap-2">{sellerIdentity}</div>
   );
 
+  // The preview shows the button a guest would see on the storefront.
+  const previewButton = storefrontButton(product, undefined, true, t);
   const hasMultipleOptions = (product.pricing_options?.length ?? 0) > 1;
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* The back button rides in the sticky header bar, so it stays in view. */}
       {!isPreview && (
         <MarketplaceHeader below={
-          <div data-testid="product-navigation" className="flex min-w-0 items-center gap-2">
-            <div className="-ml-2 shrink-0"><BackButton compactOnMobile /></div>
+          <div data-testid="product-navigation" className="flex min-w-0 items-center">
+            <div className="-ml-3.5 shrink-0"><BackButton /></div>
             {sellerBlock}
           </div>
         } />
       )}
-      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-8 pt-3" : "flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6"}>
+      <PublicContainer className={isPreview ? "!w-full !max-w-none !px-3 pb-28 pt-3" : "flex-1 pb-28 pt-4 lg:pb-16 lg:pt-6"}>
 
         <div className={cn("grid grid-cols-1 items-start gap-8", !isPreview && "lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10")}>
           <div>
+            {isPreview && <div className="mb-3">{sellerBlock}</div>}
             <div className="space-y-3">
               <div
                 className="relative aspect-[16/9] max-h-[360px] w-full overflow-hidden rounded-2xl bg-black/5"
@@ -453,11 +462,8 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
               >
                 {renderSafeFormattedContent(product.title)}
               </h1>
-              {isPreview && isFree && product.preview_is_paid !== true && (
-                <p className="mt-3 font-semibold text-foreground">{freeLabel}</p>
-              )}
             </div>
-            {product.headline && (
+            {product.headline && !duplicateHeadline && (
               <div className={cn("public-body mt-3 whitespace-pre-wrap break-words", placeholderClass("headline", "text-foreground"))}>
                 {renderSafeFormattedContent(product.headline)}
               </div>
@@ -475,19 +481,10 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_ol]:space-y-1
                   [&_li]:leading-relaxed
                   [&_a]:text-primary [&_a]:underline"
-                dangerouslySetInnerHTML={{ __html: sanitizeRichText(product.description) }}
+                dangerouslySetInnerHTML={{ __html: descriptionHtml }}
               />
             )}
-
-            {program.length > 0 && (
-              <div className="mt-8">
-                <h2 className="mb-4 text-lg font-semibold text-foreground">
-                  {t("courseProgram")}
-                </h2>
-                <ProgramTree items={program} parentId={null} />
-              </div>
-            )}
-
+            
             {product.has_schedule && (
               <p className="public-meta mt-8 rounded-2xl bg-[#F3F4F6] px-4 py-3">
                 {t("productScheduleNote")}
@@ -540,7 +537,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   slug={product.slug}
                   sellerHandle={product.seller_handle}
                 />
-                <Popover>
+                <Popover defaultOpen={searchParams.has("report")}>
                   <PopoverTrigger asChild>
                     <Button type="button" variant="outline" size="icon" className="h-9 w-9"
                       aria-label={actions.more}>
@@ -549,7 +546,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-max p-1">
                     <ReportProductDialog productId={product.id} productTitle={product.title} className="w-full justify-start" />
-                    <StorefrontChatButton productId={product.id} variant="ghost" className="w-full justify-start gap-2" />
+                    {product.seller_handle && <ContactSellerButton handle={product.seller_handle} productId={product.id} inMenu />}
                   </PopoverContent>
                 </Popover>
               </div>
@@ -560,8 +557,7 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
             data-testid="purchase-aside"
             className="hidden lg:sticky lg:top-[var(--public-sticky-offset,6rem)] lg:block"
           >
-            <div className={cn("rounded-2xl border border-border bg-card p-6 shadow-sm",
-              !isPaused && "flex aspect-square flex-col justify-center")}>
+            <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
               {!isFree && !isPaused && (
                 <>
                   <p className="text-3xl font-bold tracking-tight text-foreground">{priceLabel}</p>
@@ -594,6 +590,25 @@ const ProductPage = ({ isPreview = false, previewProduct = null }: ProductPagePr
 
       </PublicContainer>
 
+
+      {isPreview && (
+        <div data-testid="preview-purchase" className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/90 p-3 backdrop-blur-lg">
+          <div className="mx-auto flex max-w-xl items-center gap-4">
+            {effectivePrice > 0 && <p className="shrink-0 text-lg font-bold tabular-nums text-foreground">{priceLabel}</p>}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button type="button" className="h-12 min-w-0 flex-1 truncate rounded-2xl bg-[#FF6B00] px-6 text-base font-semibold text-white focus-ring hover:bg-[#E86000]">
+                  {previewButton.type === "trial" ? previewButton.text
+                    : isFree && product.preview_is_paid !== true ? freeLabel : t("buy")}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" sideOffset={8} className="w-max max-w-[min(20rem,calc(100vw-2rem))] rounded-xl p-3 text-center text-sm">
+                {actions.previewBuy}
+              </PopoverContent>
+            </Popover>
+          </div>
+        </div>
+      )}
 
       {!isPreview && <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/90 p-3 backdrop-blur-lg safe-area-inset lg:hidden">
         <PublicContainer className="flex flex-col gap-2">

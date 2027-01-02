@@ -3,6 +3,8 @@ import { getServiceKey } from './keys.ts'
 import { pushNewSellerMessage } from './sellerPush.ts'
 import { activeBuyerIds, seatsFull } from './productBuyers.ts'
 import { subscriptionGrantsAccess, trialOpen } from './subscription.ts'
+import { appNotificationText } from './notificationTexts.ts'
+import type { Language } from './pushText.ts'
 
 export type TrialMode = 'lesson' | 'period'
 export type ApplicationStatus = 'pending' | 'allowed' | 'closed' | 'payment_issue' | 'removed' | 'left'
@@ -201,6 +203,7 @@ export async function notify(
   if (error) console.error('notification insert failed', error)
   // A push too, to that person's own devices only (a seller by account).
   if (!to.buyerProfileId && !to.creatorAccountId) return
+  const localized = appNotificationText(input.kind, input.params)
   try {
     const url = Deno.env.get('SUPABASE_URL')
     const key = getServiceKey()
@@ -215,6 +218,7 @@ export async function notify(
         title: input.title,
         body: input.body ?? '',
         data: { type: input.kind, productId: input.productId ?? '' },
+        ...(localized && { localized }),
       }),
     })
   } catch (e) {
@@ -678,7 +682,8 @@ async function productTitles(supabase: SupabaseClient, ids: string[]): Promise<M
 }
 
 /** The automatic message from the seller once a trial opens, in the buyer's language. */
-export const TRIAL_OPEN_MESSAGE: Record<'ru' | 'kk', string> = {
+export const TRIAL_OPEN_MESSAGE: Record<Language, string> = {
   ru: 'Здравствуйте! Пробный доступ открыт. Если будут вопросы, пишите',
   kk: 'Сәлеметсіз бе! Сынақ қолжетімділігі ашылды. Сұрақтарыңыз болса, жазыңыз',
+  en: 'Hello! Your trial access is open. If you have any questions, just write',
 }

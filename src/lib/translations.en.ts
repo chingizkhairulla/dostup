@@ -326,7 +326,7 @@ export const englishTranslations = {
   marketplaceHeadline: "Buy. Learn. Sell.",
   footerCopyright: "© 2026 Dostup",
   footerTerms: "Terms of Use",
-  footerPrivacy: "Security Policy",
+  footerPrivacy: "Privacy Policy",
   footerContactEmail: "dostup.support@gmail.com",
   termsPageTitle: "Terms of Use",
   privacyPageTitle: "Privacy Policy",
@@ -750,8 +750,6 @@ export const englishTranslations = {
   subscriptionFirstCharge: "First payment",
   // Профили: пробный доступ, заявки, лист ожидания, удаление продукта
   productNoSeats: "No seats left",
-  storefrontChat: "Chat",
-  storefrontChatError: "Couldn't open the chat",
   trialDefaultLesson: "Book a trial lesson",
   trialDefaultPeriod: "Get trial access",
   storefrontApply: "Apply",

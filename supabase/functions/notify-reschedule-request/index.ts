@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { addressTokens, creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { rescheduleRequestText } from "../_shared/notificationTexts.ts";
+import { toLanguage } from "../_shared/pushText.ts";
 import { json } from "../_shared/http.ts";
 import { isInternalRequest } from "../_shared/internal.ts";
 
@@ -101,13 +103,11 @@ serve(async (req) => {
 
     const requestedBy = record.requested_by || "student";
     
-    let title: string;
-    let body: string;
     let targetLink: string;
 
     if (requestedBy === "student") {
       // Student requests reschedule → notify teacher/creator
-      let studentName = "Ученик";
+      let studentName: string | null = null;
       if (record.simple_user_id) {
         const { data: studentData } = await supabase
           .from("simple_users")
@@ -117,8 +117,7 @@ serve(async (req) => {
         if (studentData) studentName = studentData.name;
       }
 
-      title = "Запрос на перенос";
-      body = `${studentName} просит перенести "${record.product_title}" с ${record.old_date} ${record.old_time?.slice(0, 5)} на ${record.new_date} ${record.new_time?.slice(0, 5)}`;
+      const text = rescheduleRequestText(record, "student", studentName);
 
       // Determine who to notify: teacher or creator
       let targetUserId: string | null = null;
@@ -145,7 +144,7 @@ serve(async (req) => {
       let totalSent = 0;
 
       const sendToRole = async (userId: string | null, role: string) => {
-        const query = addressTokens(supabase.from("push_tokens").select("id, fcm_token").eq("user_role", role), userId, role);
+        const query = addressTokens(supabase.from("push_tokens").select("id, fcm_token, language").eq("user_role", role), userId, role);
         if (!query) return 0;
         const { data: tokens } = await query;
         if (!tokens?.length) return 0;
@@ -161,7 +160,7 @@ serve(async (req) => {
                 body: JSON.stringify({
                   message: {
                     token: tokenRecord.fcm_token,
-                    data: { title, body, type: "reschedule_request", rescheduleRequestId: record.id },
+                    data: { ...text[toLanguage(tokenRecord.language)], type: "reschedule_request", rescheduleRequestId: record.id },
                     webpush: {
                       fcm_options: { link: targetLink }
                     }
@@ -198,13 +197,12 @@ serve(async (req) => {
           { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
 
-      title = "Запрос на перенос от преподавателя";
-      body = `Преподаватель просит перенести "${record.product_title}" с ${record.old_date} ${record.old_time?.slice(0, 5)} на ${record.new_date} ${record.new_time?.slice(0, 5)}`;
+      const text = rescheduleRequestText(record, "teacher");
       targetLink = "/dashboard";
 
       const { data: tokens } = await supabase
         .from("push_tokens")
-        .select("id, fcm_token")
+        .select("id, fcm_token, language")
         .eq("user_id", studentUserId)
         .eq("user_role", "student");
 
@@ -227,7 +225,7 @@ serve(async (req) => {
               body: JSON.stringify({
                 message: {
                   token: tokenRecord.fcm_token,
-                  data: { title, body, type: "reschedule_request_from_teacher", rescheduleRequestId: record.id },
+                  data: { ...text[toLanguage(tokenRecord.language)], type: "reschedule_request_from_teacher", rescheduleRequestId: record.id },
                   webpush: {
                     fcm_options: { link: targetLink }
                   }

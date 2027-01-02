@@ -126,7 +126,7 @@ const HomeTab = () => {
   }
 
   return (
-    <div className="space-y-10">
+    <div className={showLesson || showContinue ? "space-y-10 pt-2.5 sm:pt-3" : "space-y-6"}>
       {nextLesson && (
         <section>
           <Card className="overflow-hidden border-[#FF6B00]/30 bg-gradient-to-br from-[#FF6B00]/10 to-background">
@@ -194,8 +194,12 @@ const HomeTab = () => {
       )}
 
       {showProducts && (
-        <section>
-          <h2 className="mb-3 text-lg font-semibold text-foreground">{t("myProducts")}</h2>
+        <section className={!showLesson && !showContinue ? "space-y-4" : undefined}>
+          {!showLesson && !showContinue ? (
+            <SectionHeader title={t("myProducts")} />
+          ) : (
+            <h2 className="mb-3 text-lg font-semibold text-foreground">{t("myProducts")}</h2>
+          )}
           <PurchasesList rows={productRows} />
         </section>
       )}

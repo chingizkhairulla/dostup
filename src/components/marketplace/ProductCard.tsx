@@ -10,6 +10,7 @@ import {
   productHref,
   type CatalogProduct,
 } from "@/lib/catalog";
+import { marketplaceText } from "@/lib/marketplaceText";
 import { sellerInitial } from "@/lib/productCover";
 import { ChevronLeft, ChevronRight, Play, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -63,7 +64,7 @@ const ProductCard = ({ product }: { product: CatalogProduct }) => {
   );
 
   return (
-    <div className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-card motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:shadow-md">
+    <div className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:shadow-md">
       {isNew && (
         <span className="absolute left-3 top-3 z-10 rounded-full bg-[#FF6B00] px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
           {t("newProductBadge")}
@@ -191,7 +192,7 @@ const ProductCard = ({ product }: { product: CatalogProduct }) => {
         )}
         <div className="mt-2 flex items-center justify-between gap-2">
           <p className="text-left text-base font-bold tabular-nums leading-snug text-foreground">
-            {formatCatalogPrice(product, language)}
+            {Number(product.price) > 0 ? formatCatalogPrice(product, language) : marketplaceText(language).free}
           </p>
           {product.has_free_trial && (
             <span className="text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full shrink-0">

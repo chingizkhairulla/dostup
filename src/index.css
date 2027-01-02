@@ -310,6 +310,10 @@
   -webkit-backdrop-filter: blur(12px);
 }
 
+.login-modal-backdrop-instant {
+  animation: none;
+}
+
 .dark .login-modal-backdrop {
   background-color: rgb(0 0 0 / 0.5);
 }

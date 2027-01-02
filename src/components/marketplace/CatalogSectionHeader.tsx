@@ -6,6 +6,8 @@ type CatalogSectionHeaderProps = {
   as?: "h1" | "h2";
   className?: string;
   titleClassName?: string;
+  /** Shown at the right end of the row. */
+  action?: ReactNode;
 };
 
 /**
@@ -18,8 +20,9 @@ const CatalogSectionHeader = ({
   as: Heading = "h2",
   className,
   titleClassName,
+  action,
 }: CatalogSectionHeaderProps) => (
-  <div className={cn("mb-6 flex items-center gap-4", className)}>
+  <div className={cn("mb-6 flex items-center gap-2 sm:gap-4", className)}>
     <Heading
       className={cn(
         "min-w-0 font-bold tracking-tight text-[#1F2328]",
@@ -28,6 +31,7 @@ const CatalogSectionHeader = ({
     >
       {title}
     </Heading>
+    {action && <div className="ml-auto shrink-0">{action}</div>}
   </div>
 );
 

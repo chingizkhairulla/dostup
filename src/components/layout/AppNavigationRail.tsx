@@ -15,6 +15,7 @@ import {
   type RailSectionKey,
   type SellerSectionKey,
 } from "@/lib/navigation";
+import MessagesUnreadBadge from "@/components/layout/MessagesUnreadBadge";
 import {
   ProfileAccountRows,
   useProfileAccountActions,
@@ -70,6 +71,7 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
       )}
       <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full">
         <Icon className="h-6 w-6 shrink-0" strokeWidth={1.75} />
+        {key === "announcements" && <MessagesUnreadBadge />}
       </div>
       {expanded && <span className="truncate text-[15px] leading-tight">{label}</span>}
     </Link>

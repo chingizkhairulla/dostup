@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { lessonReminderText } from "../_shared/notificationTexts.ts";
+import type { LocalizedPush } from "../_shared/pushText.ts";
 import { json } from "../_shared/http.ts";
 import { isInternalRequest } from "../_shared/internal.ts";
 
@@ -77,9 +79,8 @@ serve(async (req) => {
     // Process regular reminders (24h and 2h)
     for (const reminder of regularReminders) {
       try {
-        const { title, body } = getReminderText(reminder);
-
-        const pushSuccess = await sendReminderPush(supabase, reminder, title, body);
+        const forSeller = reminder.target_role === "creator" || reminder.target_role === "teacher";
+        const pushSuccess = await sendReminderPush(supabase, reminder, lessonReminderText(reminder, forSeller));
 
         if (!pushSuccess) {
           failCount++;
@@ -115,32 +116,11 @@ serve(async (req) => {
   }
 });
 
-// Get notification text based on role and type
-function getReminderText(reminder: Reminder): { title: string; body: string } {
-  const isCreatorOrTeacher = reminder.target_role === "creator" || reminder.target_role === "teacher";
-
-  if (reminder.reminder_type === "24h") {
-    return {
-      title: isCreatorOrTeacher ? "Завтра урок!" : "Завтра занятие!",
-      body: `"${reminder.product_title}" состоится ${formatDate(reminder.slot_date)} в ${formatTime(reminder.slot_time)}`
-    };
-  } else {
-    // 2h
-    return {
-      title: isCreatorOrTeacher ? "Скоро урок!" : "Скоро занятие!",
-      body: isCreatorOrTeacher
-        ? `"${reminder.product_title}" через 2 часа`
-        : `"${reminder.product_title}" начнётся через 2 часа`
-    };
-  }
-}
-
 // Send push notification based on target_role
 async function sendReminderPush(
   supabase: any,
   reminder: Reminder,
-  title: string,
-  body: string
+  localized: LocalizedPush,
 ): Promise<boolean> {
   const data = {
     type: "reminder",
@@ -161,7 +141,7 @@ async function sendReminderPush(
       return false;
     }
     const { error: pushError } = await supabase.functions.invoke("send-push-notification", {
-      body: { creatorAccountId, title, body, data, targetRole: "creator" }
+      body: { creatorAccountId, localized, data, targetRole: "creator" }
     });
 
     if (pushError) {
@@ -171,7 +151,7 @@ async function sendReminderPush(
     return true;
   } else if (reminder.target_role === "teacher") {
     const { error: pushError } = await supabase.functions.invoke("send-push-notification", {
-      body: { userId: reminder.simple_user_id, title, body, data, targetRole: "teacher" }
+      body: { userId: reminder.simple_user_id, localized, data, targetRole: "teacher" }
     });
     if (pushError) {
       console.error(`Error sending teacher reminder:`, pushError);
@@ -181,7 +161,7 @@ async function sendReminderPush(
   } else {
     // Student — existing behavior
     const { error: pushError } = await supabase.functions.invoke("send-push-notification", {
-      body: { userId: reminder.simple_user_id, title, body, data }
+      body: { userId: reminder.simple_user_id, localized, data }
     });
     if (pushError) {
       console.error(`Error sending student reminder ${reminder.id}:`, pushError);
@@ -189,15 +169,4 @@ async function sendReminderPush(
     }
     return true;
   }
-}
-
-function formatDate(dateStr: string | null): string {
-  if (!dateStr) return "";
-  const date = new Date(dateStr);
-  return date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
-}
-
-function formatTime(timeStr: string | null): string {
-  if (!timeStr) return "";
-  return timeStr.substring(0, 5);
 }

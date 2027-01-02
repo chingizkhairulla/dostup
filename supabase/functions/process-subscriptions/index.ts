@@ -1,4 +1,7 @@
 import { json, optionsResponse } from '../_shared/http.ts'
+import { accountLanguage } from '../_shared/accountLanguage.ts'
+import { renewalEmailHtml, renewalText } from '../_shared/notificationTexts.ts'
+import type { Language, LocalizedPush } from '../_shared/pushText.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { subscriptionGrantsAccess, type SubscriptionRow } from '../_shared/subscription.ts'
 import { appBaseUrl, sendTransactionalEmail } from '../_shared/transactional-email.ts'
@@ -10,18 +13,10 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-function formatDateRu(iso: string): string {
-  return new Intl.DateTimeFormat('ru-RU', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(iso))
-}
-
-async function buyerEmail(
+async function buyerContact(
   supabase: ReturnType<typeof serviceClient>,
   profileId: string,
-): Promise<string | null> {
+): Promise<{ email: string; language: Language } | null> {
   const { data: profile } = await supabase
     .from('profiles')
     .select('auth_user_id')
@@ -30,21 +25,19 @@ async function buyerEmail(
   if (!profile?.auth_user_id) return null
   const { data, error } = await supabase.auth.admin.getUserById(profile.auth_user_id)
   if (error || !data.user?.email) return null
-  return data.user.email
+  return { email: data.user.email, language: await accountLanguage(supabase, profile.auth_user_id) ?? 'ru' }
 }
 
 async function sendRenewalPush(
   supabase: ReturnType<typeof serviceClient>,
   profileId: string,
-  title: string,
-  body: string,
+  localized: LocalizedPush,
   productId: string,
 ): Promise<void> {
   const { error } = await supabase.functions.invoke('send-push-notification', {
     body: {
       userId: profileId,
-      title,
-      body,
+      localized,
       data: { type: 'subscription_renewal', productId },
       targetRole: 'student',
     },
@@ -94,24 +87,16 @@ Deno.serve(async (req) => {
       if (!product) continue
 
       const paymentUrl = `${baseUrl}/checkout/${encodeURIComponent(product.slug || product.id)}`
-      const endLabel = formatDateRu(sub.current_period_end)
-      const title = 'Скоро продление подписки'
-      const body = `${product.title}: оплатите следующий период до ${endLabel}`
+      const text = renewalText(product.title, sub.current_period_end)
 
-      await sendRenewalPush(supabase, sub.buyer_profile_id, title, body, sub.product_id)
+      await sendRenewalPush(supabase, sub.buyer_profile_id, text, sub.product_id)
 
-      const email = await buyerEmail(supabase, sub.buyer_profile_id)
-      if (email) {
+      const buyer = await buyerContact(supabase, sub.buyer_profile_id)
+      if (buyer) {
         await sendTransactionalEmail({
-          to: email,
-          subject: title,
-          html: `
-            <p>Здравствуйте!</p>
-            <p>Подписка на «${product.title}» заканчивается ${endLabel}.</p>
-            <p>Оплатите следующий период, чтобы сохранить доступ:</p>
-            <p><a href="${paymentUrl}">${paymentUrl}</a></p>
-            <p>Доступ продолжается, пока вы оплачиваете подписку.</p>
-          `,
+          to: buyer.email,
+          subject: text[buyer.language].title,
+          html: renewalEmailHtml(product.title, sub.current_period_end, paymentUrl, buyer.language),
         })
       }
 

@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { addressTokens, creatorAccountForSchedule } from "../_shared/creatorPush.ts";
 import { getServiceKey } from "../_shared/keys.ts";
+import { bookingCancelledText, lessonCancelledText, newBookingText } from "../_shared/notificationTexts.ts";
+import { toLanguage, type LocalizedPush } from "../_shared/pushText.ts";
 import { json } from "../_shared/http.ts";
 import { isInternalRequest } from "../_shared/internal.ts";
 
@@ -132,8 +134,7 @@ async function sendFCMToUser(
   supabase: any,
   userId: string | null,
   userRole: string,
-  title: string,
-  body: string,
+  localized: LocalizedPush,
   data?: Record<string, string>
 ): Promise<number> {
   const projectId = Deno.env.get("FCM_PROJECT_ID");
@@ -143,7 +144,7 @@ async function sendFCMToUser(
   }
 
   const query = addressTokens(
-    supabase.from("push_tokens").select("id, fcm_token").eq("user_role", userRole),
+    supabase.from("push_tokens").select("id, fcm_token, language").eq("user_role", userRole),
     userId,
     userRole,
   );
@@ -164,7 +165,7 @@ async function sendFCMToUser(
       const message = {
         message: {
           token: tokenRecord.fcm_token,
-          data: { title, body, ...(data || {}) },
+          data: { ...localized[toLanguage(tokenRecord.language)], ...(data || {}) },
           webpush: {
             fcm_options: { link: "/" }
           }
@@ -256,13 +257,12 @@ serve(async (req) => {
         });
       }
 
-      const studentName = booking.user?.name || "Ученик";
-      const productTitle = booking.schedule?.product?.title || "";
-      const date = booking.time_slot?.date || "";
-      const time = booking.time_slot?.start_time || "";
-
-      const title = "Новая запись!";
-      const description = `${studentName} записался на "${productTitle}" на ${date} в ${time}`;
+      const text = newBookingText({
+        student: booking.user?.name,
+        product: booking.schedule?.product?.title || "",
+        date: booking.time_slot?.date || "",
+        time: booking.time_slot?.start_time || "",
+      });
 
       const notificationData = {
         type: "booking",
@@ -277,8 +277,7 @@ serve(async (req) => {
           supabase,
           booking.schedule.teacher_id,
           "teacher",
-          title,
-          description,
+          text,
           notificationData
         );
         totalSent += sent;
@@ -289,8 +288,7 @@ serve(async (req) => {
         supabase,
         await creatorAccountForSchedule(supabase, booking.schedule?.id),
         "creator",
-        title,
-        description,
+        text,
         notificationData
       );
       totalSent += sent;
@@ -327,14 +325,7 @@ serve(async (req) => {
         );
       }
 
-      const title = "Запись отменена";
-      let description = `${cancellation.user_name} отменил запись на "${cancellation.product_title}" на ${cancellation.slot_date} в ${cancellation.slot_time}`;
-
-      if (cancellation.cancellation_comment) {
-        description += `\n"${cancellation.cancellation_comment}"`;
-      } else if (cancellation.cancellation_reasons?.length > 0) {
-        description += `\n${cancellation.cancellation_reasons.join(", ")}`;
-      }
+      const text = bookingCancelledText(cancellation);
 
       const notificationData = {
         type: "cancellation",
@@ -358,8 +349,7 @@ serve(async (req) => {
             supabase,
             schedule.teacher_id,
             "teacher",
-            title,
-            description,
+            text,
             notificationData
           );
           totalSent += sent;
@@ -371,24 +361,18 @@ serve(async (req) => {
         supabase,
         await creatorAccountForSchedule(supabase, cancellation.schedule_id),
         "creator",
-        title,
-        description,
+        text,
         notificationData
       );
       totalSent += sent;
 
       // 3. Notify student if cancelled by creator/teacher
       if (cancellation.cancelled_by !== "student" && cancellation.simple_user_id) {
-        const cancellerLabel = cancellation.cancelled_by === "teacher" ? "Учитель" : "Автор";
-        const studentTitle = `${cancellerLabel} отменил занятие`;
-        const studentBody = `Занятие "${cancellation.product_title}" на ${cancellation.slot_date} в ${cancellation.slot_time} отменено`;
-        
         const sentStudent = await sendFCMToUser(
           supabase,
           cancellation.simple_user_id,
           "student",
-          studentTitle,
-          studentBody,
+          lessonCancelledText(cancellation),
           { ...notificationData, type: "creator_cancellation" }
         );
         totalSent += sentStudent;

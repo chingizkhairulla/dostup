@@ -13,13 +13,13 @@ type RequireProfileProps = {
  */
 const RequireProfile = ({ children }: RequireProfileProps) => {
   const navigate = useNavigate();
-  const { status, profileType, sessionToken, needsOnboarding } = useSimpleAuth();
+  const { status, profileType, sessionToken, needsOnboarding, isLoggingOut } = useSimpleAuth();
   const [blocked, setBlocked] = useState(true);
 
   useEffect(() => {
     if (status === "loading") return;
     if (status === "guest" || !sessionToken) {
-      navigate("/login", { replace: true });
+      navigate(isLoggingOut() ? "/" : "/login", { replace: true });
       return;
     }
     if (needsOnboarding) {
@@ -28,11 +28,11 @@ const RequireProfile = ({ children }: RequireProfileProps) => {
     }
     const missingProfile = Boolean(sessionToken && !profileType && !localStorage.getItem("profile_id"));
     if (missingProfile) {
-      navigate("/login", { replace: true });
+      navigate(isLoggingOut() ? "/" : "/login", { replace: true });
       return;
     }
     setBlocked(false);
-  }, [navigate, needsOnboarding, profileType, sessionToken, status]);
+  }, [isLoggingOut, navigate, needsOnboarding, profileType, sessionToken, status]);
 
   if (status === "loading" || blocked) {
     return <AuthSplash />;

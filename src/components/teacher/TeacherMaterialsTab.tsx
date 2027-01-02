@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { sessionCreds, studentCreds, invokeApi } from "@/lib/sessionApi";
 import { useLanguage } from "@/contexts/LanguageContext";
+import SectionHeader from "@/components/layout/SectionHeader";
 import { FileText, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import TeacherMaterialsManager from "./TeacherMaterialsManager";
@@ -49,9 +50,7 @@ const TeacherMaterialsTab = ({ productIds, teacherName }: TeacherMaterialsTabPro
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold">
-          {{ en: "Materials", kk: "Материалдар", ru: "Материалы" }[language]}
-        </h2>
+        <SectionHeader title={{ en: "Materials", kk: "Материалдар", ru: "Материалы" }[language]} />
         <p className="text-sm text-muted-foreground mt-1 mb-4">
           {language === "ru"
             ? "Материалы, которые вы добавляете, будут доступны только вашим ученикам"

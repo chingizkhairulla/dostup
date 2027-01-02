@@ -7,7 +7,7 @@ import {
 } from '../_shared/session.ts'
 import { latestSubmissionForPurchase } from '../_shared/purchase.ts'
 import { fillLinkedPaymentDetails } from '../_shared/linkedPaymentDetails.ts'
-import { accessPeriodFor, PERIOD_PRODUCT_COLUMNS, type PeriodProduct } from '../_shared/accessPeriod.ts'
+import { accessPeriodFor, PERIOD_PRODUCT_COLUMNS, purchasePeriod, type PeriodProduct } from '../_shared/accessPeriod.ts'
 import {
   afterPaidPurchase,
   buyerProductState,
@@ -30,6 +30,7 @@ import {
 import { escapeIlike } from '../_shared/profiles.ts'
 import { namesFromBody, saveBuyerName } from '../_shared/buyerName.ts'
 import { serve } from '../_shared/serve.ts'
+import { toLanguage } from '../_shared/pushText.ts'
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -113,7 +114,7 @@ serve(async (req) => {
       const status = body.status || 'completed'
       const { data, error } = await supabase
         .from('simple_purchases')
-        .select('id, product_id, status, amount, created_at, confirmed_at, can_choose_teacher, assigned_teacher_id, access_expires_at, is_trial, trial_ends_at, pricing_option_id, pricing_payment_type')
+        .select('id, product_id, status, amount, created_at, confirmed_at, can_choose_teacher, assigned_teacher_id, access_expires_at, is_trial, trial_ends_at, pricing_option_id, pricing_payment_type, pricing_interval, pricing_days')
         .eq('buyer_profile_id', user.userId)
         .eq('status', status)
       if (error) return json({ error: error.message }, 500)
@@ -136,6 +137,8 @@ serve(async (req) => {
         trial_ends_at?: string | null
         pricing_option_id?: string | null
         pricing_payment_type?: string | null
+        pricing_interval?: string | null
+        pricing_days?: number | null
       }
       // Removed from the waiting list or left it: the product is gone from "Покупки" (a paid,
       // open purchase stays).
@@ -173,7 +176,7 @@ serve(async (req) => {
       const periodOf = (row: Row) => {
         const product = productById.get(row.product_id)
         if (!product || row.is_trial || product.category_id === subCategory?.id) return null
-        return accessPeriodFor(product, row.amount, row.pricing_option_id, row.pricing_payment_type)
+        return purchasePeriod(product, row)
       }
 
       // Access the seller ended, or a trial that is over, is no longer "mine" on the buyer's side.
@@ -264,7 +267,7 @@ serve(async (req) => {
       const completed = rows?.find(row => row.status === 'completed' && !row.is_trial)
       const subscription = await getSubscription(supabase, user.userId, productId)
       const recurring = body.renew === true && completed && product.data
-        && accessPeriodFor(product.data as PeriodProduct, completed.amount, completed.pricing_option_id, completed.pricing_payment_type)
+        && purchasePeriod(product.data as PeriodProduct, completed)
       const renewal = subscription ? {
         price: subscription.next_price ?? subscription.price,
         optionId: completed?.pricing_option_id ?? null,
@@ -355,7 +358,7 @@ serve(async (req) => {
         return json({ error: 'Укажите имя и фамилию', code: 'name_required' }, 400)
       }
       const { data: existing, error: existingError } = await supabase.from('simple_purchases')
-        .select('id, status, amount, renewal_price, pricing_option_id, pricing_payment_type, is_trial, buyer_first_name, buyer_last_name')
+        .select('id, status, amount, renewal_price, pricing_option_id, pricing_payment_type, pricing_interval, pricing_days, is_trial, buyer_first_name, buyer_last_name')
         .eq('product_id', productId).eq('buyer_profile_id', user.userId)
         .in('status', ['pending', 'completed'])
         .order('created_at', { ascending: false })
@@ -372,20 +375,28 @@ serve(async (req) => {
         : product.payment_type === 'recurring' || Boolean(product.billing_period)
       // Free lifetime access is grandfathered when the seller starts charging.
       const renewingPeriod = body.renew === true && paid && Number(paid.amount) > 0
-        && accessPeriodFor(product as PeriodProduct, paid.amount, paid.pricing_option_id, paid.pricing_payment_type)
+        && purchasePeriod(product as PeriodProduct, paid)
       const options = Array.isArray(product.pricing_options) ? product.pricing_options : []
       const option = options.find(opt => opt.id === (paid?.pricing_option_id ?? body.optionId)) ?? options[0]
       const price = subscription ? subscription.next_price ?? subscription.price
         : paid ? paid.renewal_price ?? paid.amount
         : option?.price ?? product.price
+      const optionId = paid?.pricing_option_id ?? option?.id ?? null
+      const paymentType = paid?.pricing_payment_type ?? option?.payment_type ?? (recurring ? 'recurring' : 'one_time')
+      const currentPeriod = accessPeriodFor(product as PeriodProduct, price, optionId, paymentType)
+      const priceChanged = (subscription ? subscription.next_price : paid?.renewal_price) != null
+      const paidPeriod = paid ? purchasePeriod(product as PeriodProduct, paid) : null
+      const period = priceChanged ? currentPeriod ?? paidPeriod : paidPeriod ?? currentPeriod
       const insertData: Record<string, unknown> = {
         buyer_profile_id: user.userId,
         buyer_first_name: names.firstName,
         buyer_last_name: names.lastName,
         product_id: productId,
         amount: Number(price),
-        pricing_option_id: paid?.pricing_option_id ?? option?.id ?? null,
-        pricing_payment_type: paid?.pricing_payment_type ?? option?.payment_type ?? (recurring ? 'recurring' : 'one_time'),
+        pricing_option_id: optionId,
+        pricing_payment_type: paymentType,
+        pricing_interval: period?.interval ?? null,
+        pricing_days: period?.days ?? null,
         status: Number(price) === 0 ? 'completed' : 'pending',
         ...(Number(price) === 0 ? { confirmed_at: new Date().toISOString() } : {}),
       }
@@ -614,7 +625,7 @@ serve(async (req) => {
           supabase,
           product.creator_account_id,
           user.userId,
-          TRIAL_OPEN_MESSAGE[body.lang === 'kk' ? 'kk' : 'ru'],
+          TRIAL_OPEN_MESSAGE[toLanguage(body.lang)],
         )
       }
       return json({ ok: true, trialMode: mode, trialEndsAt: endsAt, trialDays: days })
