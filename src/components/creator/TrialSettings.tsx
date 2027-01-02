@@ -8,6 +8,7 @@ import { daysLabel } from "@/lib/serverMessages";
 import { translations, type TranslationKey } from "@/lib/translations";
 import { englishTranslations } from "@/lib/translations.en";
 import { cn } from "@/lib/utils";
+import type { SellerMode } from "@/lib/sellerModeClient";
 
 export type TrialMode = "lesson" | "period";
 
@@ -24,17 +25,30 @@ export interface TrialValue {
   texts: Record<TrialMode, string>;
 }
 
-export const emptyTrial = (): TrialValue => ({
+/** «Курсы и коучинг» starts on «Период» (its first option); a teacher has only the trial lesson. */
+export const emptyTrial = (sellerMode: SellerMode = "courses"): TrialValue => ({
   enabled: false,
-  mode: "lesson",
+  mode: sellerMode === "courses" ? "period" : "lesson",
   days: 7,
   texts: { ...TRIAL_DEFAULT_TEXT },
 });
 
-const OPTIONS: { mode: TrialMode; title: TranslationKey; description: TranslationKey }[] = [
-  { mode: "lesson", title: "trialModeLesson", description: "trialModeLessonNote" },
-  { mode: "period", title: "trialModePeriod", description: "trialModePeriodNote" },
-];
+type TrialOption = { mode: TrialMode; title: TranslationKey; description: TranslationKey };
+
+/**
+ * The kinds of trial on offer: «Курсы и коучинг» — «Период», then «Консультация» (the trial
+ * with permission); a school keeps «Урок / Консультация» and «Период». A teacher has no choice.
+ */
+const OPTIONS: Record<Exclude<SellerMode, "tutor">, TrialOption[]> = {
+  courses: [
+    { mode: "period", title: "trialModePeriod", description: "trialModePeriodNote" },
+    { mode: "lesson", title: "trialModeConsultation", description: "trialModeConsultationNote" },
+  ],
+  school: [
+    { mode: "lesson", title: "trialModeLesson", description: "trialModeLessonNote" },
+    { mode: "period", title: "trialModePeriod", description: "trialModePeriodNote" },
+  ],
+};
 
 /**
  * The untouched default text in any language: saved as "no text of the seller's own", so every
@@ -43,13 +57,16 @@ const OPTIONS: { mode: TrialMode; title: TranslationKey; description: Translatio
 export const isDefaultTrialText = (text: string) => {
   const v = text.trim();
   return [translations.ru, translations.kk, englishTranslations].some(
-    (lang) => v === lang.trialDefaultLesson || v === lang.trialDefaultPeriod,
+    (lang) => v === lang.trialDefaultLesson || v === lang.trialDefaultPeriod || v === lang.trialDefaultConsultation,
   );
 };
 
-/** The default button texts in the seller's language. */
-export const trialDefaultTexts = (t: (key: TranslationKey) => string): Record<TrialMode, string> => ({
-  lesson: t("trialDefaultLesson"),
+/** The default button texts in the seller's language: «Курсы и коучинг» invites to a consultation. */
+export const trialDefaultTexts = (
+  t: (key: TranslationKey) => string,
+  sellerMode: SellerMode = "school",
+): Record<TrialMode, string> => ({
+  lesson: t(sellerMode === "courses" ? "trialDefaultConsultation" : "trialDefaultLesson"),
   period: t("trialDefaultPeriod"),
 });
 
@@ -60,8 +77,17 @@ const DAY_PRESETS = [3, 7];
  * every payment option. "Lesson" makes buying possible only with the seller's permission,
  * "Period" leaves buying free.
  */
-const TrialSettings = ({ value, onChange }: { value: TrialValue; onChange: (next: TrialValue) => void }) => {
+const TrialSettings = ({
+  value,
+  onChange,
+  sellerMode = "school",
+}: {
+  value: TrialValue;
+  onChange: (next: TrialValue) => void;
+  sellerMode?: SellerMode;
+}) => {
   const { t, language } = useLanguage();
+  const isTutor = sellerMode === "tutor";
   const set = (patch: Partial<TrialValue>) => onChange({ ...value, ...patch });
   // "Выбрать" lights up like the day buttons and opens the field for any number of days.
   const [customDays, setCustomDays] = useState(() => !DAY_PRESETS.includes(value.days));
@@ -71,9 +97,10 @@ const TrialSettings = ({ value, onChange }: { value: TrialValue; onChange: (next
     if (!DAY_PRESETS.includes(value.days)) setCustomDays(true);
   }, [value.days]);
 
-  // An untouched default text follows the seller's interface language.
+  // An untouched default text follows the seller's interface language and mode; a teacher's
+  // trial is always the lesson (an old «Период» trial of this profile becomes one).
   useEffect(() => {
-    const local = trialDefaultTexts(t);
+    const local = trialDefaultTexts(t, sellerMode);
     const next = { ...value.texts };
     let changed = false;
     for (const mode of ["lesson", "period"] as TrialMode[]) {
@@ -82,20 +109,40 @@ const TrialSettings = ({ value, onChange }: { value: TrialValue; onChange: (next
         changed = true;
       }
     }
-    if (changed) onChange({ ...value, texts: next });
+    const mode: TrialMode = isTutor ? "lesson" : value.mode;
+    if (changed || mode !== value.mode) onChange({ ...value, mode, texts: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [language, value.texts.lesson, value.texts.period]);
+  }, [language, sellerMode, value.mode, value.texts.lesson, value.texts.period]);
+
+  const buttonTextField = (mode: TrialMode) => (
+    <div className="space-y-1.5">
+      <Label className="text-xs text-muted-foreground sm:text-sm">{t("trialButtonText")}</Label>
+      <Input
+        value={value.texts[mode]}
+        maxLength={60}
+        onChange={(e) => set({ texts: { ...value.texts, [mode]: e.target.value } })}
+        className="h-10 text-sm"
+      />
+    </div>
+  );
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3 sm:p-4" id="field-trial">
       <label className="flex cursor-pointer items-center justify-between gap-4">
-        <span className="text-sm font-medium sm:text-base">{t("trialFree")}</span>
+        <span className="text-sm font-medium sm:text-base">{t(isTutor ? "trialFreeLesson" : "trialFree")}</span>
         <Switch checked={value.enabled} onCheckedChange={(enabled) => set({ enabled })} />
       </label>
 
-      {value.enabled && (
+      {value.enabled && isTutor && (
+        <div className="space-y-3 border-t border-border/60 pt-3">
+          <p className="text-xs text-muted-foreground sm:text-sm">{t("trialLessonNoteTutor")}</p>
+          {buttonTextField("lesson")}
+        </div>
+      )}
+
+      {value.enabled && !isTutor && (
         <div className="space-y-2 border-t border-border/60 pt-3" role="radiogroup">
-          {OPTIONS.map((option) => {
+          {OPTIONS[sellerMode].map((option) => {
             const selected = value.mode === option.mode;
             return (
               <div
@@ -178,15 +225,7 @@ const TrialSettings = ({ value, onChange }: { value: TrialValue; onChange: (next
                         </div>
                       </div>
                     )}
-                    <div className="space-y-1.5">
-                      <Label className="text-xs text-muted-foreground sm:text-sm">{t("trialButtonText")}</Label>
-                      <Input
-                        value={value.texts[option.mode]}
-                        maxLength={60}
-                        onChange={(e) => set({ texts: { ...value.texts, [option.mode]: e.target.value } })}
-                        className="h-10 text-sm"
-                      />
-                    </div>
+                    {buttonTextField(option.mode)}
                   </div>
                 )}
               </div>

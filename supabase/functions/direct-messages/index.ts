@@ -8,6 +8,8 @@ import {
 } from '../_shared/chatAttachments.ts'
 import { purchaseAccessOpen, subscriptionGrantsAccess, trialOpen } from '../_shared/subscription.ts'
 import { serve } from '../_shared/serve.ts'
+import { notify } from '../_shared/trial.ts'
+import { messageNotice, messagePreview } from '../_shared/messageNotice.ts'
 
 // Personal chats between a seller and the people who bought their products, or who wrote to
 // the seller from a storefront.
@@ -95,6 +97,39 @@ async function ensureThread(supabase: Supabase, creatorAccountId: string, buyerP
   // Two first messages at once: the other insert won, read it back.
   if (error) return findThread(supabase, creatorAccountId, buyerProfileId)
   return data
+}
+
+/** The sender's name as the other side sees it in the chat list. */
+async function senderName(supabase: Supabase, side: Side, pair: { creatorAccountId: string; buyerProfileId: string }) {
+  if (side === 'buyer') {
+    const { data } = await supabase.from('profiles').select('display_name').eq('id', pair.buyerProfileId).maybeSingle()
+    return (data?.display_name as string | null) || ''
+  }
+  const { data: account } = await supabase
+    .from('creator_accounts')
+    .select('login, display_name, profile_id')
+    .eq('id', pair.creatorAccountId)
+    .maybeSingle()
+  if (!account) return ''
+  const { data: profile } = account.profile_id
+    ? await supabase.from('profiles').select('display_name').eq('id', account.profile_id).maybeSingle()
+    : { data: null }
+  return (profile?.display_name as string | null) || account.display_name || account.login || ''
+}
+
+async function notifyPeer(
+  supabase: Supabase,
+  side: Side,
+  pair: { creatorAccountId: string; buyerProfileId: string },
+  preview: string,
+) {
+  try {
+    const notice = messageNotice({ name: await senderName(supabase, side, pair) }, messagePreview(preview))
+    await notify(supabase, side === 'creator' ? { buyerProfileId: pair.buyerProfileId } : { creatorAccountId: pair.creatorAccountId }, notice)
+  } catch (error) {
+    // The message is sent; a missed notification must not fail it.
+    console.error('message notification failed', error)
+  }
 }
 
 /** Resolves the pair (seller account, buyer profile) for a request and checks they may talk. */
@@ -396,6 +431,8 @@ serve(async (req) => {
           [peerUnread]: Number(thread[peerUnread] ?? 0) + 1,
         })
         .eq('id', thread.id)
+      // «Новое сообщение — {имя}: …» in the bell and as a push, to the other side only.
+      await notifyPeer(supabase, me.side, pair, preview)
       return json({ message })
     }
 

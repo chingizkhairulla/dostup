@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useUpdateProduct } from "@/hooks/useProducts";
 import { visibilityState } from "@/lib/productVisibility";
+import { useSellerMode } from "@/hooks/useSellerMode";
 
 export type VisibilityProduct = {
   id: string;
@@ -28,6 +29,8 @@ const TEXT = {
     toggle: "На маркетплейс",
     privateWarning:
       "Перед публикацией добавьте необходимые материалы и/или расписание. Иначе после оплаты покупатель может получить доступ к продукту, в котором пока нет содержимого.",
+    privateWarningTutor:
+      "Перед публикацией добавьте необходимые материалы и/или расписание. Иначе после оплаты ученик может получить доступ к продукту, в котором пока нет содержимого.",
     publishedInfo:
       "Продукт опубликован на маркетплейсе. Пользователи могут увидеть его, приобрести и получить доступ к добавленным вами материалам и/или расписанию.",
     publishedToast: "Продукт опубликован на маркетплейсе",
@@ -40,6 +43,8 @@ const TEXT = {
     toggle: "Маркетплейске",
     privateWarning:
       "Жарияламас бұрын қажетті материалдарды және/немесе кестені қосыңыз. Әйтпесе төлемнен кейін сатып алушы әлі мазмұны жоқ өнімге қол жеткізуі мүмкін.",
+    privateWarningTutor:
+      "Жарияламас бұрын қажетті материалдарды және/немесе кестені қосыңыз. Әйтпесе төлемнен кейін оқушы әлі мазмұны жоқ өнімге қол жеткізуі мүмкін.",
     publishedInfo:
       "Өнім маркетплейсте жарияланды. Пайдаланушылар оны көріп, сатып алып, сіз қосқан материалдарға және/немесе кестеге қол жеткізе алады.",
     publishedToast: "Өнім маркетплейсте жарияланды",
@@ -52,6 +57,8 @@ const TEXT = {
     toggle: "On the marketplace",
     privateWarning:
       "Add the materials and/or schedule before publishing. Otherwise a buyer may pay and get access to a product that has no content yet.",
+    privateWarningTutor:
+      "Add the materials and/or schedule before publishing. Otherwise a student may pay and get access to a product that has no content yet.",
     publishedInfo:
       "The product is on the marketplace. People can see it, buy it and get access to the materials and/or schedule you added.",
     publishedToast: "Product published on the marketplace",
@@ -68,6 +75,7 @@ type ProductVisibilityDialogProps = {
 const ProductVisibilityDialog = ({ product, onOpenChange }: ProductVisibilityDialogProps) => {
   const { language } = useLanguage();
   const tx = TEXT[language];
+  const isTutor = useSellerMode() === "tutor";
   const updateProduct = useUpdateProduct();
   // Optimistic local value so the switch reflects the change immediately.
   const isPublished = product ? visibilityState(product) !== "private" : false;
@@ -125,7 +133,7 @@ const ProductVisibilityDialog = ({ product, onOpenChange }: ProductVisibilityDia
           ) : (
             <div className="flex gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning mt-0.5" aria-hidden="true" />
-              <p>{tx.privateWarning}</p>
+              <p>{isTutor ? tx.privateWarningTutor : tx.privateWarning}</p>
             </div>
           )}
         </div>

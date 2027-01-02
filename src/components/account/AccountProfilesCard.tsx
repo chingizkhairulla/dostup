@@ -14,7 +14,7 @@ import {
   useProfileAccountActions,
 } from "@/components/layout/ProfileAccountRows";
 import AddSellerProfileDialog from "@/components/layout/AddSellerProfileDialog";
-import { type ProfileType } from "@/lib/creatorAuth";
+import { type ProfileType, type ProfileChoice } from "@/lib/creatorAuth";
 import { cn } from "@/lib/utils";
 
 const AccountProfilesCard = () => {
@@ -22,7 +22,7 @@ const AccountProfilesCard = () => {
   const navigate = useNavigate();
   const { profiles, runSwitch, createSeller } = useProfileAccountActions();
   const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
-  const [creatingType, setCreatingType] = useState<ProfileType | null>(null);
+  const [creatingType, setCreatingType] = useState<ProfileChoice | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
 
   const activeProfileId = typeof window !== "undefined" ? localStorage.getItem("profile_id") || "" : "";

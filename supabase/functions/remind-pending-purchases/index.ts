@@ -1,6 +1,6 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import { isInternalRequest } from '../_shared/internal.ts'
-import { pushToSeller, waitingBuyersText } from '../_shared/sellerPush.ts'
+import { pushToSeller, waitingBuyersText, isTutorAccount } from '../_shared/sellerPush.ts'
 import { serviceClient } from '../_shared/session.ts'
 
 const HOUR = 60 * 60 * 1000
@@ -53,7 +53,8 @@ Deno.serve(async (req) => {
     let sent = 0
     for (const [seller, purchases] of bySeller) {
       const buyers = new Set(purchases.map((purchase) => purchase.buyer_profile_id || purchase.simple_user_id || purchase.id))
-      if (await pushToSeller(seller, waitingBuyersText(buyers.size), purchases[0].id)) {
+      const tutor = await isTutorAccount(supabase, seller)
+      if (await pushToSeller(seller, waitingBuyersText(buyers.size, tutor), purchases[0].id)) {
         sent++
         continue
       }

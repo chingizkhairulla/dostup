@@ -50,6 +50,7 @@ export type DraftPreviewSeller = {
   displayName?: string | null;
   handle?: string | null;
   avatarUrl?: string | null;
+  accountType?: string | null;
 };
 
 export type DraftPreviewBase = {
@@ -136,6 +137,7 @@ export function draftToPreviewProduct(
     author_name: seller.displayName || null,
     seller_handle: seller.handle || null,
     seller_avatar_url: seller.avatarUrl || null,
+    seller_account_type: seller.accountType || null,
     category_id: form.categoryId || undefined,
     subcategory_id: form.subcategoryId || undefined,
     category_slug: category?.slug || null,

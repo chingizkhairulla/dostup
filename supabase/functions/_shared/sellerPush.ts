@@ -1,38 +1,13 @@
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getServiceKey } from './keys.ts'
-import type { Language, LocalizedPush } from './pushText.ts'
+import type { LocalizedPush } from './pushText.ts'
 
-const BODY: Record<Language, string> = {
-  ru: 'Проверьте оплату и подтвердите покупку',
-  kk: 'Төлемді тексеріп, сатып алуды растаңыз',
-  en: 'Check the payment and confirm the purchase',
-}
+export { newBuyerText, waitingBuyersText } from './sellerPushText.ts'
 
-const withBody = (titles: Record<Language, string>): LocalizedPush => ({
-  ru: { title: titles.ru, body: BODY.ru },
-  kk: { title: titles.kk, body: BODY.kk },
-  en: { title: titles.en, body: BODY.en },
-})
-
-export function newBuyerText(): LocalizedPush {
-  return withBody({
-    ru: 'Новый покупатель ждёт доступ',
-    kk: 'Жаңа сатып алушы қолжетімділікті күтуде',
-    en: 'A new buyer is waiting for access',
-  })
-}
-
-export function waitingBuyersText(count: number): LocalizedPush {
-  return withBody(count > 1
-    ? {
-      ru: `Всё ещё ждут доступ: ${count}`,
-      kk: `Қолжетімділікті әлі күтуде: ${count}`,
-      en: `Still waiting for access: ${count}`,
-    }
-    : {
-      ru: 'Покупатель всё ещё ждёт доступ',
-      kk: 'Сатып алушы қолжетімділікті әлі күтуде',
-      en: 'A buyer is still waiting for access',
-    })
+/** Whether the seller account is a teacher («Преподаватель», account_type 'tutor'). */
+export async function isTutorAccount(supabase: SupabaseClient, creatorAccountId: string): Promise<boolean> {
+  const { data } = await supabase.from('creator_accounts').select('account_type').eq('id', creatorAccountId).maybeSingle()
+  return data?.account_type === 'tutor'
 }
 
 export async function pushToSeller(creatorAccountId: string, localized: LocalizedPush, purchaseId: string): Promise<boolean> {

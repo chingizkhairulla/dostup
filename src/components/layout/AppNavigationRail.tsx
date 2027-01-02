@@ -5,7 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
 import { useRailExpanded } from "@/hooks/useRailExpanded";
 import { cn } from "@/lib/utils";
-import { type ProfileType } from "@/lib/creatorAuth";
+import { type ProfileType, type ProfileChoice } from "@/lib/creatorAuth";
 import {
   BUYER_NAV_ITEMS,
   buyerSectionFromPath,
@@ -20,6 +20,7 @@ import {
   ProfileAccountRows,
   useProfileAccountActions,
 } from "@/components/layout/ProfileAccountRows";
+import { useSellerText } from "@/hooks/useSellerText";
 
 type AppNavigationRailProps = {
   activeSection?: RailSectionKey;
@@ -29,13 +30,14 @@ type AppNavigationRailProps = {
 
 const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps) => {
   const { t } = useLanguage();
+  const st = useSellerText();
   const location = useLocation();
   const navigate = useNavigate();
   const { profileType } = useSimpleAuth();
   const { profiles, runSwitch, createSeller } = useProfileAccountActions();
   const { expanded, width, toggle } = useRailExpanded();
   const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
-  const [creatingType, setCreatingType] = useState<ProfileType | null>(null);
+  const [creatingType, setCreatingType] = useState<ProfileChoice | null>(null);
 
   const isSellerProfile = profileType === "creator" || profileType === "school";
 
@@ -92,7 +94,7 @@ const AppNavigationRail = ({ activeSection, sellerTab }: AppNavigationRailProps)
         <div className="flex flex-col gap-1 px-2">
           {isSellerProfile ? (
             SELLER_NAV_ITEMS.map((item) =>
-              sellerTabLink(item.key, t(item.labelKey), item.icon),
+              sellerTabLink(item.key, st(item.labelKey), item.icon),
             )
           ) : (
             BUYER_NAV_ITEMS.map((item) =>

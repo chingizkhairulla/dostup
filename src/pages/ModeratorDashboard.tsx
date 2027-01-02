@@ -607,7 +607,8 @@ const ModeratorDashboard = () => {
   const courseCreators = useMemo(
     () =>
       creators.filter(
-        (c) => c.account_type === "course_creator" || c.account_type === "creator"
+        // «Преподаватель» (tutor) is an individual seller like «Курсы и коучинг».
+        (c) => c.account_type === "course_creator" || c.account_type === "creator" || c.account_type === "tutor"
       ),
     [creators]
   );

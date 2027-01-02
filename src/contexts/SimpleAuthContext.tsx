@@ -1,24 +1,8 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from "react";
+import { createProfileRequest } from "@/lib/sellerModeClient";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeApi, SESSION_REJECTED_EVENT } from "@/lib/sessionApi";
-import {
-  buyerUserFromSession,
-  clearAppSession,
-  endServerSession,
-  isStoredSessionExpired,
-  parseProfileType,
-  profileHomePath,
-  readAuthEmail,
-  readStoredAppSession,
-  readStoredOnboardingSession,
-  readStoredProfiles,
-  storeCreatorSession,
-  storeOnboardingSession,
-  type AppProfile,
-  type ProfileType,
-  type SessionPayload,
-  type StoredAppSession,
-} from "@/lib/creatorAuth";
+import { buyerUserFromSession, clearAppSession, endServerSession, isStoredSessionExpired, parseProfileType, profileHomePath, readAuthEmail, readStoredAppSession, readStoredOnboardingSession, readStoredProfiles, storeCreatorSession, storeOnboardingSession, type AppProfile, type ProfileType, type SessionPayload, type StoredAppSession, type ProfileChoice } from "@/lib/creatorAuth";
 import { ensureUserTimezoneDetected } from "@/lib/timezones";
 
 export type AuthStatus = "loading" | "authenticated" | "guest";
@@ -45,7 +29,7 @@ interface SimpleAuthContextType {
   applySession: (session: SessionPayload, expiresAt?: string | null) => void;
   switchProfile: (opts: {
     profileId?: string;
-    createType?: ProfileType;
+    createType?: ProfileChoice;
     displayName?: string;
   }) => Promise<{ path: string } | { error: string }>;
   createProfile: (opts: {
@@ -483,7 +467,7 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
 
   const switchProfile = async (opts: {
     profileId?: string;
-    createType?: ProfileType;
+    createType?: ProfileChoice;
     displayName?: string;
   }) => {
     const token = localStorage.getItem("creator_token") || sessionToken || "";
@@ -493,7 +477,8 @@ export const SimpleAuthProvider = ({ children }: SimpleAuthProviderProps) => {
         body: {
           token,
           profileId: opts.profileId,
-          createType: opts.createType,
+          // «Преподаватель» → a seller profile with its account in teacher mode.
+          ...createProfileRequest(opts.createType),
           displayName: opts.displayName,
         },
       });

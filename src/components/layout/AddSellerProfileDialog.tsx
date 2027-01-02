@@ -5,7 +5,7 @@ import RoleSelectionScreen from "@/components/auth/RoleSelectionScreen";
 import SellerProfileSetupScreen from "@/components/auth/SellerProfileSetupScreen";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
-import { type ProfileType } from "@/lib/creatorAuth";
+import { type ProfileChoice } from "@/lib/creatorAuth";
 import { cn } from "@/lib/utils";
 
 type AddSellerProfileDialogProps = {
@@ -13,15 +13,16 @@ type AddSellerProfileDialogProps = {
   creating?: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (
-    type: ProfileType,
+    type: ProfileChoice,
     displayName: string,
     avatarFile: File | null
   ) => Promise<boolean | { ok: boolean; error?: string } | void> | boolean | void;
 };
 
-const SELLER_TYPES: ProfileType[] = ["creator"];
+// «Курсы и коучинг», then «Преподаватель» below it.
+const SELLER_TYPES: ProfileChoice[] = ["creator", "tutor"];
 // An identity can own one buyer profile (unique index), so it is offered only while missing.
-const ALL_TYPES: ProfileType[] = ["buyer", ...SELLER_TYPES];
+const ALL_TYPES: ProfileChoice[] = ["buyer", ...SELLER_TYPES];
 
 const AddSellerProfileDialog = ({
   open,
@@ -33,7 +34,7 @@ const AddSellerProfileDialog = ({
   const { profiles } = useSimpleAuth();
   const availableTypes = profiles.some((profile) => profile.type === "buyer") ? SELLER_TYPES : ALL_TYPES;
   const [step, setStep] = useState<"role" | "setup">("role");
-  const [pendingType, setPendingType] = useState<"creator" | "school" | null>(null);
+  const [pendingType, setPendingType] = useState<Exclude<ProfileChoice, "buyer"> | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
 
   useEffect(() => {

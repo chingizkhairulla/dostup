@@ -1,6 +1,5 @@
 import { json, optionsResponse } from '../_shared/http.ts'
 import {
-  accountTypeFor,
   createSellerProfile,
   displayNameFrom,
   ensureCreatorAccount,
@@ -12,10 +11,11 @@ import {
   onboardingAuthUserId,
   parseProfileType,
   PROFILE_COLUMNS,
-  publicProfiles,
   resolveSessionProfileId,
   type ProfileRow,
+  publicProfileList,
 } from '../_shared/profiles.ts'
+import { sellerAccountTypeFor } from '../_shared/sellerMode.ts'
 import { serviceClient } from '../_shared/session.ts'
 import { serve } from '../_shared/serve.ts'
 
@@ -109,7 +109,8 @@ serve(async (req) => {
         target = await createSellerProfile(supabase, authUserId!, createType, displayName)
       }
       if (!target) return json({ error: 'Failed to create profile' }, 500)
-      const sellerType = accountTypeFor(createType)
+      // «Преподаватель» is a seller profile like «Курсы и коучинг»; its account carries the mode.
+      const sellerType = sellerAccountTypeFor(createType, body.sellerMode)
       if (sellerType) {
         const account = await ensureCreatorAccount(supabase, {
           authUserId: authUserId!,
@@ -150,7 +151,7 @@ serve(async (req) => {
     return json({
       success: true,
       ...issued.session,
-      profiles: publicProfiles(profiles),
+      profiles: await publicProfileList(supabase, profiles),
     })
   } catch (error) {
     console.error('switch-profile error:', error)

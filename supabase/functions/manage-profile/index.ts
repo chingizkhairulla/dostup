@@ -7,9 +7,9 @@ import {
   issueAppSession,
   listProfiles,
   pickUsableProfile,
-  publicProfiles,
   resolveSessionProfileId,
   type ProfileRow,
+  publicProfileList,
 } from '../_shared/profiles.ts'
 import { parseNamePart, saveBuyerName } from '../_shared/buyerName.ts'
 import { serviceClient } from '../_shared/session.ts'
@@ -375,7 +375,7 @@ serve(async (req) => {
         return json({ error: 'Failed to delete profile: ' + delErr.message }, 500)
       }
 
-      const remaining = publicProfiles(await listProfiles(supabase, authUserId))
+      const remaining = await publicProfileList(supabase, await listProfiles(supabase, authUserId))
       if (nextSession) nextSession.profiles = remaining
 
       return json({

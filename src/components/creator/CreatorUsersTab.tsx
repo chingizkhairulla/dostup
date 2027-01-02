@@ -19,6 +19,7 @@ import { useCreatorProducts } from "@/hooks/useProducts";
 import SectionHeader from "@/components/layout/SectionHeader";
 import { useSelectedCreatorProduct } from "@/hooks/useSelectedCreatorProduct";
 import { cn } from "@/lib/utils";
+import { useSellerText } from "@/hooks/useSellerText";
 
 type PurchaseWithUser = BuyerPurchase & {
   latest_submission?: {
@@ -48,6 +49,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
   const [activeOpen, setActiveOpen] = useState(true);
   const [inactiveOpen, setInactiveOpen] = useState(true);
   const { t, language } = useLanguage();
+  const st = useSellerText();
   const queryClient = useQueryClient();
   const { data: creatorProducts = [] } = useCreatorProducts();
   // Opens on the product picked in the other sections.
@@ -327,7 +329,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
 
   return (
     <div className="space-y-5">
-      <SectionHeader title={t("users")} />
+      <SectionHeader title={st("users")} />
 
       {creatorProducts.length > 0 && (
         <div className="space-y-3">
@@ -423,7 +425,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         {activeOpen && (
           <>
             {activePurchases.length === 0 ? (
-              <EmptyState icon={Users} title={t("noPaidUsers")} className="py-6" />
+              <EmptyState icon={Users} title={st("noPaidUsers")} className="py-6" />
             ) : (
               activePurchases.map((purchase, index) => renderBuyerCard(purchase, index))
             )}
@@ -454,7 +456,7 @@ const CreatorUsersTab = ({ creatorName }: CreatorUsersTabProps) => {
         {inactiveOpen && (
           <>
             {inactivePurchases.length === 0 ? (
-              <EmptyState icon={UserX} title={t("noInactiveUsers")} className="py-6" />
+              <EmptyState icon={UserX} title={st("noInactiveUsers")} className="py-6" />
             ) : (
               inactivePurchases.map((purchase, index) => renderBuyerCard(purchase, index))
             )}

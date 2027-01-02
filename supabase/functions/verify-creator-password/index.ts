@@ -2,7 +2,7 @@ import { getServiceKey } from '../_shared/keys.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { forgetLoginAttempt, startLoginAttempt } from '../_shared/loginAttempts.ts'
 import { verifyPassword } from '../_shared/password.ts'
-import { escapeIlike, issueAppSession, listProfiles, profileForAccount, publicProfiles, type CreatorAccountRow } from '../_shared/profiles.ts'
+import { escapeIlike, issueAppSession, listProfiles, profileForAccount, type CreatorAccountRow, publicProfileList } from '../_shared/profiles.ts'
 import { serve } from '../_shared/serve.ts'
 
 const corsHeaders = {
@@ -84,8 +84,8 @@ serve(async (req) => {
       })
       if (!issued.ok) return issued.response
       const profiles = profile.auth_user_id
-        ? publicProfiles(await listProfiles(supabase, profile.auth_user_id))
-        : publicProfiles([profile])
+        ? await publicProfileList(supabase, await listProfiles(supabase, profile.auth_user_id))
+        : await publicProfileList(supabase, [profile])
       return new Response(
         JSON.stringify({ success: true, ...issued.session, profiles }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

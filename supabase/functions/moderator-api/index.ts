@@ -4,6 +4,30 @@ import { withSignedAttachmentUrls } from '../_shared/chatAttachments.ts'
 import { getServiceKey } from '../_shared/keys.ts'
 import { endSellerSessions } from '../_shared/profiles.ts'
 
+import { notify } from '../_shared/trial.ts'
+import { messageNotice, messagePreview } from '../_shared/messageNotice.ts'
+
+/** Who a support thread belongs to, for their bell: a seller by login, a buyer by profile. */
+async function notifySupportReply(
+  supabase: ReturnType<typeof createClient>,
+  thread: { user_type?: string | null; user_ref?: string | null },
+  text: string,
+) {
+  try {
+    let to: { creatorAccountId?: string; buyerProfileId?: string } | null = null
+    if (thread.user_type === 'creator' && thread.user_ref) {
+      const { data } = await supabase.from('creator_accounts').select('id').eq('login', thread.user_ref).maybeSingle()
+      if (data?.id) to = { creatorAccountId: data.id }
+    } else if (thread.user_type === 'student' && thread.user_ref) {
+      to = { buyerProfileId: thread.user_ref }
+    }
+    if (to) await notify(supabase, to, messageNotice('support', messagePreview(text)))
+  } catch (error) {
+    // The reply is sent; a missed notification must not fail it.
+    console.error('support notification failed', error)
+  }
+}
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -200,6 +224,8 @@ serve(async (req) => {
         last_message_preview: text.trim().slice(0, 200),
         unread_for_user: (thread.unread_for_user ?? 0) + 1,
       }).eq('id', thread_id)
+      // «Новое сообщение — Поддержка: …» to the buyer or seller (a school's teacher has no bell).
+      await notifySupportReply(supabase, thread, text.trim())
       return json({ success: true })
     }
 

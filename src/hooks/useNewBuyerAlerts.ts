@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { playPaymentSound } from "@/hooks/useNotificationPermission";
+import { useSellerText } from "@/hooks/useSellerText";
 
 type Pending = { id: string; product?: { title?: string } | null; user?: { name?: string } | null };
 
@@ -11,6 +12,7 @@ type Pending = { id: string; product?: { title?: string } | null; user?: { name?
  */
 export function useNewBuyerAlerts(pending: Pending[] | undefined, ready: boolean) {
   const { t } = useLanguage();
+  const st = useSellerText();
   const seen = useRef<Set<string> | null>(null);
 
   useEffect(() => {
@@ -25,10 +27,10 @@ export function useNewBuyerAlerts(pending: Pending[] | undefined, ready: boolean
     if (!fresh.length) return;
     playPaymentSound();
     for (const p of fresh) {
-      toast.info(t("newBuyerToastTitle"), {
+      toast.info(st("newBuyerToastTitle"), {
         description: [p.user?.name, p.product?.title].filter(Boolean).join(" · "),
         duration: 8000,
       });
     }
-  }, [pending, ready, t]);
+  }, [pending, ready, t, st]);
 }

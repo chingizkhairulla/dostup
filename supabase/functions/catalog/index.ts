@@ -20,11 +20,12 @@ async function withAuthors(
     handle: string | null
     avatar_url: string | null
     type: string | null
+    account_type: string | null
   }>()
   if (ids.length) {
     const { data: accounts } = await supabase
       .from('creator_accounts')
-      .select('id, display_name, profiles(handle, display_name, avatar_url, type)')
+      .select('id, display_name, account_type, profiles(handle, display_name, avatar_url, type)')
       .in('id', ids)
     for (const account of accounts ?? []) {
       const profile = Array.isArray(account.profiles) ? account.profiles[0] : account.profiles
@@ -33,6 +34,7 @@ async function withAuthors(
         handle: profile?.handle ?? null,
         avatar_url: profile?.avatar_url ?? null,
         type: profile?.type ?? null,
+        account_type: account.account_type ?? null,
       })
     }
   }
@@ -44,6 +46,8 @@ async function withAuthors(
       seller_handle: seller?.handle ?? null,
       seller_avatar_url: seller?.avatar_url ?? null,
       seller_type: seller?.type ?? null,
+      // «Курсы и коучинг» (course_creator) offers a trial consultation, a teacher (tutor) a lesson.
+      seller_account_type: seller?.account_type ?? null,
     }
   })
 }

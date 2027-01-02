@@ -7,9 +7,9 @@ import {
   onboardingAuthUserId,
   pickUsableProfile,
   PROFILE_COLUMNS,
-  publicProfiles,
   resolveSessionProfileId,
   type ProfileRow,
+  publicProfileList,
 } from '../_shared/profiles.ts'
 import { getServiceKey } from '../_shared/keys.ts'
 import { serve, wantsCookie } from '../_shared/serve.ts'
@@ -124,7 +124,7 @@ serve(async (req) => {
           creatorName: issued.session.creatorName,
           accountType: account?.account_type ?? null,
           createdAt: profile.created_at,
-          profiles: publicProfiles(allProfiles),
+          profiles: await publicProfileList(supabase, allProfiles),
           newToken: issued.session.token,
         }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
@@ -156,9 +156,9 @@ serve(async (req) => {
     }
 
     const profiles = profile?.auth_user_id
-      ? publicProfiles(await listProfiles(supabase, profile.auth_user_id))
+      ? await publicProfileList(supabase, await listProfiles(supabase, profile.auth_user_id))
       : profile
-        ? publicProfiles([profile])
+        ? await publicProfileList(supabase, [profile])
         : []
 
     let email: string | null = null

@@ -10,6 +10,8 @@ export const SELLER_DISPLAY_NAME_KEY = "dostup_seller_display_name";
 
 export type CreatorAccountType = "course_creator" | "online_school";
 export type ProfileType = "buyer" | "creator" | "school";
+/** What the role picker can create: a profile type, or «Преподаватель» (a seller profile in teacher mode). */
+export type ProfileChoice = ProfileType | "tutor";
 
 export type AppProfile = {
   id: string;
@@ -17,6 +19,8 @@ export type AppProfile = {
   displayName: string | null;
   createdAt?: string | null;
   avatarUrl?: string | null;
+  /** A seller profile's mode: "course_creator", "tutor" («Преподаватель») or "online_school". */
+  accountType?: string | null;
 };
 
 export type SessionPayload = {

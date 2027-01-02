@@ -71,6 +71,9 @@ import { persistProduct, type PersistDeps } from "@/lib/persistProduct";
 import { productPricePeriod } from "@/lib/productPricePeriod";
 import { marketplaceText, priceOrFree } from "@/lib/marketplaceText";
 import { useSimpleAuth } from "@/contexts/SimpleAuthContext";
+import { useSellerText } from "@/hooks/useSellerText";
+import { useSellerMode } from "@/hooks/useSellerMode";
+import type { SellerMode } from "@/lib/sellerModeClient";
 
 export { createDefaultPricingOption, kaspiSettingsFromStored };
 export type { PricingOptionFormItem };
@@ -181,8 +184,8 @@ interface FormData {
 export type ProductDraftFormData = FormData;
 
 /** The form's trial block from a saved product (an old trial in days reads as "Период времени"). */
-function trialFromProduct(product: Product): TrialValue {
-  const base = emptyTrial();
+function trialFromProduct(product: Product, sellerMode: SellerMode): TrialValue {
+  const base = emptyTrial(sellerMode);
   const mode: TrialMode = product.trial_mode === "lesson" ? "lesson" : "period";
   const enabled = Boolean(product.trial_mode || product.has_free_trial);
   return {
@@ -307,6 +310,9 @@ const ProductForm = ({
   taxonomyCategories = [],
 }: ProductFormProps) => {
   const { language } = useLanguage();
+  // «ученики» in a «Преподаватель» profile, «покупатели» in «Курсы и коучинг».
+  const st = useSellerText();
+  const sellerMode = useSellerMode();
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [removeImageOpen, setRemoveImageOpen] = useState(false);
@@ -1432,7 +1438,7 @@ const ProductForm = ({
                 Часто задаваемые вопросы
               </Label>
               <p className="text-xs sm:text-sm text-muted-foreground">
-                Добавьте ответы на популярные вопросы ваших покупателей.
+                {st("productFaqHint")}
               </p>
             </div>
 
@@ -1955,7 +1961,7 @@ const ProductForm = ({
     <FormSection label="Доступ" open={paymentOpen} onOpenChange={setPaymentOpen}>
         <div className="space-y-2">
           <Label className="text-sm sm:text-base font-semibold text-foreground flex items-center">
-            Сколько людей его получат? <ReqStar />
+            {st("productHowMany")} <ReqStar />
           </Label>
           <MaxBuyersField
             id="field-max-buyers"
@@ -1967,7 +1973,7 @@ const ProductForm = ({
         {/* Choice between Free access and Paid access (Whop style) */}
         <div className="space-y-2">
           <Label className="text-sm sm:text-base font-semibold text-foreground flex items-center">
-            Как люди его получат? <ReqStar />
+            {st("productHowGet")} <ReqStar />
           </Label>
           <div className="grid grid-cols-2 gap-2 sm:gap-3 pt-1">
             {/* Карточка 1: Бесплатно */}
@@ -2045,7 +2051,7 @@ const ProductForm = ({
         {!formData.isPaid && (
           <div className="rounded-2xl border border-border/80 bg-muted/30 p-4">
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Покупатели получат моментальный доступ к продукту сразу, без необходимости оплачивать или вводить платёжные данные.
+              {st("productFreeAccessHint")}
             </p>
           </div>
         )}
@@ -2247,6 +2253,7 @@ const ProductForm = ({
               </Button>
 
               <TrialSettings
+                sellerMode={sellerMode}
                 value={formData.trial}
                 onChange={(trial) => setFormData((prev) => ({ ...prev, trial }))}
               />
@@ -2259,10 +2266,10 @@ const ProductForm = ({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <Label htmlFor="welcome-message-switch" className="text-sm sm:text-base font-medium cursor-pointer">
-                {t("welcomeMessageLabel")}
+                {st("welcomeMessageLabel")}
               </Label>
               <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                {t("welcomeMessageHint")}
+                {st("welcomeMessageHint")}
               </p>
             </div>
             <Switch
@@ -2284,7 +2291,7 @@ const ProductForm = ({
 
           {formData.welcomeMessageEnabled && (
             <AutoResizeTextarea
-              aria-label={t("welcomeMessageLabel")}
+              aria-label={st("welcomeMessageLabel")}
               placeholder={t("welcomeMessagePlaceholder")}
               rows={2}
               maxLength={2000}
@@ -2312,6 +2319,8 @@ interface CreatorProductsTabProps {
 
 const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProps) => {
   const { t, language } = useLanguage();
+  const st = useSellerText();
+  const sellerMode = useSellerMode();
   const isMobile = useIsMobile();
   const { data: products = [], isLoading } = useCreatorProducts(creatorName);
   const { data: taxonomyRaw = [] } = useCatalogTaxonomy();
@@ -2358,7 +2367,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
     eventStartsAt: "",
     capacity: "",
     maxBuyers: "",
-    trial: emptyTrial(),
+    trial: emptyTrial(sellerMode),
     billingPeriod: "",
     title: "",
     headline: "",
@@ -2406,6 +2415,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
             creatorName,
           handle: sellerHandle,
           avatarUrl: activeProfile?.avatarUrl ?? null,
+          accountType: sellerMode === "courses" ? "course_creator" : sellerMode === "tutor" ? "tutor" : "online_school",
         },
         editingProduct,
         {
@@ -2414,7 +2424,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
           description: t("previewPlaceholderDescription"),
         },
       ),
-    [debouncedForm, taxonomyCategories, creatorName, sellerHandle, activeProfile?.avatarUrl, activeProfile?.displayName, editingProduct, t],
+    [debouncedForm, taxonomyCategories, creatorName, sellerHandle, activeProfile?.avatarUrl, activeProfile?.displayName, editingProduct, t, sellerMode],
   );
 
   const resetForm = () => {
@@ -2427,7 +2437,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       eventStartsAt: "",
       capacity: "",
       maxBuyers: "",
-      trial: emptyTrial(),
+      trial: emptyTrial(sellerMode),
       billingPeriod: "",
       title: "",
       headline: "",
@@ -2805,7 +2815,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
       eventStartsAt: eventLocal,
       capacity: product.capacity != null ? String(product.capacity) : "",
       maxBuyers: product.max_buyers != null ? String(product.max_buyers) : "inf",
-      trial: trialFromProduct(product),
+      trial: trialFromProduct(product, sellerMode),
       billingPeriod: (product.billing_period as BillingPeriod) || "",
       title: product.title,
       headline: product.description ? product.headline || "" : "",
@@ -3033,11 +3043,7 @@ const CreatorProductsTab = ({ creatorName, onOpenUsers }: CreatorProductsTabProp
                   slug={product.slug}
                   sellerHandle={sellerHandle}
                   className={isMobile ? "h-8 px-2 text-xs" : "h-9"}
-                  warning={
-                    language === "ru"
-                      ? "Перед отправкой добавьте необходимые материалы и/или расписание. Иначе после оплаты покупатель может получить доступ к продукту, в котором пока нет содержимого."
-                      : "Жібермес бұрын қажетті материалдарды және/немесе кестені қосыңыз. Әйтпесе төлемнен кейін сатып алушы әлі мазмұны жоқ өнімге қол жеткізуі мүмкін."
-                  }
+                  warning={st("productShareWarning")}
                 />
                 <Button
                   variant="outline"

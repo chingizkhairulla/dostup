@@ -45,6 +45,8 @@ export interface Product {
   preview_is_paid?: boolean;
   preview_placeholders?: Array<"title" | "headline" | "description">;
   seller_type?: string | null;
+  /** The seller account's mode: course_creator («Курсы и коучинг»), tutor, online_school. */
+  seller_account_type?: string | null;
   category_id?: string;
   subcategory_id?: string;
   lesson_format?: string | null;
